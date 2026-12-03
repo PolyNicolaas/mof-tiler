@@ -28,7 +28,7 @@ end
 # Run with the cleaned file at MOFTILER_UIO66 (CIFs from the CSD are not redistributed here).
 if haskey(ENV, "MOFTILER_UIO66")
     @testset "UiO-66 from its CIF" begin
-        res, net = MofTiler.tile_crystal(ENV["MOFTILER_UIO66"])
+        res, net, _ = MofTiler.tile_crystal(ENV["MOFTILER_UIO66"])
         @test occursin("fcu", net.name)
         @test MofTiler.signature(res) == "[3^8]+2[3^4]"
     end

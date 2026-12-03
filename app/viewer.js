@@ -11,6 +11,7 @@ import { LineSegmentsGeometry } from './vendor/LineSegmentsGeometry.js';
 import { LineMaterial } from './vendor/LineMaterial.js';
 import { RoomEnvironment } from './vendor/RoomEnvironment.js';
 import { buildStructure, ATOM_DEFAULTS } from './atomsView.js';
+import { buildNet, NET_DEFAULTS } from './netView.js';
 
 export const PALETTE = ['#2e9e45', '#f2e400', '#4b4b4b', '#c8102e', '#1f5fbf',
   '#ff8c00', '#8e44ad', '#00a6a6', '#e377c2', '#8c564b', '#bcbd22', '#7f7f7f'];
@@ -48,7 +49,7 @@ export class Viewer {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(30, 1, 0.01, 1e5);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.addEventListener('change', () => this.render());
+    this.controls.addEventListener('change', () => { if (this.split) this.followCamera(); this.render(); });
     // soft studio surroundings give the glossy highlights
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -61,6 +62,14 @@ export class Viewer {
     this.scene.add(this.camera);
     this.group = new THREE.Group();
     this.scene.add(this.group);
+    // right-hand panel of the split (net) view: its own scene and a camera that follows the main one
+    this.scene2 = new THREE.Scene();
+    this.camera2 = new THREE.PerspectiveCamera(30, 1, 0.01, 1e5);
+    this.scene2.add(new THREE.AmbientLight(0xffffff, 0.25));
+    const hl2 = new THREE.DirectionalLight(0xffffff, 1.4); hl2.position.set(0.4, 0.6, 1);
+    this.camera2.add(hl2); this.scene2.add(this.camera2);
+    this.group2 = new THREE.Group(); this.scene2.add(this.group2);
+    this.split = false;
     this.lineMaterials = [];
     // click (not drag) on an atom -> onPick(atomIndex, event)
     this.raycaster = new THREE.Raycaster();
@@ -69,7 +78,15 @@ export class Viewer {
     this.renderer.domElement.addEventListener('pointerup', e => {
       if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4 || !this.pickables) return;
       const r = this.renderer.domElement.getBoundingClientRect();
-      const p = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      let p = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      if (this.split) {
+        const right = e.clientX - r.left > r.width / 2;
+        const x = ((e.clientX - r.left - (right ? r.width / 2 : 0)) / (r.width / 2)) * 2 - 1;
+        this.raycaster.setFromCamera(new THREE.Vector2(x, p.y), right ? this.camera2 : this.camera);
+        const hit = this.raycaster.intersectObjects(right ? this.pickables2 : this.pickables, false)[0];
+        if (this.onPickVertex) this.onPickVertex(hit ? hit.object.userData.vertexIndex[hit.instanceId] : null, right ? 'ideal' : 'crystal', e);
+        return;
+      }
       this.raycaster.setFromCamera(p, this.camera);
       const hit = this.raycaster.intersectObjects(this.pickables, false)[0];
       if (this.mode === 'tiling') { if (this.onPickTile) this.onPickTile(hit ? hit.object.userData.tileKeys[hit.faceIndex] : null, e); }
@@ -164,7 +181,7 @@ export class Viewer {
     const o = this.opts;
     this.group.clear();
     this.lineMaterials = [];
-    this.mode = 'tiling';
+    this.mode = 'tiling'; this.split = false;
     const { out, center, R } = this.clusterInstances();
     const meshesByType = new Map(), linesByType = new Map();
     const hiddenTiles = new Set(o.hiddenTiles);
@@ -279,7 +296,7 @@ export class Viewer {
 
   // ---------------------------------------------------------------- structures
   showStructure(st, options = {}, selection = new Set(), resetCamera = false) {
-    this.mode = 'structure';
+    this.mode = 'structure'; this.split = false;
     this.structure = st;
     this.atomOpts = { ...ATOM_DEFAULTS, ...(this.atomOpts || {}), ...options };
     this.group.clear();
@@ -304,10 +321,12 @@ export class Viewer {
 
   // view down a cell direction, e.g. [1,1,1]
   viewAlong(dir) {
-    const d = this.mode === 'structure' ? { cell: [0, 1, 2].map(k => this.structure.cell.map(r => r[k])) } : this.data;
+    const d = this.mode === 'structure' ? { cell: [0, 1, 2].map(k => this.structure.cell.map(r => r[k])) }
+      : this.mode === 'net' ? this.nets.crystal : this.data;
     const A = d.cell.map(v => new THREE.Vector3(...v));
     const v = A[0].clone().multiplyScalar(dir[0]).add(A[1].clone().multiplyScalar(dir[1])).add(A[2].clone().multiplyScalar(dir[2])).normalize();
     this.viewDir = v.clone();
+    if (this.mode === 'net') { this.showNets(this.nets, {}, true); return; }
     if (this.mode === 'structure') {
       const dist = this.camera.position.distanceTo(this.controls.target);
       this.camera.position.copy(this.controls.target).add(v.multiplyScalar(dist));
@@ -345,7 +364,66 @@ export class Viewer {
     this.build(true);
   }
 
-  render() { this.renderer.render(this.scene, this.camera); }
+  // ---------------------------------------------------------------- nets, side by side
+  // left: the net as found in the structure (optionally with its atoms, faded); right: the reference drawing
+  showNets(nets, options = {}, resetCamera = false) {
+    this.mode = 'net'; this.split = true; this.nets = nets;
+    this.netOpts = { ...NET_DEFAULTS, ...(this.netOpts || {}), ...options };
+    const o = this.netOpts;
+    this.group.clear(); this.group2.clear(); this.lineMaterials = [];
+    const left = buildNet(nets.crystal, o);
+    // a different graph has its own cell: draw one cell of it rather than the structure's repeats
+    const right = buildNet(nets.ideal, { ...o, highlight: nets.same_graph ? o.highlight : null, repeat: nets.same_graph ? o.repeat : [1, 1, 1] });
+    this.group.add(left.group); this.group2.add(right.group);
+    this.pickables = left.pickables; this.pickables2 = right.pickables;
+    if (o.showAtoms && this.structure) {
+      const st = this.structure;
+      this.group.add(buildStructure(st, { ...ATOM_DEFAULTS, ...(this.atomOpts || {}), repeat: o.repeat, showCell: false, atomOpacity: o.atomOpacity ?? 0.3 }).group);
+    }
+    this.renderer.setClearColor(this.opts.background, this.opts.transparent ? 0 : 1);
+    this.scene.environment = this.envMap; this.scene2.environment = this.envMap; this.ambient.intensity = 0.25;
+    this.splitFrames = { left, right };
+    if (resetCamera) {
+      this.controls.target.copy(left.center);
+      // each panel is half as wide: fit the net in the narrower of the two fields of view
+      const w = this.container.clientWidth / 2 || 400, h = this.container.clientHeight || 400;
+      const vf = this.camera.fov * Math.PI / 180, hf = 2 * Math.atan(Math.tan(vf / 2) * w / h);
+      const dist = left.radius / Math.tan(Math.min(vf, hf) / 2) * 1.05;
+      const dir = (this.viewDir || new THREE.Vector3(0.3, 0.2, 1)).clone().normalize();
+      this.camera.position.copy(left.center).add(dir.multiplyScalar(dist));
+      this.camera.near = dist / 200; this.camera.far = dist * 20; this.camera.updateProjectionMatrix();
+      this.controls.update();
+    }
+    this.followCamera();
+    this.render();
+  }
+
+  // the right-hand camera looks at its net from the same direction, at the same relative distance
+  followCamera() {
+    const f = this.splitFrames; if (!f) return;
+    const dir = this.camera.position.clone().sub(this.controls.target);
+    const scale = f.right.radius / f.left.radius;
+    this.camera2.position.copy(f.right.center).add(dir.multiplyScalar(scale));
+    this.camera2.quaternion.copy(this.camera.quaternion);
+    this.camera2.fov = this.camera.fov;
+    this.camera2.near = this.camera.near * scale; this.camera2.far = this.camera.far * scale;
+  }
+
+  render() {
+    const r = this.renderer;
+    if (!this.split) { r.setScissorTest(false); r.render(this.scene, this.camera); return; }
+    const size = r.getDrawingBufferSize(new THREE.Vector2());
+    const pr = r.getPixelRatio();
+    const w = size.x / pr, h = size.y / pr, half = w / 2;
+    r.setScissorTest(true);
+    r.setViewport(0, 0, half, h); r.setScissor(0, 0, half, h);
+    this.camera.aspect = half / h; this.camera.updateProjectionMatrix();
+    r.render(this.scene, this.camera);
+    r.setViewport(half, 0, half, h); r.setScissor(half, 0, half, h);
+    this.camera2.aspect = half / h; this.camera2.updateProjectionMatrix();
+    r.render(this.scene2, this.camera2);
+    r.setScissorTest(false); r.setViewport(0, 0, w, h);
+  }
 
   // render at an exact size in pixels (the view is framed the same, with the aspect of the output)
   renderImage(width, height) {
@@ -367,9 +445,11 @@ export class Viewer {
     // outlines keep their width relative to the picture (as on screen)
     const scale = width / w0;
     for (const m of this.lineMaterials) { m.resolution.set(width, height); m.linewidth = this.opts.edgeWidth * scale; }
+    if (this.split) this.followCamera();
     this.render();
     const url = r.domElement.toDataURL('image/png');
     this.camera.fov = oldFov; this.camera.aspect = oldAspect; this.camera.updateProjectionMatrix();
+    if (this.split) this.followCamera();
     r.setPixelRatio(oldRatio); r.setSize(w0, h0, false);
     for (const m of this.lineMaterials) { m.resolution.set(w0, h0); m.linewidth = this.opts.edgeWidth; }
     this.render();

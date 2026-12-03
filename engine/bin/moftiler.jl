@@ -9,14 +9,14 @@ function main(args)
     if length(args) >= 2 && args[1] == "cif"
         path = args[2]
         opt(k, d) = (i = findfirst(==(k), args); i === nothing ? d : args[i+1])
-        res, net = MofTiler.tile_crystal(path; clustering=opt("--clustering", "SingleNodes"), depth=parse(Int, opt("--depth", "7")))
+        res, net, nets = MofTiler.tile_crystal(path; clustering=opt("--clustering", "SingleNodes"), depth=parse(Int, opt("--depth", "7")))
         foreach(l -> println(stderr, "  ", l), res.log)
         res.ok || (println(stderr, "no natural tiling found"); exit(2))
         println("net: ", net.name, "  (", nv(net.graph), " vertices per cell, ", net.clustering, ")")
         println(MofTiler.signature(res))
         d = MofTiler.scene_dict(res, net.cell; name=splitext(basename(path))[1])
         d["frame"] = occursin("ideal frame", join(res.log)) ? "ideal" : "crystal"
-        d["net"] = net.name; d["clustering"] = net.clustering
+        d["net"] = net.name; d["clustering"] = net.clustering; d["nets"] = nets
         out = opt("--out", splitext(path)[1] * ".tiles.json"); open(io -> JSON3.write(io, d), out, "w")
         println(stderr, "wrote ", out)
         return

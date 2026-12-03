@@ -56,13 +56,16 @@ const TITLES = {
   atoms: ['Atoms', 'how they are drawn'], colors: ['Colours', 'by element'], export: ['Export', ''],
   scene: ['Tiling', 'from the engine'], types: ['Tiles', 'kinds of tile'], cluster: ['Cluster', 'what is shown'],
   style: ['Style', 'tiles and outlines'], texport: ['Export', ''],
+  nscene: ['Open', 'a scene made from a CIF'], ndraw: ['Net', 'how it is drawn'], ncompare: ['Compare', 'structure and reference'],
 };
 let mode = 'atoms', openStep = null;
 function setMode(m) {
   mode = m; document.body.dataset.mode = m;
   document.querySelectorAll('.mode').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
   openPanel(null);
+  ['labL', 'labR', 'splitLine'].forEach(id => ($(id).hidden = true));
   if (m === 'atoms') { if (st) draw(true); else $('chip').hidden = true; }
+  else if (m === 'net') { if (v.data?.nets) drawNets(true); }
   else if (v.data) { atomsAvailability(); v.build(true); showTilingChip(); } else $('chip').hidden = true;
   updateEmpty();
 }
@@ -77,8 +80,9 @@ document.querySelectorAll('.mode').forEach(b => (b.onclick = () => setMode(b.dat
 document.querySelectorAll('.step').forEach(b => (b.onclick = () => openPanel(b.dataset.step)));
 $('panelClose').onclick = () => openPanel(null);
 function updateEmpty() {
-  const has = mode === 'atoms' ? !!st : !!v.data;
+  const has = mode === 'atoms' ? !!st : mode === 'net' ? !!v.data?.nets : !!v.data;
   $('empty').hidden = has;
+  $('empty').querySelector('b').textContent = mode === 'net' ? 'Open a scene made from a CIF (File ▸ Open tiling…)' : 'Start with a crystal structure';
   $('view').style.visibility = has ? 'visible' : 'hidden';
 }
 document.querySelectorAll('details.viewmenu').forEach(d => d.addEventListener('toggle', () => {
@@ -262,7 +266,7 @@ $('saveCif').onclick = saveCif; $('mSaveCif').onclick = saveCif;
 // ------------------------------------------------------------ toolbar
 document.querySelectorAll('[data-dir]').forEach(b => (b.onclick = () => v.viewAlong(b.dataset.dir.split(',').map(Number))));
 document.querySelectorAll('[data-axis]').forEach(b => (b.onclick = () => v.viewTileAxis(b.dataset.axis)));
-$('fit').onclick = () => (mode === 'atoms' ? draw(true) : v.build(true));
+$('fit').onclick = () => (mode === 'atoms' ? draw(true) : mode === 'net' ? drawNets(true) : v.build(true));
 // ------------------------------------------------------------ image size
 const PRESETS = {
   screen: () => ({ unit: 'px', w: $('view').clientWidth * 2, h: $('view').clientHeight * 2, dpi: 144, lock: true }),
@@ -346,21 +350,21 @@ $('png').onclick = () => {
   const [w, h] = imgPixels(), dpi = +$('imgDpi').value;
   $('imageMenu').open = false;
   withBusy(`Rendering ${w} × ${h} px`, () => {
-    const name = (mode === 'atoms' ? (st?.source || 'structure').replace(/\.cif$/i, '') : v.data?.name || 'tiling') + `_${w}x${h}.png`;
+    const name = (mode === 'atoms' ? (st?.source || 'structure').replace(/\.cif$/i, '') : (v.data?.name || 'tiling') + (mode === 'net' ? '-net' : '')) + `_${w}x${h}.png`;
     const oldT = v.opts.transparent;
     v.opts.transparent = $('imgTransparent').checked;
-    if (mode === 'atoms') v.showStructure(st, atomOpts(), new Set(), false); else v.set({});
+    if (mode === 'atoms') v.showStructure(st, atomOpts(), new Set(), false); else if (mode === 'net') drawNets(false); else v.set({});
     try {
       const url = v.renderImage(w, h);
       const a = document.createElement('a'); a.href = URL.createObjectURL(withDpi(url, dpi)); a.download = name; a.click();
       toast(`Saved ${name}`);
     } catch (err) { toast('Could not render: ' + err.message, 6000); }
     v.opts.transparent = oldT;
-    if (mode === 'atoms') draw(false); else v.set({});
+    if (mode === 'atoms') draw(false); else if (mode === 'net') drawNets(false); else v.set({});
   });
 };
 
-$('background').oninput = () => { v.set({ background: $('background').value }); if (mode === 'atoms') draw(false); };
+$('background').oninput = () => { v.set({ background: $('background').value }); if (mode === 'atoms') draw(false); if (mode === 'net') drawNets(false); };
 $('theme').onchange = () => {
   const t = $('theme').value;
   if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
@@ -400,8 +404,8 @@ function showTilingChip() {
   $('chip').hidden = false; $('chip').classList.remove('warn');
   $('chip').textContent = `${v.data.name} · ${v.data.signature}`;
 }
-function showScene(data) {
-  if (mode !== 'tiles') {
+function showScene(data, stay = false) {
+  if (!stay && mode !== 'tiles') {
     mode = 'tiles'; document.body.dataset.mode = 'tiles';
     document.querySelectorAll('.mode').forEach(b => b.classList.toggle('on', b.dataset.mode === 'tiles'));
     openPanel(null);
@@ -424,7 +428,9 @@ function showScene(data) {
     $('centerType').add(new Option(`${i + 1}: ${ty.symbol}`, i));
   });
   $('info').textContent = `${data.name}${data.group ? '  (' + data.group + ')' : ''}\nsignature: ${data.signature}\n\n${(data.log || []).join('\n')}`;
-  showTilingChip(); syncTiling(); atomsAvailability();
+  if (mode === 'tiles') showTilingChip(); syncTiling(); atomsAvailability();
+  netSetup();
+  if (mode === 'net') { updateEmpty(); if (data.nets) drawNets(true); }
 }
 for (const k of sliders) $(k).oninput = () => v.set({ [k]: parseFloat($(k).value) });
 $('edgeColor').oninput = () => v.set({ edgeColor: $('edgeColor').value });
@@ -451,6 +457,73 @@ $('loadStyle').onchange = async e => {
     document.querySelectorAll('#types .type input[type=color]').forEach((c, i) => (c.value = v.opts.colors[i]));
   });
 };
+
+// ------------------------------------------------------------ net view: the structure's net next to the reference
+let nHighlight = null, nTypeColors = {};
+const netOpts = () => ({
+  repeat: [+$('nra').value || 1, +$('nrb').value || 1, +$('nrc').value || 1],
+  vertexRadius: +$('nvr').value, edgeRadius: +$('ner').value, edgeColor: $('nec').value,
+  showCell: $('nshowCell').checked, showAtoms: $('nshowAtoms').checked, atomOpacity: +$('natomOp').value,
+  typeColors: nTypeColors, highlight: nHighlight, edges: document.querySelector('input[name=nedges]:checked').value,
+});
+function netFramesMatch() {
+  const n = v.data?.nets; if (!st || !n) return false;
+  const lens = n.crystal.cell.map(c => Math.hypot(...c)).sort((a, b) => a - b);
+  const mine = st.cellParams.slice(0, 3).sort((a, b) => a - b);
+  return lens.every((l, i) => Math.abs(l - mine[i]) / mine[i] < 0.01);
+}
+function netSetup() {
+  const n = v.data?.nets;
+  nHighlight = null; nTypeColors = {};
+  if (!n) { $('ninfo').innerHTML = '<span class="hint">This scene has no net (made from a net name, not a CIF).</span>'; return; }
+  const ok = netFramesMatch(); $('nshowAtoms').disabled = !ok; if (!ok) $('nshowAtoms').checked = false;
+  const deg = x => [...new Set(x.degree)].sort((a, b) => a - b).join(', ');
+  const refName = (n.ideal.name || '').replace(/^.*:\s*/, '');
+  $('ninfo').innerHTML = `<div class="netinfo">
+    <b>Structure</b><span>${n.crystal.frac.length} vertices, ${n.crystal.edges.length} edges per cell · ${deg(n.crystal)}-connected</span>
+    <b>Reference</b><span><span class="mono">${refName}</span> · ${n.ideal.frac.length} vertices, ${n.ideal.edges.length} edges per cell</span>
+    <b>Same graph</b><span>${n.same_graph ? 'yes: vertex for vertex, the two drawings are the same net' :
+      '<span style="color:var(--warn)">no</span>: the building units of this structure collapse to a different graph than the reported net, so the drawings differ'}</span></div>`;
+  const types = [...new Set(n.crystal.types)];
+  $('ntypes').innerHTML = '';
+  types.forEach((t, i) => {
+    const row = document.createElement('label'); row.className = 'type';
+    row.innerHTML = `<span></span><input type="color" value="${['#1f5fbf', '#e8590c', '#2e9e45', '#8e44ad', '#c8102e', '#00a6a6', '#b58900', '#5c5c5c'][i % 8]}"><span class="mono">${t || 'vertex'} <span class="hint">×${n.crystal.types.filter(x => x === t).length}</span></span>`;
+    row.querySelector('input').oninput = e => { nTypeColors[t] = e.target.value; drawNets(false); };
+    $('ntypes').appendChild(row);
+  });
+}
+function drawNets(reset) {
+  const n = v.data?.nets; if (!n) return;
+  v.structure = st; v.atomOpts = st ? atomOpts() : v.atomOpts;
+  v.opts.background = $('background').value;
+  v.showNets(n, netOpts(), reset);
+  const refName = (n.ideal.name || '').replace(/^.*:\s*/, '');
+  $('labL').innerHTML = n.same_graph ? 'From the structure' : 'From the structure <b>(a different graph)</b>';
+  $('labR').innerHTML = `Reference · <b>${refName}</b>${n.same_graph ? '' : ' (reported net)'}`;
+  ['labL', 'labR', 'splitLine'].forEach(id => ($(id).hidden = false));
+}
+v.onPickVertex = (i, side) => {
+  const n = v.data?.nets; if (!n) return;
+  nHighlight = i;
+  if (i === null) { $('nsel').textContent = 'Click a vertex in either drawing.'; drawNets(false); return; }
+  const net = side === 'ideal' ? n.ideal : n.crystal;
+  const f = x => x.map(c => c.toFixed(3)).join(', ');
+  $('nsel').innerHTML = `<div class="netinfo"><b>Vertex</b><span>${i + 1} (${side === 'ideal' ? 'reference' : 'structure'})</span>
+    <b>Type</b><span class="mono">${net.types[i] || '—'}</span><b>Connected to</b><span>${net.degree[i]}</span>
+    <b>Position</b><span class="mono">${f(net.frac[i])}</span>` +
+    (n.same_graph ? `<b>Same vertex</b><span>highlighted in both drawings; reference at <span class="mono">${f(n.ideal.frac[i])}</span></span>` : '') + '</div>';
+  if (!n.same_graph && side === 'ideal') nHighlight = null;
+  drawNets(false);
+  if (openStep !== 'ncompare') { openStep = null; openPanel('ncompare'); }
+};
+['nra', 'nrb', 'nrc'].forEach(id => ($(id).onchange = () => withBusy('Drawing the nets', () => drawNets(true))));
+['nvr', 'ner', 'nec', 'natomOp'].forEach(id => ($(id).oninput = () => drawNets(false)));
+['nshowCell'].forEach(id => ($(id).onchange = () => drawNets(false)));
+document.querySelectorAll('input[name=nedges]').forEach(r => (r.onchange = () => drawNets(false)));
+$('nshowAtoms').onchange = () => withBusy('Placing the atoms', () => drawNets(false));
+$('nfile').onchange = e => withBusy('Loading the scene', async () => showScene(JSON.parse(await e.target.files[0].text()), true));
+document.querySelectorAll('[data-ndir]').forEach(b => (b.onclick = () => v.viewAlong(b.dataset.ndir.split(',').map(Number))));
 
 // ------------------------------------------------------------ tile tools: select and hide single cages
 let tsel = new Set();
@@ -509,6 +582,7 @@ if (qs.get('cif')) fetch(qs.get('cif')).then(r => r.text()).then(async t => {
   if (qs.get('panel')) { openStep = null; openPanel(qs.get('panel')); }
 });
 window.mofTilerUI = {
+  drawNets, pickVertex: (i, side = 'crystal') => v.onPickVertex(i, side),
   selectTiles: keys => { tsel = new Set(keys); v.selectedTiles = tsel; v.build(false); tileRefresh(); },
   get shownTiles() { return v.shownTiles.map(t => t.key); },
   get structure() { return st; }, get busy() { return busyDepth > 0; }, draw, openPanel, setMode, showScene,

@@ -26,6 +26,9 @@
       <span>or look at the <a href="#" id="exampleLink">NU-1301 tiling example</a>.</span>
     </div>
     <div class="chip" id="chip" hidden></div>
+    <div class="splitlabel l" id="labL" hidden>From the structure</div>
+    <div class="splitlabel r" id="labR" hidden>Reference</div>
+    <div class="splitline" id="splitLine" hidden></div>
     <div class="toast" id="toast" hidden></div>
     <div class="busy" id="busy" role="status" aria-live="polite" hidden><span class="spin" aria-hidden="true"></span><span id="busyMsg">Working…</span><small id="busyTime"></small></div>
 
@@ -33,6 +36,7 @@
     <nav class="rail" aria-label="Steps">
       <div class="rail-box" role="radiogroup" aria-label="What to show">
         <button class="mode on" data-mode="atoms" title="The crystal structure: atoms and bonds"><b>Atoms</b><small>Structure</small></button>
+        <button class="mode" data-mode="net" title="The net found in the structure, next to a reference drawing of the same net"><b>Net</b><small>Topology</small></button>
         <button class="mode" data-mode="tiles" title="The natural tiling of the net"><b>Tiles</b><small>Tiling</small></button>
       </div>
       <div class="rail-box steps">
@@ -45,6 +49,11 @@
         <button class="step atoms-only" data-step="colors" title="Element colours"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1.5-1.6 0-1.2-1-1.4-1-2.4 0-.8.6-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4-4-7.5-9-7.5z M7.5 11.5h.01 M10 7.5h.01 M14.5 7.5h.01"/></svg><span class="cap">Colours</span></button>
         <span class="step-sep atoms-only"></span>
         <button class="step atoms-only" data-step="export" title="Cleaned CIF and the list of your edits"><svg class="ic" viewBox="0 0 24 24"><path d="M12 4v11 M8 11l4 4 4-4 M5 19h14"/></svg><span class="cap">Export</span></button>
+        <!-- net -->
+        <button class="step net-only" data-step="nscene" title="Open a scene made by the engine from a CIF"><svg class="ic" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z M15 3v4h4 M9 14l3-3 3 3 M12 11v7"/></svg><span class="cap">Open</span></button>
+        <button class="step net-only" data-step="ndraw" title="How the nets are drawn"><svg class="ic" viewBox="0 0 24 24"><path d="M7 7a2 2 0 1 1-4 0a2 2 0 1 1 4 0 M21 7a2 2 0 1 1-4 0a2 2 0 1 1 4 0 M14 18a2 2 0 1 1-4 0a2 2 0 1 1 4 0 M7 7h10 M6 8.5l5 8 M18 8.5l-5 8"/></svg><span class="cap">Net</span></button>
+        <button class="step net-only" data-step="ncompare" title="The structure's net against the reference"><svg class="ic" viewBox="0 0 24 24"><path d="M3 5h7v14H3z M14 5h7v14h-7z M10 12h4"/></svg><span class="cap">Compare</span></button>
+        <span class="step-sep net-only"></span>
         <!-- tiles -->
         <button class="step tiles-only" data-step="scene" title="Open a tiling made by the engine"><svg class="ic" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z M15 3v4h4 M9 14l3-3 3 3 M12 11v7"/></svg><span class="cap">Open</span></button>
         <button class="step tiles-only" data-step="types" title="The kinds of tile: colour and visibility"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z M12 12l8-4.5M12 12L4 7.5M12 12v9"/></svg><span class="cap">Tiles</span></button>
@@ -108,6 +117,35 @@
         </section>
       </div>
 
+      <div class="page" data-page="nscene">
+        <section class="card"><h3>Scene</h3>
+          <label class="btn primary" style="justify-content:center">Open scene… <input id="nfile" type="file" accept=".json" hidden></label>
+          <div class="hint">A scene made from a CIF (<span class="mono">moftiler.jl cif</span>) holds the net as found in the structure and its reference drawing. Open the same CIF in Atoms to show the atoms too.</div>
+        </section>
+      </div>
+
+      <div class="page" data-page="ndraw">
+        <section class="card"><h3>Drawing</h3>
+          <label class="field"><span>Unit cells a, b, c</span><span class="row"><input id="nra" type="number" min="1" max="5" value="1"><input id="nrb" type="number" min="1" max="5" value="1"><input id="nrc" type="number" min="1" max="5" value="1"></span></label>
+          <label class="field"><span>Vertex size</span><input id="nvr" type="range" min="0.02" max="0.25" step="0.005" value="0.07"></label>
+          <label class="field"><span>Edge thickness</span><input id="ner" type="range" min="0.005" max="0.08" step="0.0025" value="0.025"></label>
+          <label class="field"><span>Edge colour</span><input id="nec" type="color" value="#7a7f87"></label>
+          <div class="seg" role="radiogroup" aria-label="Edges">
+            <input type="radio" name="nedges" id="neIn" value="inside" checked><label for="neIn">Whole edges in the cells</label>
+            <input type="radio" name="nedges" id="neSt" value="stubs"><label for="neSt">All edges, as stubs</label>
+          </div>
+          <label class="check"><input id="nshowCell" type="checkbox" checked> Cell edges</label>
+          <label class="check"><input id="nshowAtoms" type="checkbox" disabled> Atoms behind the structure's net</label>
+          <label class="field"><span>Atom opacity</span><input id="natomOp" type="range" min="0.05" max="1" step="0.05" value="0.3"></label>
+        </section>
+        <section class="card"><h3>Vertex types</h3><div id="ntypes" style="display:grid;gap:6px"></div></section>
+      </div>
+
+      <div class="page" data-page="ncompare">
+        <section class="card"><h3>The two nets</h3><div id="ninfo" style="display:grid;gap:6px"></div></section>
+        <section class="card"><h3>Selected vertex</h3><div id="nsel" class="hint">Click a vertex in either drawing.</div></section>
+      </div>
+
       <div class="page" data-page="scene">
         <section class="card"><h3>Tiling scene</h3>
           <label class="btn primary" style="justify-content:center">Open scene… <input id="file" type="file" accept=".json" hidden></label>
@@ -164,6 +202,9 @@
     <span class="tb-sep atoms-only"></span>
     <span class="atoms-only row" title="Look along a cell axis">
       <button class="btn mini" data-dir="1,0,0">a</button><button class="btn mini" data-dir="0,1,0">b</button><button class="btn mini" data-dir="0,0,1">c</button><button class="btn mini" data-dir="1,1,1">[111]</button>
+    </span>
+    <span class="net-only row" title="Look along a cell axis of the structure">
+      <button class="btn mini" data-ndir="1,0,0">a</button><button class="btn mini" data-ndir="0,1,0">b</button><button class="btn mini" data-ndir="0,0,1">c</button><button class="btn mini" data-ndir="1,1,1">[111]</button>
     </span>
     <span class="tiles-only row" title="Look along an axis of the centre tile">
       <button class="btn mini" data-axis="vertex">3-fold</button><button class="btn mini" data-axis="face">Face</button><button class="btn mini" data-axis="antiface">Opposite face</button>

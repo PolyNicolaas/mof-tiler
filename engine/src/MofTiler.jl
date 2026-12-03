@@ -41,7 +41,7 @@ function tile_net(g::PeriodicGraph3D; symmetric::Bool=true, depth::Int=7)
 end
 
 """
-    tile_crystal(path; clustering="SingleNodes", depth=7) -> (result, net::CrystalNetData)
+    tile_crystal(path; clustering="SingleNodes", depth=7) -> (result, net::CrystalNetData, nets::Dict)
 
 Natural tiling of the MOF in `path`. The tiling's topology is found on the
 symmetric embedding of the crystal's own net (so it does not depend on how
@@ -58,17 +58,21 @@ function tile_crystal(path::AbstractString; clustering::AbstractString="SingleNo
         if g !== nothing
             res, L, _ = tile_net(g; depth)
             push!(res.log, "the crystal's building units collapse to a different graph than the reported net ($(net.name)); tiles shown in the ideal frame, without atoms")
-            return res, CrystalNetData(g, true, res.pos, L, Symbol[], net.clustering, net.name)
+            nets = Dict("crystal" => net_dict(net.graph, net.pos, net.cell; types=net.types, name="from the structure"),
+                        "ideal" => net_dict(g, res.pos, L; name=m[1]), "same_graph" => false)
+            return res, CrystalNetData(g, true, res.pos, L, Symbol[], net.clustering, net.name), nets
         end
     end
-    ideal, _, group = tile_net(net.graph; depth)
+    ideal, Lideal, group = tile_net(net.graph; depth)
+    nets = Dict("crystal" => net_dict(net.graph, net.pos, net.cell; types=net.types, name="from the structure"),
+                "ideal" => net_dict(net.graph, ideal.pos, Lideal; types=net.types, name=net.name), "same_graph" => true)
     if ideal.ok
         log = [ideal.log; "topology from the symmetric embedding$(isempty(group) ? "" : " ($group)"); tiles placed at the crystal's positions"]
-        return TilingResult(ideal.graph, net.pos, ideal.rings, ideal.tiles, log, true), net
+        return TilingResult(ideal.graph, net.pos, ideal.rings, ideal.tiles, log, true), net, nets
     end
     res = natural_tiling(net.graph; depth, pos=net.pos, cell=net.cell)
     push!(res.log, "the symmetric embedding gave no tiling; used the crystal geometry (check this tiling)")
-    res, net
+    res, net, nets
 end
 
 

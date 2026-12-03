@@ -67,3 +67,22 @@ function tiling_cgd(res::TilingResult, cell::AbstractMatrix; name::AbstractStrin
     println(io, "END")
     String(take!(io))
 end
+
+"""
+    net_dict(g, pos, cell; types) -> Dict
+
+A net for the viewer: vertex positions (Cartesian, one cell), degrees, types and
+edges as (i, j, cell shift). Vertex numbers are those of `g`, so two drawings of
+the same graph can be matched vertex by vertex.
+"""
+function net_dict(g::PeriodicGraph3D, pos::Vector{V3}, cell::AbstractMatrix; types=Symbol[], name="")
+    L = Matrix{Float64}(cell)
+    Dict(
+        "name" => name,
+        "cell" => [L[:, 1], L[:, 2], L[:, 3]],
+        "frac" => [collect(p) for p in pos],
+        "degree" => [degree(g, v) for v in 1:nv(g)],
+        "types" => isempty(types) ? fill("", nv(g)) : string.(types),
+        "edges" => [[e.src - 1, e.dst.v - 1, collect(e.dst.ofs)] for e in edges(g)],   # 0-based for the viewer
+    )
+end

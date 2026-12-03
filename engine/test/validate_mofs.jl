@@ -57,7 +57,7 @@ open(ARGS[1], "a") do io
         name = splitext(basename(path))[1]
         t0 = time()
         row = try
-            res, net = MofTiler.tile_crystal(path; depth=7)
+            res, net, _ = MofTiler.tile_crystal(path; depth=7)
             found = firstname(net.name)
             # the IZA code, only when CrystalNets names the net as a zeolite too ("sod, SOD")
             mz = match(r"\b(-?[A-Z]{3})\b", net.name); zeo = mz === nothing ? "" : mz[1]

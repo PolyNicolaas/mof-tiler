@@ -14,8 +14,10 @@ export const ATOM_DEFAULTS = {
 };
 
 function material(opts, color) {
+  const fade = (opts.atomOpacity ?? 1) < 0.999;
   return new THREE.MeshPhysicalMaterial({ color, roughness: opts.roughness ?? 0.45, metalness: 0,
-    clearcoat: opts.clearcoat ?? 0.7, clearcoatRoughness: 0.12, envMapIntensity: opts.envIntensity ?? 0.55 });
+    clearcoat: opts.clearcoat ?? 0.7, clearcoatRoughness: 0.12, envMapIntensity: opts.envIntensity ?? 0.55,
+    transparent: fade, opacity: opts.atomOpacity ?? 1, depthWrite: !fade });
 }
 
 // Build a THREE.Group for structure `st`; returns { group, pickables, center, radius }
