@@ -33,6 +33,9 @@ Known gaps:
 
 ## MOFs from CIFs (`moftiler.jl cif`)
 
+Full run on published structures: [VALIDATION.md](VALIDATION.md).
+
+
 | Structure | Net found | Tiling | Notes |
 |---|---|---|---|
 | UiO-66 (cleaned in the app) | **fcu** | [3^8]+2[3^4] | octahedral + tetrahedral cages, in the crystal frame |

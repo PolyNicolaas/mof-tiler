@@ -15,7 +15,7 @@ function main(args)
         println("net: ", net.name, "  (", nv(net.graph), " vertices per cell, ", net.clustering, ")")
         println(MofTiler.signature(res))
         d = MofTiler.scene_dict(res, net.cell; name=splitext(basename(path))[1])
-        d["frame"] = occursin("ideal", join(res.log)) ? "ideal" : "crystal"
+        d["frame"] = occursin("ideal frame", join(res.log)) ? "ideal" : "crystal"
         d["net"] = net.name; d["clustering"] = net.clustering
         out = opt("--out", splitext(path)[1] * ".tiles.json"); open(io -> JSON3.write(io, d), out, "w")
         println(stderr, "wrote ", out)

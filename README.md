@@ -26,7 +26,8 @@ natural tiling (mof-tiler engine) ──► scene.json / tiling.cgd ──► vi
 Early, working prototype.
 
 - **Natural tilings:** reference nets pass (pcu, dia, sod, srs, fcu, lta, fau, mtn, cds, nun);
-  see `engine/test/runtests.jl`. A full check against the IZA zeolite tiling database is in
+  see `engine/test/runtests.jl`. On 84 published MOF/ZIF CIFs, every zeolite-type ZIF tiled from its
+  real crystal matches the IZA tiling ([VALIDATION.md](docs/VALIDATION.md)). A full check against the IZA zeolite tiling database is in
   `engine/test/run_iza.jl`; current results are in [docs/STATUS.md](docs/STATUS.md).
   Rule (e) ("modified natural tilings") is not implemented yet.
 - **Input:** CIFs load and clean up in the app. The engine turns a cleaned CIF into its net

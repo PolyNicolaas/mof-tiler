@@ -43,20 +43,33 @@ end
 """
     tile_crystal(path; clustering="SingleNodes", depth=7) -> (result, net::CrystalNetData)
 
-Natural tiling of the MOF in `path`, with tile vertices at the building units'
-real positions, so tiles and atoms share one frame.
+Natural tiling of the MOF in `path`. The tiling's topology is found on the
+symmetric embedding of the crystal's own net (so it does not depend on how
+distorted the real structure is), then the tiles are placed at the building
+units' real positions, so tiles and atoms share one frame. If the symmetric
+embedding gives no tiling, the crystal geometry itself is tried.
 """
 function tile_crystal(path::AbstractString; clustering::AbstractString="SingleNodes", depth::Int=7)
     net = crystal_net(path; clustering)
-    res = natural_tiling(net.graph; depth, pos=net.pos, cell=net.cell)
-    if !res.ok
-        # real geometry can be too distorted for the face-ordering step: fall back to the
-        # symmetric embedding, which has the same topology (tiles are then in the ideal frame)
-        alt, L, _ = tile_net(net.graph; depth)
-        push!(alt.log, "tiles placed in the ideal (symmetric) frame: the crystal geometry did not give a valid tiling")
-        return alt, CrystalNetData(net.graph, alt.pos, L, net.types, net.clustering, net.name)
+    if !net.same_as_reported
+        # our graph is not the net CrystalNets reports: tile the reported net, in its ideal frame
+        m = match(r"(?::\s*|^)([a-z][a-z0-9\-]*)(?:,|\s|$)", net.name)
+        g = m === nothing ? nothing : try net_by_name(m[1]) catch; nothing end
+        if g !== nothing
+            res, L, _ = tile_net(g; depth)
+            push!(res.log, "the crystal's building units collapse to a different graph than the reported net ($(net.name)); tiles shown in the ideal frame, without atoms")
+            return res, CrystalNetData(g, true, res.pos, L, Symbol[], net.clustering, net.name)
+        end
     end
+    ideal, _, group = tile_net(net.graph; depth)
+    if ideal.ok
+        log = [ideal.log; "topology from the symmetric embedding$(isempty(group) ? "" : " ($group)"); tiles placed at the crystal's positions"]
+        return TilingResult(ideal.graph, net.pos, ideal.rings, ideal.tiles, log, true), net
+    end
+    res = natural_tiling(net.graph; depth, pos=net.pos, cell=net.cell)
+    push!(res.log, "the symmetric embedding gave no tiling; used the crystal geometry (check this tiling)")
     res, net
 end
+
 
 end

@@ -6,11 +6,12 @@
 # remove 2-connected vertices (they only split an edge) and dangling ones, and
 # keep where each removed vertex was so an edge can still be drawn through it.
 
-import CrystalNets: parse_chemfile, separate_components, collapse_clusters, Options, Crystal
+import CrystalNets: parse_chemfile, separate_components, collapse_clusters, Options, Crystal, topological_genome, determine_topology
 using CrystalNets: StructureType, Clustering, Bonding
 
 struct CrystalNetData
-    graph::PeriodicGraph3D
+    graph::PeriodicGraph3D      # the net built from the crystal (vertices at real centroids)
+    same_as_reported::Bool      # true if `graph` is the net CrystalNets reports (`name`)
     pos::Vector{V3}             # fractional, in the crystal's cell
     cell::Matrix{Float64}       # columns a, b, c (Å)
     types::Vector{Symbol}
@@ -74,10 +75,14 @@ function crystal_net(path::AbstractString; clustering::AbstractString="SingleNod
     pos0 = [V3(Float64.(p)) for p in cr.pge.pos]
     g, pos, keep = simplify_net(g0, pos0)
     L = Matrix{Float64}(Float64.(cr.pge.cell.mat))
-    name = try
-        string(determine_topology(path; structure=StructureType.MOF, clusterings=[CLUSTERINGS[clustering]], bonding))
+    reported = try
+        determine_topology(path; structure=StructureType.MOF, clusterings=[CLUSTERINGS[clustering]], bonding)
     catch
-        "unknown"
+        nothing
     end
-    CrystalNetData(g, pos, L, cr.types[keep], clustering, name)
+    name = reported === nothing ? "unknown" : string(reported)
+    # CrystalNets can transform the collapsed graph further (rods, for example); check ours is the same net
+    mine = try string(topological_genome(CrystalNets.CrystalNet(g, Options()))) catch; "?" end
+    same = reported !== nothing && occursin(mine, name)
+    CrystalNetData(g, same, pos, L, cr.types[keep], clustering, name)
 end
