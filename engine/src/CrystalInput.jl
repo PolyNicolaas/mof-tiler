@@ -50,13 +50,16 @@ function simplify_net(g::PeriodicGraph3D, pos::Vector{V3})
     PeriodicGraph3D(length(keep), edges_), pos[keep], keep
 end
 
+"Bonds written by the mof-tiler app (the ones the user saw) are used as they are; otherwise CrystalNets guesses."
+default_bonding(path) = occursin("# bonds: mof-tiler", read(path, String)) ? Bonding.Input : Bonding.Guess
+
 """
     crystal_net(path; clustering="SingleNodes") -> CrystalNetData
 
 The underlying net of the MOF in `path`, with vertices at the real centroids of
 its building units.
 """
-function crystal_net(path::AbstractString; clustering::AbstractString="SingleNodes", bonding=Bonding.Guess)
+function crystal_net(path::AbstractString; clustering::AbstractString="SingleNodes", bonding=default_bonding(path))
     CrystalNets.toggle_warning(false); CrystalNets.toggle_export(false)
     opts = Options(; structure=StructureType.MOF, clusterings=[CLUSTERINGS[clustering]], bonding,
                    name=splitext(basename(path))[1])

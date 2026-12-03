@@ -336,11 +336,15 @@ export class Structure {
       `_symmetry_space_group_name_H-M 'P 1'`, 'loop_', '_symmetry_equiv_pos_as_xyz', 'x,y,z',
       'loop_', '_atom_site_label', '_atom_site_type_symbol',
       '_atom_site_fract_x', '_atom_site_fract_y', '_atom_site_fract_z', '_atom_site_occupancy'];
-    const count = {};
+    const count = {}, labels = [];
     for (const a of this.atoms) {
       count[a.el] = (count[a.el] || 0) + 1;
-      lines.push(`${a.el}${count[a.el]} ${a.el} ${a.frac.map(x => wrap(x).toFixed(6)).join(' ')} ${a.occ.toFixed(3)}`);
+      labels.push(`${a.el}${count[a.el]}`);
+      lines.push(`${labels.at(-1)} ${a.el} ${a.frac.map(x => wrap(x).toFixed(6)).join(' ')} ${a.occ.toFixed(3)}`);
     }
+    // the bonds shown in the app, so topology analysis uses exactly these (mof-tiler reads them with Bonding.Input)
+    lines.push('# bonds: mof-tiler (as shown in the app)', 'loop_', '_geom_bond_atom_site_label_1', '_geom_bond_atom_site_label_2', '_geom_bond_distance');
+    for (const b of this.bonds) lines.push(`${labels[b.i]} ${labels[b.j]} ${b.d.toFixed(4)}`);
     return lines.join('\n') + '\n';
   }
 }
