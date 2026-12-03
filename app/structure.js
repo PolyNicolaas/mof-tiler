@@ -118,6 +118,19 @@ const wrap = x => x - Math.floor(x);
 // ------------------------------------------------------------------ Structure
 
 export class Structure {
+  // plain data for passing between the page and the background worker
+  toData() {
+    const { name, cell, cellParams, atoms, spacegroup, source, bonds, issues, warnings, history, ignoreClash } = this;
+    return { name, cell, cellParams, atoms, spacegroup, source, bonds, issues, warnings, history, ignoreClash };
+  }
+  static fromData(d) {
+    const st = Object.create(Structure.prototype);
+    Object.assign(st, d);
+    st.history = d.history || [];
+    st.nextId = d.atoms.reduce((m, a) => Math.max(m, a.id), 0) + 1;
+    return st;
+  }
+
   constructor({ name, cell, cellParams, atoms, spacegroup, source }) {
     this.name = name;
     this.cell = cell;                 // 3x3, columns a, b, c
@@ -357,7 +370,8 @@ function rank(vecs) {
 
 // ------------------------------------------------------------------ reading
 
-export function readCIF(text, sourceName = 'input.cif') {
+export function readCIF(text, sourceName = 'input.cif', progress = () => {}) {
+  progress('Reading the file');
   const blocks = parseCIFBlocks(text);
   const blk = blocks.find(b => b.loops.some(l => l.tags.includes('_atom_site_fract_x'))) || blocks[0];
   if (!blk) throw new Error('no data block found');
@@ -392,6 +406,7 @@ export function readCIF(text, sourceName = 'input.cif') {
   })).filter(s => s.frac.every(x => !isNaN(x)));
 
   // expand by symmetry, merging images closer than 0.05 Å
+  progress(`Applying ${ops.length} symmetry operations to ${sites.length} sites`);
   const atoms = [];
   const tmp = new Structure({ name: '', cell, cellParams, atoms: [], spacegroup: '', source: '' });
   const close = (g, f) => {        // fast duplicate test: wrapped fractional difference, then Cartesian
@@ -413,9 +428,11 @@ export function readCIF(text, sourceName = 'input.cif') {
   const named = ['_chemical_name_common', '_chemical_name_systematic'].map(k => it[k]).find(x => !isNull(x));
   const ccdc = !isNull(it['_database_code_depnum_ccdc_archive']) ? it['_database_code_depnum_ccdc_archive'] : null;
   const name = named || ccdc || blk.name || sourceName;
+  progress(`Finding bonds between ${atoms.length} atoms`);
   const st = new Structure({ name: String(name).trim(), cell, cellParams, atoms,
     spacegroup: it['_symmetry_space_group_name_h-m'] || it['_space_group_name_h-m_alt'] || '', source: sourceName });
   st.warnings = warnings;
+  progress('Checking for disorder, clashes and loose molecules');
   st.analyse();
   return st;
 }

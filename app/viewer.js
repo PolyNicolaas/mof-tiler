@@ -28,6 +28,7 @@ export const DEFAULTS = {
   transparent: false,
   colors: null,         // per-type colours (defaults to PALETTE)
   hidden: [],           // tile types not drawn
+  hiddenTiles: [],      // individual tiles not drawn, as keys "tile@i,j,k" (tile index and cell shift)
   shininess: 35,
   material: 'gloss',    // 'gloss' (clear-coated, environment reflections) or 'matte'
   roughness: 0.45,
@@ -69,7 +70,8 @@ export class Viewer {
       const p = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
       this.raycaster.setFromCamera(p, this.camera);
       const hit = this.raycaster.intersectObjects(this.pickables, false)[0];
-      if (this.onPick) this.onPick(hit ? hit.object.userData.atomIndex[hit.instanceId] : null, e);
+      if (this.mode === 'tiling') { if (this.onPickTile) this.onPickTile(hit ? hit.object.userData.tileKeys[hit.faceIndex] : null, e); }
+      else if (this.onPick) this.onPick(hit ? hit.object.userData.atomIndex[hit.instanceId] : null, e);
     });
     new ResizeObserver(() => this.resize()).observe(container);
     this.resize();
@@ -120,7 +122,7 @@ export class Viewer {
       const s = shiftVec(i, j, k);
       d.tiles.forEach((t, idx) => {
         const c = new THREE.Vector3(...t.center).add(s);
-        if (c.distanceTo(center) <= R) out.push({ tile: t, shift: s, dist: c.distanceTo(center) });
+        if (c.distanceTo(center) <= R) out.push({ tile: t, idx, shift: s, ijk: [i, j, k], key: `${idx}@${i},${j},${k}`, dist: c.distanceTo(center) });
       });
     }
     let sel = out;
@@ -160,11 +162,16 @@ export class Viewer {
     const o = this.opts;
     this.group.clear();
     this.lineMaterials = [];
-    this.pickables = null; this.mode = 'tiling';
+    this.mode = 'tiling';
     const { out, center, R } = this.clusterInstances();
     const meshesByType = new Map(), linesByType = new Map();
-    for (const { tile, shift } of out) {
-      if (o.hidden.includes(tile.type)) continue;
+    const hiddenTiles = new Set(o.hiddenTiles);
+    this.shownTiles = [];
+    const selPos = [];
+    for (const inst of out) {
+      const { tile, shift, key } = inst;
+      if (o.hidden.includes(tile.type) || hiddenTiles.has(key)) continue;
+      this.shownTiles.push(inst);
       const c = new THREE.Vector3(...tile.center).add(shift);
       const pos = [], nrm = [], seg = [];
       for (const face of tile.faces) {
@@ -190,12 +197,22 @@ export class Viewer {
           seg.push(a.x, a.y, a.z, b.x, b.y, b.z);
         }
       }
-      if (!meshesByType.has(tile.type)) { meshesByType.set(tile.type, { pos: [], nrm: [] }); linesByType.set(tile.type, []); }
+      if (!meshesByType.has(tile.type)) { meshesByType.set(tile.type, { pos: [], nrm: [], keys: [] }); linesByType.set(tile.type, []); }
       const m = meshesByType.get(tile.type);
-      m.pos.push(...pos); m.nrm.push(...nrm);
+      for (let t = 0; t < pos.length / 9; t++) m.keys.push(key);
+      for (let q = 0; q < pos.length; q++) m.pos.push(pos[q]);
+      for (let q = 0; q < nrm.length; q++) m.nrm.push(nrm[q]);
+      if (this.selectedTiles && this.selectedTiles.has(key)) {
+        // a slightly larger copy of the tile, drawn on top in the accent colour
+        for (let q = 0; q < pos.length; q += 3) {
+          const p = new THREE.Vector3(pos[q], pos[q + 1], pos[q + 2]).sub(c).multiplyScalar(1.03).add(c);
+          selPos.push(p.x, p.y, p.z);
+        }
+      }
       linesByType.get(tile.type).push(...seg);
     }
     const w = this.container.clientWidth || 800, h = this.container.clientHeight || 800;
+    this.pickables = [];
     for (const [type, m] of meshesByType) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(m.pos, 3));
@@ -206,11 +223,18 @@ export class Viewer {
         ? new THREE.MeshPhongMaterial({ ...common, shininess: o.shininess })
         : new THREE.MeshPhysicalMaterial({ ...common, roughness: o.roughness, metalness: 0,
             clearcoat: o.clearcoat, clearcoatRoughness: 0.12, envMapIntensity: o.envIntensity });
-      this.group.add(new THREE.Mesh(g, mat));
+      const mesh = new THREE.Mesh(g, mat);
+      mesh.userData.tileKeys = m.keys;
+      this.group.add(mesh); this.pickables.push(mesh);
       const lg = new LineSegmentsGeometry().setPositions(linesByType.get(type));
       const lm = new LineMaterial({ color: o.edgeColor, linewidth: o.edgeWidth, resolution: new THREE.Vector2(w, h) });
       this.lineMaterials.push(lm);
       this.group.add(new LineSegments2(lg, lm));
+    }
+    if (selPos.length) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(selPos, 3));
+      this.group.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#ffb000', transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide })));
     }
     this.renderer.setClearColor(o.background, o.transparent ? 0 : 1);
     this.scene.environment = o.material === 'matte' ? null : this.envMap;
@@ -300,6 +324,35 @@ export class Viewer {
   }
 
   render() { this.renderer.render(this.scene, this.camera); }
+
+  // render at an exact size in pixels (the view is framed the same, with the aspect of the output)
+  renderImage(width, height) {
+    const r = this.renderer, gl = r.getContext();
+    const max = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), gl.getParameter(gl.MAX_TEXTURE_SIZE));
+    if (width > max || height > max) throw new Error(`largest size this graphics card can draw is ${max} × ${max} pixels`);
+    const oldRatio = r.getPixelRatio(), oldAspect = this.camera.aspect;
+    const w0 = this.container.clientWidth || 800, h0 = this.container.clientHeight || 800;
+    const res = new THREE.Vector2(); 
+    r.setPixelRatio(1); r.setSize(width, height, false);
+    this.camera.aspect = width / height;
+    // keep what fits on screen in the picture: widen the field of view for taller outputs
+    const oldFov = this.camera.fov;
+    if (width / height < w0 / h0) {
+      const t = Math.tan(oldFov * Math.PI / 360) * (w0 / h0) / (width / height);
+      this.camera.fov = Math.atan(t) * 360 / Math.PI;
+    }
+    this.camera.updateProjectionMatrix();
+    // outlines keep their width relative to the picture (as on screen)
+    const scale = width / w0;
+    for (const m of this.lineMaterials) { m.resolution.set(width, height); m.linewidth = this.opts.edgeWidth * scale; }
+    this.render();
+    const url = r.domElement.toDataURL('image/png');
+    this.camera.fov = oldFov; this.camera.aspect = oldAspect; this.camera.updateProjectionMatrix();
+    r.setPixelRatio(oldRatio); r.setSize(w0, h0, false);
+    for (const m of this.lineMaterials) { m.resolution.set(w0, h0); m.linewidth = this.opts.edgeWidth; }
+    this.render();
+    return url;
+  }
 
   png(scale = 1) {
     const r = this.renderer, old = r.getPixelRatio();

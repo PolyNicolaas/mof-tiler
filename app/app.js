@@ -1,6 +1,6 @@
 // mof-tiler · the page: reads the controls, hands plain values to the viewer and the structure, draws the result.
 import { Viewer } from './viewer.js';
-import { readCIF } from './structure.js';
+import { readCIF, Structure } from './structure.js';
 import { element } from './elements.js';
 
 const v = new Viewer(document.getElementById('view'));
@@ -15,6 +15,39 @@ const download = (data, name, type) => {
   a.href = String(data).startsWith('data:') ? data : URL.createObjectURL(new Blob([data], { type }));
   a.download = name; a.click();
 };
+// ------------------------------------------------------------ working indicator and the background worker
+let busyDepth = 0, busyStart = 0, busyTimer = null;
+function busy(msg) {
+  if (!busyDepth++) {
+    busyStart = performance.now();
+    busyTimer = setInterval(() => { $('busyTime').textContent = `${((performance.now() - busyStart) / 1000).toFixed(0)} s`; }, 500);
+    $('busyTime').textContent = '';
+  }
+  $('busyMsg').textContent = msg; $('busy').hidden = false; document.body.classList.add('is-busy');
+}
+const progress = msg => { $('busyMsg').textContent = msg; };
+function done() {
+  if (--busyDepth > 0) return;
+  busyDepth = 0; clearInterval(busyTimer);
+  $('busy').hidden = true; document.body.classList.remove('is-busy');
+}
+const nextFrame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+// show the badge, let it paint, then do the work
+async function withBusy(msg, fn) {
+  busy(msg); await nextFrame();
+  try { return await fn(); } finally { done(); }
+}
+const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+const jobs = new Map(); let jobId = 0;
+worker.onmessage = e => {
+  const j = jobs.get(e.data.id); if (!j) return;
+  if (e.data.progress) { progress(e.data.progress); return; }
+  jobs.delete(e.data.id);
+  e.data.error ? j.reject(new Error(e.data.error)) : j.resolve(e.data.result);
+};
+const inWorker = (task, payload) => new Promise((resolve, reject) => {
+  const id = ++jobId; jobs.set(id, { resolve, reject }); worker.postMessage({ id, task, ...payload });
+});
 const labelList = (l, n = 8) => l.slice(0, n).join(', ') + (l.length > n ? ` … (+${l.length - n})` : '');
 
 // ------------------------------------------------------------ rail, mode and panel
@@ -65,24 +98,28 @@ const atomOpts = () => ({
 });
 function draw(reset) {
   if (!st) return;
-  v.opts.background = $('background').value; v.opts.transparent = $('transparent').checked;
+  v.opts.background = $('background').value;
   v.showStructure(st, atomOpts(), sel, reset);
   refresh();
 }
 async function loadCifText(text, name) {
-  try { st = readCIF(text, name); }
-  catch (err) { toast('Could not read this CIF: ' + err.message, 6000); return; }
+  busy(`Opening ${name}`);
+  try {
+    let data;
+    try { data = await inWorker('readCIF', { text, name }); }
+    catch (err) { if (/Worker|module/i.test(err.message)) data = readCIF(text, name, progress).toData(); else throw err; }
+    st = Structure.fromData(data);
+  } catch (err) { done(); toast('Could not read this CIF: ' + err.message, 6000); return; }
   sel = new Set(); elementColors = {};
   if (mode !== 'atoms') setMode('atoms');
+  progress(`Drawing ${st.atoms.length.toLocaleString()} atoms`); await nextFrame();
   updateEmpty(); draw(true);
-  if (st.unresolved) openPanel('clean');
+  done();
+  if (st.unresolved) { openStep = null; openPanel('clean'); }
 }
 async function loadCifFile(f) {
   if (!f) return;
-  toast(`Reading ${f.name}…`, 60000);
-  await new Promise(r => setTimeout(r, 30));
   await loadCifText(await f.text(), f.name);
-  $('toast').hidden = true;
 }
 $('cif').onchange = e => loadCifFile(e.target.files[0]);
 $('cif2').onchange = e => loadCifFile(e.target.files[0]);
@@ -103,7 +140,8 @@ function issueCard(iss) {
   const div = document.createElement('div');
   div.className = 'issue' + (iss.kind === 'fragment' ? ' opt' : '');
   const btn = (text, fn, cls = '') => {
-    const b = document.createElement('button'); b.className = 'btn mini ' + cls; b.textContent = text; b.onclick = fn; return b;
+    const b = document.createElement('button'); b.className = 'btn mini ' + cls; b.textContent = text;
+    b.onclick = () => (text === 'Show' ? fn() : edit(`${text}…`, fn)); return b;
   };
   const show = () => { sel = new Set(iss.atoms); draw(false); };
   const short = labelList(iss.labels || [], 4);
@@ -175,6 +213,9 @@ function refresh() {
   }
 }
 
+// structure edits recompute bonds and checks: show the badge while they run
+const edit = (msg, fn) => withBusy(st && st.atoms.length > 3000 ? `${msg} recomputing bonds for ${st.atoms.length.toLocaleString()} atoms` : msg, fn);
+
 v.onPick = (i, e) => {
   if (mode !== 'atoms' || !st) return;
   if (i === null) { if (!e.shiftKey) sel.clear(); }
@@ -186,10 +227,10 @@ const selWhere = f => { sel = new Set(st.atoms.map((a, i) => i).filter(f)); draw
 const selLabels = () => [...new Set([...sel].map(i => st.atoms[i].label))];
 $('selLabel').onclick = () => { const L = new Set(selLabels()); selWhere(i => L.has(st.atoms[i].label)); };
 $('selEl').onclick = () => { const E = new Set([...sel].map(i => st.atoms[i].el)); selWhere(i => E.has(st.atoms[i].el)); };
-$('selFrag').onclick = () => {
+$('selFrag').onclick = () => withBusy('Finding the fragment', () => {
   const keep = new Set(st.fragments().filter(f => f.atoms.some(i => sel.has(i))).flatMap(f => f.atoms));
   selWhere(i => keep.has(i));
-};
+});
 $('selClear').onclick = () => { sel.clear(); draw(false); };
 const delSel = () => {
   if (!sel.size) return;
@@ -197,14 +238,14 @@ const delSel = () => {
   st.removeAtoms([...sel], 'delete', `deleted ${n} selected atoms (${labelList(selLabels(), 4)})`);
   toast(`Deleted ${n} atoms`); sel.clear(); draw(false);
 };
-$('selDelete').onclick = delSel;
-$('selFull').onclick = () => { st.acceptAtoms([...sel], 'occupancy', `set ${labelList(selLabels(), 4)} to full occupancy`); draw(false); };
-const undo = () => { if (!st?.history.length) return; const h = st.undo(); toast(`Undid: ${h.detail}`); sel.clear(); draw(false); };
+$('selDelete').onclick = () => edit('Deleting…', delSel);
+$('selFull').onclick = () => edit('Updating…', () => { st.acceptAtoms([...sel], 'occupancy', `set ${labelList(selLabels(), 4)} to full occupancy`); draw(false); });
+const undo = () => { if (!st?.history.length) return; edit('Undoing…', () => { const h = st.undo(); toast(`Undid: ${h.detail}`); sel.clear(); draw(false); }); };
 $('undo').onclick = undo;
 document.addEventListener('keydown', e => {
   if (e.target.matches('input, select, textarea')) return;
-  if ((e.metaKey || e.ctrlKey) && e.key === 'z') { e.preventDefault(); undo(); }
-  if ((e.key === 'Delete' || e.key === 'Backspace') && mode === 'atoms') delSel();
+  if ((e.metaKey || e.ctrlKey) && e.key === 'z' && mode === 'atoms') { e.preventDefault(); undo(); }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && mode === 'atoms' && sel.size) edit('Deleting…', delSel);
   if (e.key === 'Escape') openPanel(null);
 });
 ['showH', 'showCell', 'atomScale', 'bondRadius'].forEach(id => ($(id).oninput = () => {
@@ -212,8 +253,8 @@ document.addEventListener('keydown', e => {
 }));
 $('vShowH').onchange = () => { $('showH').checked = $('vShowH').checked; draw(false); };
 $('vShowCell').onchange = () => { $('showCell').checked = $('vShowCell').checked; draw(false); };
-document.querySelectorAll('input[name=style]').forEach(r => (r.onchange = () => draw(false)));
-['ra', 'rb', 'rc'].forEach(id => ($(id).onchange = () => draw(true)));
+document.querySelectorAll('input[name=style]').forEach(r => (r.onchange = () => withBusy('Redrawing', () => draw(false))));
+['ra', 'rb', 'rc'].forEach(id => ($(id).onchange = () => withBusy('Drawing the unit cells', () => draw(true))));
 $('resetColors').onclick = () => { elementColors = {}; draw(false); };
 const saveCif = () => st && download(st.toCIF(), (st.source || 'structure').replace(/\.cif$/i, '') + '_cleaned.cif', 'chemical/x-cif');
 $('saveCif').onclick = saveCif; $('mSaveCif').onclick = saveCif;
@@ -222,12 +263,104 @@ $('saveCif').onclick = saveCif; $('mSaveCif').onclick = saveCif;
 document.querySelectorAll('[data-dir]').forEach(b => (b.onclick = () => v.viewAlong(b.dataset.dir.split(',').map(Number))));
 document.querySelectorAll('[data-axis]').forEach(b => (b.onclick = () => v.viewTileAxis(b.dataset.axis)));
 $('fit').onclick = () => (mode === 'atoms' ? draw(true) : v.build(true));
-$('png').onclick = () => {
-  const name = mode === 'atoms' ? (st?.source || 'structure').replace(/\.cif$/i, '') : v.data?.name || 'tiling';
-  download(v.png(4), name + '.png');
+// ------------------------------------------------------------ image size
+const PRESETS = {
+  screen: () => ({ unit: 'px', w: $('view').clientWidth * 2, h: $('view').clientHeight * 2, dpi: 144, lock: true }),
+  slide: () => ({ unit: 'px', w: 1920, h: 1080, dpi: 144, lock: false }),
+  slide4k: () => ({ unit: 'px', w: 3840, h: 2160, dpi: 288, lock: false }),
+  col1: () => ({ unit: 'cm', w: 8.5, h: null, dpi: 600, lock: true }),
+  col2: () => ({ unit: 'cm', w: 17.8, h: null, dpi: 600, lock: true }),
+  toc: () => ({ unit: 'cm', w: 8.25, h: 4.45, dpi: 600, lock: false }),
+  poster: () => ({ unit: 'cm', w: 30, h: null, dpi: 300, lock: true }),
+  square: () => ({ unit: 'px', w: 2048, h: 2048, dpi: 300, lock: false }),
 };
+const PER_INCH = { px: null, cm: 2.54, in: 1 };
+const unit = () => document.querySelector('input[name=imgUnit]:checked').value;
+const viewAspect = () => ($('view').clientWidth || 4) / ($('view').clientHeight || 3);
+const toPx = (x, u = unit()) => (u === 'px' ? x : (x / PER_INCH[u]) * +$('imgDpi').value);
+const fromPx = (p, u = unit()) => (u === 'px' ? p : (p / +$('imgDpi').value) * PER_INCH[u]);
+const roundU = (x, u = unit()) => (u === 'px' ? Math.round(x) : Math.round(x * 100) / 100);
+function imgPixels() {
+  const w = Math.max(1, Math.round(toPx(+$('imgW').value || 0)));
+  const h = Math.max(1, Math.round(toPx(+$('imgH').value || 0)));
+  return [w, h];
+}
+function imgInfo() {
+  const [w, h] = imgPixels(), dpi = +$('imgDpi').value;
+  const cm = x => ((x / dpi) * 2.54).toFixed(1);
+  $('imgInfo').textContent = `${w} × ${h} px · ${cm(w)} × ${cm(h)} cm at ${dpi} dpi`;
+  try { localStorage.setItem('mofTiler.image', JSON.stringify({ preset: $('imgPreset').value, unit: unit(), w: $('imgW').value, h: $('imgH').value, dpi: $('imgDpi').value, lock: $('imgLock').checked, transparent: $('imgTransparent').checked })); } catch {}
+}
+function applyPreset(key) {
+  if (key === 'custom') return imgInfo();
+  const p = PRESETS[key]();
+  document.querySelector(`input[name=imgUnit][value=${p.unit}]`).checked = true;
+  $('imgDpi').value = p.dpi; $('imgLock').checked = p.lock;
+  $('imgW').value = roundU(p.w, p.unit);
+  $('imgH').value = roundU(p.h ?? p.w / viewAspect(), p.unit);
+  imgInfo();
+}
+$('imgPreset').onchange = () => applyPreset($('imgPreset').value);
+const custom = () => { $('imgPreset').value = 'custom'; };
+$('imgW').oninput = () => { custom(); if ($('imgLock').checked) $('imgH').value = roundU(+$('imgW').value / viewAspect()); imgInfo(); };
+$('imgH').oninput = () => { custom(); if ($('imgLock').checked) $('imgW').value = roundU(+$('imgH').value * viewAspect()); imgInfo(); };
+$('imgDpi').oninput = () => { custom(); imgInfo(); };
+$('imgLock').onchange = () => { if ($('imgLock').checked) $('imgH').value = roundU(+$('imgW').value / viewAspect()); imgInfo(); };
+$('imgTransparent').onchange = imgInfo;
+let lastUnit = 'px';
+document.querySelectorAll('input[name=imgUnit]').forEach(r => (r.onchange = () => {
+  // same size, new units
+  const w = toPx(+$('imgW').value, lastUnit), h = toPx(+$('imgH').value, lastUnit);
+  lastUnit = unit(); $('imgW').value = roundU(fromPx(w)); $('imgH').value = roundU(fromPx(h)); imgInfo();
+}));
+$('imageMenu').addEventListener('toggle', () => { if ($('imageMenu').open && $('imgLock').checked) { $('imgH').value = roundU(+$('imgW').value / viewAspect()); imgInfo(); } });
+try {
+  const saved = JSON.parse(localStorage.getItem('mofTiler.image') || 'null');
+  if (saved) {
+    $('imgPreset').value = saved.preset; document.querySelector(`input[name=imgUnit][value=${saved.unit}]`).checked = true;
+    lastUnit = saved.unit; $('imgW').value = saved.w; $('imgH').value = saved.h; $('imgDpi').value = saved.dpi;
+    $('imgLock').checked = saved.lock; $('imgTransparent').checked = saved.transparent;
+    imgInfo();
+  } else applyPreset('screen');
+} catch { applyPreset('screen'); }
+
+// PNG files carry their resolution in a pHYs chunk, so documents place them at the right physical size
+function withDpi(dataUrl, dpi) {
+  const bin = atob(dataUrl.split(',')[1]);
+  const png = Uint8Array.from(bin, c => c.charCodeAt(0));
+  const ppm = Math.round(dpi / 0.0254);
+  const chunk = new Uint8Array(21);
+  const dv = new DataView(chunk.buffer);
+  dv.setUint32(0, 9); chunk.set([0x70, 0x48, 0x59, 0x73], 4);   // length, "pHYs"
+  dv.setUint32(8, ppm); dv.setUint32(12, ppm); chunk[16] = 1;      // pixels per metre, x and y; unit = metre
+  dv.setUint32(17, crc32(chunk.subarray(4, 17)));
+  const at = 33;                                                 // after the signature and the IHDR chunk
+  const out = new Uint8Array(png.length + chunk.length);
+  out.set(png.subarray(0, at)); out.set(chunk, at); out.set(png.subarray(at), at + chunk.length);
+  return new Blob([out], { type: 'image/png' });
+}
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(bytes) { let c = 0xffffffff; for (const b of bytes) c = CRC[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
+
+$('png').onclick = () => {
+  const [w, h] = imgPixels(), dpi = +$('imgDpi').value;
+  $('imageMenu').open = false;
+  withBusy(`Rendering ${w} × ${h} px`, () => {
+    const name = (mode === 'atoms' ? (st?.source || 'structure').replace(/\.cif$/i, '') : v.data?.name || 'tiling') + `_${w}x${h}.png`;
+    const oldT = v.opts.transparent;
+    v.opts.transparent = $('imgTransparent').checked;
+    if (mode === 'atoms') v.showStructure(st, atomOpts(), new Set(), false); else v.set({});
+    try {
+      const url = v.renderImage(w, h);
+      const a = document.createElement('a'); a.href = URL.createObjectURL(withDpi(url, dpi)); a.download = name; a.click();
+      toast(`Saved ${name}`);
+    } catch (err) { toast('Could not render: ' + err.message, 6000); }
+    v.opts.transparent = oldT;
+    if (mode === 'atoms') draw(false); else v.set({});
+  });
+};
+
 $('background').oninput = () => { v.set({ background: $('background').value }); if (mode === 'atoms') draw(false); };
-$('transparent').onchange = () => { v.set({ transparent: $('transparent').checked }); if (mode === 'atoms') draw(false); };
 $('theme').onchange = () => {
   const t = $('theme').value;
   if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
@@ -253,7 +386,10 @@ function showScene(data) {
     openPanel(null);
   }
   v.opts.shells = +$('shells').value; v.opts.cutFront = $('cutFront').checked;
+  tsel = new Set(); hideHistory.length = 0; v.opts.hiddenTiles = data.hiddenTiles || [];
+  v.selectedTiles = tsel;
   v.load(data);
+  tileRefresh();
   updateEmpty();
   $('types').innerHTML = ''; $('centerType').innerHTML = '';
   data.types.forEach((ty, i) => {
@@ -272,15 +408,76 @@ function showScene(data) {
 for (const k of sliders) $(k).oninput = () => v.set({ [k]: parseFloat($(k).value) });
 $('edgeColor').oninput = () => v.set({ edgeColor: $('edgeColor').value });
 document.querySelectorAll('input[name=material]').forEach(r => (r.onchange = () => v.set({ material: r.value })));
-$('shells').onchange = () => { v.opts.shells = +$('shells').value; v.build(true); };
-$('cutFront').onchange = () => { v.opts.cutFront = $('cutFront').checked; v.build(true); };
-$('centerType').onchange = () => { v.opts.centerType = +$('centerType').value; v.build(true); };
-$('file').onchange = async e => showScene(JSON.parse(await e.target.files[0].text()));
+$('shells').onchange = () => withBusy('Building the cluster', () => { v.opts.shells = +$('shells').value; v.build(true); });
+$('cutFront').onchange = () => withBusy('Building the cluster', () => { v.opts.cutFront = $('cutFront').checked; v.build(true); });
+$('centerType').onchange = () => withBusy('Building the cluster', () => { v.opts.centerType = +$('centerType').value; v.build(true); });
+$('file').onchange = e => withBusy('Loading the tiling', async () => showScene(JSON.parse(await e.target.files[0].text())));
 $('mOpenScene').onclick = () => $('file').click();
-const loadExample = async () => showScene(await (await fetch('examples/nun.json')).json());
+const loadExample = () => withBusy('Loading the NU-1301 tiling', async () => showScene(await (await fetch('examples/nun.json')).json()));
 $('example').onclick = loadExample;
 $('exampleLink').onclick = e => { e.preventDefault(); loadExample(); };
-$('saveStyle').onclick = () => download(JSON.stringify(v.opts, null, 2), 'style.json', 'application/json');
+const cameraState = () => ({ position: v.camera.position.toArray(), target: v.controls.target.toArray(), fov: v.camera.fov });
+$('saveStyle').onclick = () => download(JSON.stringify({ ...v.opts, scene: v.data?.name, camera: cameraState() }, null, 2), (v.data?.name || 'tiling') + '-style.json', 'application/json');
+$('loadStyle').onchange = async e => {
+  const o = JSON.parse(await e.target.files[0].text()); delete o.scene;
+  const cam = o.camera; delete o.camera;
+  hideHistory.push([...v.opts.hiddenTiles]);
+  withBusy('Applying the style', () => {
+    Object.assign(v.opts, o); v.build(true);
+    if (cam) { v.camera.position.fromArray(cam.position); v.controls.target.fromArray(cam.target); v.camera.fov = cam.fov; v.camera.updateProjectionMatrix(); v.controls.update(); v.render(); }
+    syncTiling(); tileRefresh();
+    // refresh tile-type colour swatches
+    document.querySelectorAll('#types .type input[type=color]').forEach((c, i) => (c.value = v.opts.colors[i]));
+  });
+};
+
+// ------------------------------------------------------------ tile tools: select and hide single cages
+let tsel = new Set();
+const hideHistory = [];
+function tileRefresh() {
+  v.selectedTiles = tsel;
+  const any = tsel.size > 0, nh = v.opts.hiddenTiles.length;
+  ['tSelType', 'tSelClear', 'tIsolate', 'tHide'].forEach(id => ($(id).disabled = !any));
+  $('tShowAll').disabled = !nh; $('tShowAll').textContent = nh ? `Show all (${nh} hidden)` : 'Show all';
+  $('tUndo').disabled = !hideHistory.length;
+  if (any) {
+    const kinds = [...new Set([...tsel].map(k => v.data.types[v.data.tiles[+k.split('@')[0]].type].symbol))];
+    $('tselinfo').textContent = `${tsel.size} selected: ${kinds.join(', ')}`;
+  } else $('tselinfo').textContent = 'Click a tile to select it; shift-click to add.';
+}
+function setHidden(list, what) {
+  hideHistory.push([...v.opts.hiddenTiles]);
+  tsel = new Set();
+  withBusy(what, () => { v.selectedTiles = tsel; v.set({ hiddenTiles: list }); tileRefresh(); });
+}
+v.onPickTile = (key, e) => {
+  if (mode !== 'tiles') return;
+  if (key === null) { if (!e.shiftKey) tsel.clear(); }
+  else if (e.shiftKey) tsel.has(key) ? tsel.delete(key) : tsel.add(key);
+  else tsel = new Set([key]);
+  v.selectedTiles = tsel; v.build(false); tileRefresh();
+};
+$('tSelType').onclick = () => {
+  const kinds = new Set([...tsel].map(k => v.data.tiles[+k.split('@')[0]].type));
+  tsel = new Set(v.shownTiles.filter(t => kinds.has(t.tile.type)).map(t => t.key));
+  v.selectedTiles = tsel; v.build(false); tileRefresh();
+};
+$('tSelClear').onclick = () => { tsel.clear(); v.build(false); tileRefresh(); };
+const hideSel = () => tsel.size && setHidden([...new Set([...v.opts.hiddenTiles, ...tsel])], `Hiding ${tsel.size} tile${tsel.size > 1 ? 's' : ''}`);
+$('tHide').onclick = hideSel;
+$('tIsolate').onclick = () => setHidden([...new Set([...v.opts.hiddenTiles, ...v.shownTiles.map(t => t.key).filter(k => !tsel.has(k))])], 'Hiding the other tiles');
+$('tShowAll').onclick = () => setHidden([], 'Showing every tile');
+const tileUndo = () => {
+  if (!hideHistory.length) return;
+  const prev = hideHistory.pop();
+  withBusy('Undoing', () => { v.set({ hiddenTiles: prev }); tileRefresh(); });
+};
+$('tUndo').onclick = tileUndo;
+document.addEventListener('keydown', e => {
+  if (mode !== 'tiles' || e.target.matches('input, select, textarea')) return;
+  if (e.key === 'Delete' || e.key === 'Backspace') hideSel();
+  if ((e.metaKey || e.ctrlKey) && e.key === 'z') { e.preventDefault(); tileUndo(); }
+});
 
 // ------------------------------------------------------------ start (address options used by tests and the agent)
 updateEmpty();
@@ -291,6 +488,8 @@ if (qs.get('cif')) fetch(qs.get('cif')).then(r => r.text()).then(async t => {
   if (qs.get('panel')) { openStep = null; openPanel(qs.get('panel')); }
 });
 window.mofTilerUI = {
-  get structure() { return st; }, draw, openPanel, setMode, showScene,
+  selectTiles: keys => { tsel = new Set(keys); v.selectedTiles = tsel; v.build(false); tileRefresh(); },
+  get shownTiles() { return v.shownTiles.map(t => t.key); },
+  get structure() { return st; }, get busy() { return busyDepth > 0; }, draw, openPanel, setMode, showScene,
   setSelection: s => { sel = new Set(s); draw(false); },
 };

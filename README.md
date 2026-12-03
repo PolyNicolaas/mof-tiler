@@ -19,7 +19,7 @@ natural tiling (mof-tiler engine) ──► scene.json / tiling.cgd ──► vi
 |---|---|---|
 | `engine/` | Julia package `MofTiler` | finds the natural tiling of a 3-periodic net (Blatov et al. 2007 rules), exports scenes and 3dt-compatible `.cgd` tilings |
 | `engine/js/embedJson.js` | Node.js helper for webGavrog | symmetric (Systre-style) embedding and space group |
-| `app/` | web app (same layout as Unbroken: step rail, settings panel, toolbars) | **Atoms**: open any CIF (symmetry expanded), find disorder groups, partial occupancy, clashes and loose molecules, and let *you* decide each change (keep / remove / select and delete, undo, edits listed in the cleaned CIF); ball-and-stick, sticks or space filling, hydrogens hidden by default, Jmol element colours, unit-cell repeats. **Tiles**: per-type colours, cluster shells, front cut, 3-fold/face views, glossy or matte, PNG export |
+| `app/` | web app (same layout as Unbroken: step rail, settings panel, toolbars) | **Atoms**: open any CIF (symmetry expanded), find disorder groups, partial occupancy, clashes and loose molecules, and let *you* decide each change (keep / remove / select and delete, undo, edits listed in the cleaned CIF); ball-and-stick, sticks or space filling, hydrogens hidden by default, Jmol element colours, unit-cell repeats. **Tiles**: per-type colours, cluster shells, front cut, 3-fold/face views, glossy or matte; click cages to select, hide or isolate them (undo; saved in the style file with the camera). **Images**: presets for slides, journal columns, TOC graphics and posters, or any size in px/cm/in with a DPI written into the PNG. Slow steps run with a progress badge; CIF reading runs in a background worker |
 
 ## Status
 

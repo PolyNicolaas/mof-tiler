@@ -36,7 +36,7 @@ header.top .right { margin-left: auto; align-self: center; display: flex; gap: 8
 .tools { background: var(--paper); }
 .tools-label { font: 600 calc(11px * var(--text))/1 var(--font-body); letter-spacing: .09em; text-transform: uppercase; color: var(--muted); margin-right: 2px; }
 .tb-sep { width: 1px; align-self: stretch; background: var(--rule); margin: 2px; }
-body[data-mode="tiles"] .tools, body[data-mode="tiles"] .atoms-only, body[data-mode="atoms"] .tiles-only { display: none !important; }
+body[data-mode="tiles"] .atoms-only, body[data-mode="atoms"] .tiles-only { display: none !important; }
 
 /* ---------- buttons */
 .btn { border: 1px solid var(--rule); background: var(--surface); padding: calc(7px * var(--space)) calc(12px * var(--space));
@@ -135,3 +135,15 @@ select { padding: 4px 6px; border: 1px solid var(--rule); border-radius: 6px; ba
 input[type=color] { width: 26px; height: 22px; border: 1px solid var(--rule); border-radius: 5px; padding: 1px; background: var(--surface); cursor: pointer; }
 .type { display: grid; grid-template-columns: 18px 30px 1fr; align-items: center; gap: 6px; }
 ol.hist { margin: 0; padding-left: 18px; }
+
+/* ---------- working indicator: a badge on the stage while something runs (spins on the compositor, so it keeps
+   turning even while the page is busy drawing) */
+.busy { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: 10px;
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 999px; padding: 8px 16px 8px 10px; box-shadow: var(--shadow-menu);
+  font-weight: 500; max-width: calc(100% - 40px); }
+.busy[hidden] { display: none; }
+.busy small { color: var(--muted); font: 500 calc(12px * var(--text))/1 var(--font-mono); }
+.spin { width: 20px; height: 20px; flex: none; border-radius: 50%; border: 2.5px solid var(--accent-soft); border-top-color: var(--accent);
+  animation: spin .8s linear infinite; will-change: transform; }
+@keyframes spin { to { transform: rotate(360deg); } }
+body.is-busy .stage .toolbar button, body.is-busy .panel .issue button { pointer-events: none; opacity: .55; }
