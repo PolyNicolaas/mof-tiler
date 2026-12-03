@@ -29,9 +29,10 @@ Early, working prototype.
   see `engine/test/runtests.jl`. A full check against the IZA zeolite tiling database is in
   `engine/test/run_iza.jl`; current results are in [docs/STATUS.md](docs/STATUS.md).
   Rule (e) ("modified natural tilings") is not implemented yet.
-- **Input:** CIFs load and clean up in the app; a cleaned UiO-66 is identified as **fcu** by
-  CrystalNets.jl. Passing the cleaned CIF to the engine (MOF → nodes, linkers → net → tiles in the
-  crystal's own frame) is next. Nets can also be given by RCSR/IZA name.
+- **Input:** CIFs load and clean up in the app. The engine turns a cleaned CIF into its net
+  (CrystalNets.jl clustering) and tiles it **in the crystal's own frame**, so the app can draw the
+  atoms inside the cages (cleaned UiO-66: **fcu**, octahedral + tetrahedral cages). Nets can also
+  be given by RCSR/IZA name.
 - **App:** browser viewer works; the macOS desktop app (Tauri) and the agent interface (MCP)
   are planned.
 
@@ -40,6 +41,7 @@ Early, working prototype.
 ```bash
 scripts/setup.sh                                   # Julia packages + webGavrog embedder
 julia --project=engine engine/bin/moftiler.jl net nun --out app/examples/nun.json --cgd nun.cgd
+julia --project=engine engine/bin/moftiler.jl cif my_cleaned.cif          # -> my_cleaned.tiles.json
 cd app && python3 -m http.server 8000              # then open http://localhost:8000
 ```
 

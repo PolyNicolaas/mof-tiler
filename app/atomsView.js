@@ -29,8 +29,10 @@ export function buildStructure(st, o, selection = new Set()) {
   const colorOf = el => o.elementColors[el] || element(el).color;
   const shown = i => o.showHydrogens || st.atoms[i].el !== 'H';
   const wrapF = f => f.map(x => x - Math.floor(x));
+  const org = o.origin || [0, 0, 0];
   const reps = [];
-  for (let a = 0; a < o.repeat[0]; a++) for (let b = 0; b < o.repeat[1]; b++) for (let c = 0; c < o.repeat[2]; c++) reps.push([a, b, c]);
+  for (let a = 0; a < o.repeat[0]; a++) for (let b = 0; b < o.repeat[1]; b++) for (let c = 0; c < o.repeat[2]; c++) reps.push([org[0] + a, org[1] + b, org[2] + c]);
+  const keep = o.clip || (() => true);       // optional filter on Cartesian positions
 
   // ---- atoms, one instanced mesh per element
   const byEl = new Map();
@@ -40,16 +42,16 @@ export function buildStructure(st, o, selection = new Set()) {
   const radius = el => o.style === 'spacefill' ? element(el).radius * 1.6 : o.style === 'stick' ? o.bondRadius : o.atomScale * element(el).radius + 0.12;
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
   for (const [el, idx] of byEl) {
-    const mesh = new THREE.InstancedMesh(sphere, material(o, colorOf(el)), idx.length * reps.length);
-    mesh.userData.atomIndex = [];
-    let k = 0;
     const r = radius(el);
+    const placed = [];
     for (const rep of reps) for (const i of idx) {
-      const f = wrapF(st.atoms[i].frac).map((x, d) => x + rep[d]);
-      m4.compose(cart(f), q, sc.set(r, r, r));
-      mesh.setMatrixAt(k++, m4);
-      mesh.userData.atomIndex.push(i);
+      const p = cart(wrapF(st.atoms[i].frac).map((x, d) => x + rep[d]));
+      if (keep(p)) placed.push([i, p]);
     }
+    if (!placed.length) continue;
+    const mesh = new THREE.InstancedMesh(sphere, material(o, colorOf(el)), placed.length);
+    mesh.userData.atomIndex = [];
+    placed.forEach(([i, p], k) => { m4.compose(p, q, sc.set(r, r, r)); mesh.setMatrixAt(k, m4); mesh.userData.atomIndex.push(i); });
     group.add(mesh); pickables.push(mesh);
   }
 
@@ -71,8 +73,8 @@ export function buildStructure(st, o, selection = new Set()) {
         const fi = wrapF(st.atoms[b.i].frac).map((x, d) => x + rep[d]);
         const fj = wrapF(st.atoms[b.j].frac).map((x, d) => x + rep[d]);
         const pi = cart(fi), pj = cart(fj);
-        push(b.i, pi, cart(fi.map((x, d) => x + dv[d])));     // i's half, towards j
-        push(b.j, pj, cart(fj.map((x, d) => x - dv[d])));     // j's half, towards i
+        if (keep(pi)) push(b.i, pi, cart(fi.map((x, d) => x + dv[d])));     // i's half, towards j
+        if (keep(pj)) push(b.j, pj, cart(fj.map((x, d) => x - dv[d])));     // j's half, towards i
       }
     }
     const up = new THREE.Vector3(0, 1, 0);
@@ -111,7 +113,7 @@ export function buildStructure(st, o, selection = new Set()) {
     group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: '#666666' })));
   }
 
-  const center = cart(o.repeat.map(x => x / 2));
+  const center = cart(o.repeat.map((x, d) => org[d] + x / 2));
   const radiusAll = cart(o.repeat).length() / 2 + 2;
   return { group, pickables, center, radius: radiusAll };
 }

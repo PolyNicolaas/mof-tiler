@@ -63,7 +63,7 @@ function setMode(m) {
   document.querySelectorAll('.mode').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
   openPanel(null);
   if (m === 'atoms') { if (st) draw(true); else $('chip').hidden = true; }
-  else if (v.data) { v.build(true); showTilingChip(); } else $('chip').hidden = true;
+  else if (v.data) { atomsAvailability(); v.build(true); showTilingChip(); } else $('chip').hidden = true;
   updateEmpty();
 }
 function openPanel(step) {
@@ -367,9 +367,30 @@ $('theme').onchange = () => {
 };
 
 // ------------------------------------------------------------ tiling
-const sliders = ['radius', 'shrink', 'bulge', 'edgeWidth'];
+const sliders = ['radius', 'shrink', 'bulge', 'edgeWidth', 'tileOpacity'];
+
+// atoms can be drawn with the tiles when both are in the same crystal frame (same cell)
+function framesMatch() {
+  if (!st || !v.data || v.data.frame !== 'crystal') return false;
+  const lens = v.data.cell.map(c => Math.hypot(...c)).sort((a, b) => a - b);
+  const mine = st.cellParams.slice(0, 3).slice().sort((a, b) => a - b);
+  return lens.every((l, i) => Math.abs(l - mine[i]) / mine[i] < 0.01);
+}
+function atomsAvailability() {
+  const ok = framesMatch();
+  $('showAtoms').disabled = !ok;
+  if (!ok) { $('showAtoms').checked = false; v.opts.showAtoms = false; }
+  $('atomsHint').textContent = ok ? `Atoms from ${st.source}; hydrogens follow the Atoms settings.`
+    : !v.data ? '' : v.data.frame !== 'crystal' ? 'This tiling is in the ideal (symmetric) frame, not the crystal\'s, so atoms cannot be overlaid.'
+    : 'Open the CIF this tiling was made from (Atoms mode) to show its atoms here.';
+}
+$('showAtoms').onchange = () => withBusy('Placing the atoms', () => {
+  v.structure = st; v.atomOpts = { ...(v.atomOpts || {}), ...atomOpts() };
+  v.set({ showAtoms: $('showAtoms').checked });
+});
 function syncTiling() {
   for (const k of sliders) $(k).value = v.opts[k];
+  $('showAtoms').checked = v.opts.showAtoms;
   $('edgeColor').value = v.opts.edgeColor;
   document.querySelector(`input[name=material][value=${v.opts.material}]`).checked = true;
   $('shells').value = v.opts.shells; $('cutFront').checked = v.opts.cutFront;
@@ -403,7 +424,7 @@ function showScene(data) {
     $('centerType').add(new Option(`${i + 1}: ${ty.symbol}`, i));
   });
   $('info').textContent = `${data.name}${data.group ? '  (' + data.group + ')' : ''}\nsignature: ${data.signature}\n\n${(data.log || []).join('\n')}`;
-  showTilingChip(); syncTiling();
+  showTilingChip(); syncTiling(); atomsAvailability();
 }
 for (const k of sliders) $(k).oninput = () => v.set({ [k]: parseFloat($(k).value) });
 $('edgeColor').oninput = () => v.set({ edgeColor: $('edgeColor').value });

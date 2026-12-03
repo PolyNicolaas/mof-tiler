@@ -1,0 +1,80 @@
+# From a (cleaned) CIF to the underlying net, in the crystal's own frame.
+#
+# CrystalNets.jl reads the file, guesses bonds, groups atoms into building units
+# (metal clusters and organic linkers) and collapses each unit to one vertex at
+# its centroid (`collapse_clusters`). We take that graph and its real positions,
+# remove 2-connected vertices (they only split an edge) and dangling ones, and
+# keep where each removed vertex was so an edge can still be drawn through it.
+
+import CrystalNets: parse_chemfile, separate_components, collapse_clusters, Options, Crystal
+using CrystalNets: StructureType, Clustering, Bonding
+
+struct CrystalNetData
+    graph::PeriodicGraph3D
+    pos::Vector{V3}             # fractional, in the crystal's cell
+    cell::Matrix{Float64}       # columns a, b, c (Å)
+    types::Vector{Symbol}
+    clustering::String
+    name::String                # topology name from CrystalNets, if known
+end
+
+const CLUSTERINGS = Dict("SingleNodes" => Clustering.SingleNodes, "AllNodes" => Clustering.AllNodes,
+                         "Standard" => Clustering.Standard, "PE" => Clustering.PE, "PEM" => Clustering.PEM)
+
+"Collapse vertices of degree 2 (and remove degree 1) until every vertex branches."
+function simplify_net(g::PeriodicGraph3D, pos::Vector{V3})
+    E = Set{Tuple{Int,Int,I3}}()
+    canon(a, b, o) = (a < b || (a == b && Tuple(o) > (0, 0, 0))) ? (a, b, o) : (b, a, -o)
+    for e in edges(g); push!(E, canon(e.src, e.dst.v, I3(e.dst.ofs))); end
+    alive = trues(nv(g))
+    changed = true
+    while changed
+        changed = false
+        for v in 1:nv(g)
+            alive[v] || continue
+            nb = [(b, o) for (a, b, o) in E if a == v]
+            append!(nb, [(a, -o) for (a, b, o) in E if b == v && !(a == v)])
+            if length(nb) <= 1
+                filter!(e -> e[1] != v && e[2] != v, E); alive[v] = false; changed = true
+            elseif length(nb) == 2
+                (x, ox), (y, oy) = nb
+                (x == v || y == v) && continue                  # a loop through itself: keep
+                filter!(e -> e[1] != v && e[2] != v, E)
+                push!(E, canon(x, y, oy - ox)); alive[v] = false; changed = true
+            end
+        end
+    end
+    keep = findall(alive)
+    idx = Dict(v => i for (i, v) in enumerate(keep))
+    edges_ = [PeriodicEdge3D(idx[a], idx[b], o) for (a, b, o) in E if haskey(idx, a) && haskey(idx, b) && !(a == b && o == I3(0, 0, 0))]
+    PeriodicGraph3D(length(keep), edges_), pos[keep], keep
+end
+
+"""
+    crystal_net(path; clustering="SingleNodes") -> CrystalNetData
+
+The underlying net of the MOF in `path`, with vertices at the real centroids of
+its building units.
+"""
+function crystal_net(path::AbstractString; clustering::AbstractString="SingleNodes", bonding=Bonding.Guess)
+    CrystalNets.toggle_warning(false); CrystalNets.toggle_export(false)
+    opts = Options(; structure=StructureType.MOF, clusterings=[CLUSTERINGS[clustering]], bonding,
+                   name=splitext(basename(path))[1])
+    c = parse_chemfile(path, opts)
+    comps = separate_components(c)
+    isempty(comps[3]) && error("no 3-periodic framework found (check the clean-up)")
+    length(comps[3]) > 1 && @warn "$(length(comps[3])) interpenetrating frameworks; using the first"
+    comp, _ = first(comps[3])
+    crystals = collapse_clusters(Crystal(comp; name=opts.name))
+    cr = first(crystals)
+    g0 = PeriodicGraph3D(cr.pge.g)
+    pos0 = [V3(Float64.(p)) for p in cr.pge.pos]
+    g, pos, keep = simplify_net(g0, pos0)
+    L = Matrix{Float64}(Float64.(cr.pge.cell.mat))
+    name = try
+        string(determine_topology(path; structure=StructureType.MOF, clusterings=[CLUSTERINGS[clustering]], bonding))
+    catch
+        "unknown"
+    end
+    CrystalNetData(g, pos, L, cr.types[keep], clustering, name)
+end

@@ -28,7 +28,9 @@ export const DEFAULTS = {
   transparent: false,
   colors: null,         // per-type colours (defaults to PALETTE)
   hidden: [],           // tile types not drawn
-  hiddenTiles: [],      // individual tiles not drawn, as keys "tile@i,j,k" (tile index and cell shift)
+  hiddenTiles: [],
+  tileOpacity: 1,       // below 1, tiles are see-through (useful with atoms shown)
+  showAtoms: false,     // draw the structure's atoms inside the shown tiles (same crystal frame only)      // individual tiles not drawn, as keys "tile@i,j,k" (tile index and cell shift)
   shininess: 35,
   material: 'gloss',    // 'gloss' (clear-coated, environment reflections) or 'matte'
   roughness: 0.45,
@@ -217,8 +219,10 @@ export class Viewer {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(m.pos, 3));
       g.setAttribute('normal', new THREE.Float32BufferAttribute(m.nrm, 3));
+      const see = o.tileOpacity < 0.999;
       const common = { color: o.colors[type] || '#cccccc', side: THREE.DoubleSide,
-        polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 };
+        polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+        transparent: see, opacity: o.tileOpacity, depthWrite: !see };
       const mat = o.material === 'matte'
         ? new THREE.MeshPhongMaterial({ ...common, shininess: o.shininess })
         : new THREE.MeshPhysicalMaterial({ ...common, roughness: o.roughness, metalness: 0,
@@ -230,6 +234,24 @@ export class Viewer {
       const lm = new LineMaterial({ color: o.edgeColor, linewidth: o.edgeWidth, resolution: new THREE.Vector2(w, h) });
       this.lineMaterials.push(lm);
       this.group.add(new LineSegments2(lg, lm));
+    }
+    if (o.showAtoms && this.structure && this.shownTiles.length) {
+      // atoms of the structure inside the shown tiles' region (bounding sphere, and the front cut)
+      const st = this.structure;
+      let fit = 0;
+      for (const { tile, shift } of this.shownTiles) for (const f of tile.faces) for (const p of f)
+        fit = Math.max(fit, new THREE.Vector3(...p).add(shift).distanceTo(center));
+      const M = new THREE.Matrix3().set(...st.cell.flat()).invert();
+      const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+      for (const dx of [-1, 1]) for (const dy of [-1, 1]) for (const dz of [-1, 1]) {
+        const f = center.clone().add(new THREE.Vector3(dx, dy, dz).multiplyScalar(fit)).applyMatrix3(M).toArray();
+        f.forEach((x, d) => { lo[d] = Math.min(lo[d], x); hi[d] = Math.max(hi[d], x); });
+      }
+      const origin = lo.map(Math.floor), repeat = hi.map((x, d) => Math.ceil(x) - origin[d]);
+      const dir = this.viewDir;
+      const clip = p => p.distanceTo(center) <= fit * o.shrink + 1 && (!o.cutFront || !dir || p.clone().sub(center).dot(dir) <= 1);
+      const ao = { ...ATOM_DEFAULTS, ...o, ...(this.atomOpts || {}), origin, repeat, showCell: false, clip };
+      this.group.add(buildStructure(st, ao).group);
     }
     if (selPos.length) {
       const g = new THREE.BufferGeometry();
