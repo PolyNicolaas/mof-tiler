@@ -1,0 +1,73 @@
+# Natural tilings of every named RCSR net in the CrystalNets.jl archive, in parallel chunks.
+# Start it from the Actions tab ("Run workflow"); the merged table is committed to docs/library/.
+name: Tile library
+
+on:
+  workflow_dispatch:
+    inputs:
+      chunks:
+        description: "Number of parallel chunks"
+        default: "20"
+
+permissions:
+  contents: write
+
+jobs:
+  names:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with: { version: "1.11" }
+      - name: List RCSR nets
+        run: |
+          julia --project=engine -e 'using Pkg; Pkg.instantiate()'
+          julia --project=engine -e 'using CrystalNets; ns = String[]; for v in values(CrystalNets.CRYSTALNETS_ARCHIVE), n in split(v, ", "); occursin(r"^[a-z]{3}(-[a-z0-9]+)*$", n) && push!(ns, n); end; write("names.txt", join(sort!(unique!(ns)), "\n"))'
+      - uses: actions/upload-artifact@v4
+        with: { name: names, path: names.txt }
+      - id: m
+        run: echo "matrix=$(python3 -c "import json; print(json.dumps(list(range(int('${{ inputs.chunks }}')))))")" >> "$GITHUB_OUTPUT"
+
+  tile:
+    needs: names
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        chunk: ${{ fromJSON(needs.names.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with: { version: "1.11" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - uses: actions/download-artifact@v4
+        with: { name: names }
+      - name: Set up the engine
+        run: scripts/setup.sh
+      - name: Tile this chunk
+        run: |
+          awk -v n=${{ inputs.chunks }} -v k=${{ matrix.chunk }} '(NR-1) % n == k' names.txt > chunk.txt
+          timeout 20000 julia --project=engine engine/test/batch_nets.jl chunk.txt tilings_${{ matrix.chunk }}.tsv || true
+      - uses: actions/upload-artifact@v4
+        with: { name: "tilings-${{ matrix.chunk }}", path: "tilings_${{ matrix.chunk }}.tsv" }
+
+  merge:
+    needs: tile
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: "tilings-*", merge-multiple: true, path: parts }
+      - name: Merge and commit
+        run: |
+          mkdir -p docs/library
+          { printf "net\tvertices\tspace group\tsignature\tstatus\tseconds\n"; cat parts/*.tsv | sort; } > docs/library/rcsr_tilings.tsv
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add docs/library/rcsr_tilings.tsv
+          git commit -m "Tile library: natural tilings of RCSR nets" || echo "nothing to commit"
+          git push
