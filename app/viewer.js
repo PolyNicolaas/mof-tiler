@@ -9,6 +9,7 @@ import { OrbitControls } from './vendor/OrbitControls.js';
 import { LineSegments2 } from './vendor/LineSegments2.js';
 import { LineSegmentsGeometry } from './vendor/LineSegmentsGeometry.js';
 import { LineMaterial } from './vendor/LineMaterial.js';
+import { RoomEnvironment } from './vendor/RoomEnvironment.js';
 
 export const PALETTE = ['#2e9e45', '#f2e400', '#4b4b4b', '#c8102e', '#1f5fbf',
   '#ff8c00', '#8e44ad', '#00a6a6', '#e377c2', '#8c564b', '#bcbd22', '#7f7f7f'];
@@ -19,7 +20,7 @@ export const DEFAULTS = {
   cutFront: false,      // drop tiles in front of the centre (relative to the view direction)
   centerType: 0,        // tile type at the centre of the cluster
   shrink: 0.88,         // tile scale towards its centre (3dt-like gaps)
-  bulge: 0.12,          // how much each face bows outwards
+  bulge: 0.2,          // how much each face bows outwards
   edgeWidth: 2.0,       // outline width in pixels
   edgeColor: '#111111',
   background: '#ffffff',
@@ -27,6 +28,10 @@ export const DEFAULTS = {
   colors: null,         // per-type colours (defaults to PALETTE)
   hidden: [],           // tile types not drawn
   shininess: 35,
+  material: 'gloss',    // 'gloss' (clear-coated, environment reflections) or 'matte'
+  roughness: 0.45,
+  clearcoat: 0.7,
+  envIntensity: 0.55,
 };
 
 export class Viewer {
@@ -40,8 +45,13 @@ export class Viewer {
     this.camera = new THREE.PerspectiveCamera(30, 1, 0.01, 1e5);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.addEventListener('change', () => this.render());
-    this.scene.add(new THREE.AmbientLight(0xffffff, 0.55));
-    this.headlight = new THREE.DirectionalLight(0xffffff, 1.6);
+    // soft studio surroundings give the glossy highlights
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.ambient = new THREE.AmbientLight(0xffffff, 0.25);
+    this.scene.add(this.ambient);
+    this.headlight = new THREE.DirectionalLight(0xffffff, 1.4);
     this.camera.add(this.headlight);
     this.headlight.position.set(0.4, 0.6, 1);
     this.scene.add(this.camera);
@@ -159,8 +169,8 @@ export class Viewer {
         for (let k = 0; k < pts.length; k++) {
           const a = pts[k], b = pts[(k + 1) % pts.length];
           // smooth-ish normals: apex uses the face normal, rim vertices lean outwards
-          const na = fn.clone().add(new THREE.Vector3().subVectors(a, fc).normalize().multiplyScalar(o.bulge * 2)).normalize();
-          const nb = fn.clone().add(new THREE.Vector3().subVectors(b, fc).normalize().multiplyScalar(o.bulge * 2)).normalize();
+          const na = fn.clone().add(new THREE.Vector3().subVectors(a, fc).normalize().multiplyScalar(o.bulge * 3.5)).normalize();
+          const nb = fn.clone().add(new THREE.Vector3().subVectors(b, fc).normalize().multiplyScalar(o.bulge * 3.5)).normalize();
           pos.push(apex.x, apex.y, apex.z, a.x, a.y, a.z, b.x, b.y, b.z);
           nrm.push(fn.x, fn.y, fn.z, na.x, na.y, na.z, nb.x, nb.y, nb.z);
           seg.push(a.x, a.y, a.z, b.x, b.y, b.z);
@@ -176,10 +186,12 @@ export class Viewer {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(m.pos, 3));
       g.setAttribute('normal', new THREE.Float32BufferAttribute(m.nrm, 3));
-      const mat = new THREE.MeshPhongMaterial({
-        color: o.colors[type] || '#cccccc', shininess: o.shininess, side: THREE.DoubleSide,
-        polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
-      });
+      const common = { color: o.colors[type] || '#cccccc', side: THREE.DoubleSide,
+        polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 };
+      const mat = o.material === 'matte'
+        ? new THREE.MeshPhongMaterial({ ...common, shininess: o.shininess })
+        : new THREE.MeshPhysicalMaterial({ ...common, roughness: o.roughness, metalness: 0,
+            clearcoat: o.clearcoat, clearcoatRoughness: 0.12, envMapIntensity: o.envIntensity });
       this.group.add(new THREE.Mesh(g, mat));
       const lg = new LineSegmentsGeometry().setPositions(linesByType.get(type));
       const lm = new LineMaterial({ color: o.edgeColor, linewidth: o.edgeWidth, resolution: new THREE.Vector2(w, h) });
@@ -187,6 +199,8 @@ export class Viewer {
       this.group.add(new LineSegments2(lg, lm));
     }
     this.renderer.setClearColor(o.background, o.transparent ? 0 : 1);
+    this.scene.environment = o.material === 'matte' ? null : this.envMap;
+    this.ambient.intensity = o.material === 'matte' ? 0.55 : 0.25;
     if (resetCamera) {
       // frame the tiles actually shown
       let fit = 0;
