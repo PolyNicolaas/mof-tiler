@@ -19,7 +19,7 @@ natural tiling (mof-tiler engine) ──► scene.json / tiling.cgd ──► vi
 |---|---|---|
 | `engine/` | Julia package `MofTiler` | finds the natural tiling of a 3-periodic net (Blatov et al. 2007 rules), exports scenes and 3dt-compatible `.cgd` tilings |
 | `engine/js/embedJson.js` | Node.js helper for webGavrog | symmetric (Systre-style) embedding and space group |
-| `app/` | static web viewer | draws tilings with per-type colours, cluster shells, front cut, 3-fold/face views, PNG export; the same page is used headlessly |
+| `app/` | web app (same layout as Unbroken: step rail, settings panel, toolbars) | **Atoms**: open any CIF (symmetry expanded), find disorder groups, partial occupancy, clashes and loose molecules, and let *you* decide each change (keep / remove / select and delete, undo, edits listed in the cleaned CIF); ball-and-stick, sticks or space filling, hydrogens hidden by default, Jmol element colours, unit-cell repeats. **Tiles**: per-type colours, cluster shells, front cut, 3-fold/face views, glossy or matte, PNG export |
 
 ## Status
 
@@ -29,8 +29,9 @@ Early, working prototype.
   see `engine/test/runtests.jl`. A full check against the IZA zeolite tiling database is in
   `engine/test/run_iza.jl`; current results are in [docs/STATUS.md](docs/STATUS.md).
   Rule (e) ("modified natural tilings") is not implemented yet.
-- **Input:** nets by RCSR/IZA name from the CrystalNets.jl archive. CIF input (MOF → net via
-  CrystalNets.jl clustering) is next.
+- **Input:** CIFs load and clean up in the app; a cleaned UiO-66 is identified as **fcu** by
+  CrystalNets.jl. Passing the cleaned CIF to the engine (MOF → nodes, linkers → net → tiles in the
+  crystal's own frame) is next. Nets can also be given by RCSR/IZA name.
 - **App:** browser viewer works; the macOS desktop app (Tauri) and the agent interface (MCP)
   are planned.
 

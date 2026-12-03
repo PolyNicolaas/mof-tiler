@@ -4,3 +4,4 @@ node_modules/
 /tmp/
 .DS_Store
 engine/Manifest.toml
+app/local/

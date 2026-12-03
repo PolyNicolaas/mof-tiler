@@ -4,119 +4,201 @@
 <meta charset="utf-8">
 <title>mof-tiler</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<style>
-  :root { --panel: #f6f6f4; --ink: #1d1d1b; --muted: #6b6b66; --line: #ddddd8; --accent: #2e6fd8; }
-  * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: var(--ink); }
-  body { display: grid; grid-template-columns: 300px 1fr; }
-  aside { background: var(--panel); border-right: 1px solid var(--line); padding: 16px; overflow-y: auto; }
-  main { position: relative; }
-  #view { position: absolute; inset: 0; }
-  h1 { font-size: 15px; margin: 0 0 2px; }
-  .sub { color: var(--muted); margin-bottom: 14px; }
-  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 18px 0 8px; }
-  label { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0; }
-  input[type=range] { width: 140px; }
-  button, .file { font: inherit; padding: 6px 10px; border: 1px solid var(--line); background: #fff; border-radius: 6px; cursor: pointer; }
-  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
-  .row { display: flex; gap: 6px; flex-wrap: wrap; }
-  .type { display: grid; grid-template-columns: 18px 28px 1fr; align-items: center; gap: 6px; margin: 4px 0; }
-  .type input[type=color] { width: 28px; height: 22px; border: none; padding: 0; background: none; }
-  .sym { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
-  .count { color: var(--muted); }
-  #info { font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: var(--muted); white-space: pre-wrap; }
-  #drop { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); pointer-events: none; }
-</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="css/theme.css">
+<link rel="stylesheet" href="css/app.css">
 </head>
-<body>
-<aside>
+<body data-mode="atoms">
+<header class="top">
   <h1>mof-tiler</h1>
-  <div class="sub">Natural tilings of MOF nets</div>
+  <p>From crystal structure to natural tiling.</p>
+  <span class="ver">v0.2</span>
+  <span class="right"><a class="btn mini" href="https://github.com/PolyNicolaas/mof-tiler#readme" target="_blank" rel="noopener" title="How it works, and what to cite">?</a></span>
+</header>
 
-  <div class="row">
-    <label class="file">Open scene… <input id="file" type="file" accept=".json" hidden></label>
-    <button id="example">NU-1301 example</button>
+<div class="stage">
+  <div class="canvas-box">
+    <div id="view"></div>
+    <div class="empty" id="empty">
+      <b>Start with a crystal structure</b>
+      <div class="row"><label class="btn primary" title="Open a CIF file"><svg class="ic" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z M15 3v4h4 M9 14l3-3 3 3 M12 11v7"/></svg>Open CIF… <input type="file" id="cif2" accept=".cif" hidden></label></div>
+      <span>or look at the <a href="#" id="exampleLink">NU-1301 tiling example</a>.</span>
+    </div>
+    <div class="chip" id="chip" hidden></div>
+    <div class="toast" id="toast" hidden></div>
+
+    <!-- ===== the rail of steps -->
+    <nav class="rail" aria-label="Steps">
+      <div class="rail-box" role="radiogroup" aria-label="What to show">
+        <button class="mode on" data-mode="atoms" title="The crystal structure: atoms and bonds"><b>Atoms</b><small>Structure</small></button>
+        <button class="mode" data-mode="tiles" title="The natural tiling of the net"><b>Tiles</b><small>Tiling</small></button>
+      </div>
+      <div class="rail-box steps">
+        <!-- atoms -->
+        <button class="step atoms-only" data-step="open" title="Open a CIF"><svg class="ic" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z M15 3v4h4 M9 14l3-3 3 3 M12 11v7"/></svg><span class="cap">Open</span></button>
+        <button class="step atoms-only" data-step="clean" title="Disorder, occupancy, clashes and loose molecules: you decide each change"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z M9 12l2 2 4-4"/></svg><span class="cap">Clean up</span><span class="dot" id="cleanDot" hidden></span></button>
+        <span class="step-sep atoms-only"></span>
+        <button class="step atoms-only" data-step="size" title="How many unit cells to show"><svg class="ic" viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4z M4 8l8 4 8-4 M12 12v8"/></svg><span class="cap">Size</span></button>
+        <button class="step atoms-only" data-step="atoms" title="How atoms and bonds are drawn"><svg class="ic" viewBox="0 0 24 24"><path d="M10 7a3 3 0 1 1-6 0a3 3 0 1 1 6 0 M20 17a3 3 0 1 1-6 0a3 3 0 1 1 6 0 M9.2 9.2l5.6 5.6"/></svg><span class="cap">Atoms</span></button>
+        <button class="step atoms-only" data-step="colors" title="Element colours"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1.5-1.6 0-1.2-1-1.4-1-2.4 0-.8.6-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4-4-7.5-9-7.5z M7.5 11.5h.01 M10 7.5h.01 M14.5 7.5h.01"/></svg><span class="cap">Colours</span></button>
+        <span class="step-sep atoms-only"></span>
+        <button class="step atoms-only" data-step="export" title="Cleaned CIF and the list of your edits"><svg class="ic" viewBox="0 0 24 24"><path d="M12 4v11 M8 11l4 4 4-4 M5 19h14"/></svg><span class="cap">Export</span></button>
+        <!-- tiles -->
+        <button class="step tiles-only" data-step="scene" title="Open a tiling made by the engine"><svg class="ic" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z M15 3v4h4 M9 14l3-3 3 3 M12 11v7"/></svg><span class="cap">Open</span></button>
+        <button class="step tiles-only" data-step="types" title="The kinds of tile: colour and visibility"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z M12 12l8-4.5M12 12L4 7.5M12 12v9"/></svg><span class="cap">Tiles</span></button>
+        <button class="step tiles-only" data-step="cluster" title="Which tiles to show around the centre"><svg class="ic" viewBox="0 0 24 24"><path d="M14 12a2 2 0 1 1-4 0a2 2 0 1 1 4 0 M18 12a6 6 0 1 1-12 0a6 6 0 1 1 12 0 M21.5 12a9.5 9.5 0 1 1-19 0a9.5 9.5 0 1 1 19 0"/></svg><span class="cap">Cluster</span></button>
+        <button class="step tiles-only" data-step="style" title="Material and outlines"><svg class="ic" viewBox="0 0 24 24"><path d="M15.5 3.5l5 5L9 20H4v-5z M13 6l5 5"/></svg><span class="cap">Style</span></button>
+        <span class="step-sep tiles-only"></span>
+        <button class="step tiles-only" data-step="texport" title="Style file"><svg class="ic" viewBox="0 0 24 24"><path d="M12 4v11 M8 11l4 4 4-4 M5 19h14"/></svg><span class="cap">Export</span></button>
+      </div>
+    </nav>
+
+    <!-- ===== the open step's settings -->
+    <aside class="panel" id="panel" hidden>
+      <div class="panel-head"><h2 id="panelTitle"></h2><span class="hint" id="panelHint"></span>
+        <button class="panel-x" id="panelClose" aria-label="Close this panel" title="Close (Esc)"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+
+      <div class="page" data-page="open">
+        <section class="card"><h3>Crystal structure</h3>
+          <label class="btn primary" style="justify-content:center"><svg class="ic" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z M15 3v4h4 M9 14l3-3 3 3 M12 11v7"/></svg>Open CIF… <input type="file" id="cif" accept=".cif" hidden></label>
+          <div id="summary" class="hint">No structure loaded.</div>
+        </section>
+      </div>
+
+      <div class="page" data-page="clean">
+        <div id="banner"></div>
+        <div id="issues" style="display:grid;gap:8px"></div>
+        <section class="card"><h3>Your edits <span id="histN"></span></h3><ol class="hist mono" id="hist"></ol>
+          <div class="hint">Every change is listed at the top of the cleaned CIF. Undo is in the toolbar.</div></section>
+      </div>
+
+      <div class="page" data-page="size">
+        <section class="card"><h3>Unit cells</h3>
+          <label class="field"><span>Along a, b, c</span><span class="row"><input id="ra" type="number" min="1" max="6" value="1"><input id="rb" type="number" min="1" max="6" value="1"><input id="rc" type="number" min="1" max="6" value="1"></span></label>
+          <label class="check"><input id="showCell" type="checkbox" checked> Show the cell edges</label>
+          <div class="hint">Bonds that leave the shown cells are drawn as half bonds.</div>
+        </section>
+      </div>
+
+      <div class="page" data-page="atoms">
+        <section class="card"><h3>Drawing</h3>
+          <div class="seg" role="radiogroup">
+            <input type="radio" name="style" id="stBS" value="ballstick" checked><label for="stBS">Ball &amp; stick</label>
+            <input type="radio" name="style" id="stS" value="stick"><label for="stS">Sticks</label>
+            <input type="radio" name="style" id="stSF" value="spacefill"><label for="stSF">Space filling</label>
+          </div>
+          <label class="check"><input id="showH" type="checkbox"> Show hydrogens</label>
+          <label class="field"><span>Ball size</span><input id="atomScale" type="range" min="0.15" max="0.8" step="0.01" value="0.35"></label>
+          <label class="field"><span>Bond thickness</span><input id="bondRadius" type="range" min="0.05" max="0.4" step="0.01" value="0.16"></label>
+        </section>
+      </div>
+
+      <div class="page" data-page="colors">
+        <section class="card"><h3>Element colours <span>Jmol</span></h3><div id="els" class="els"></div>
+          <button class="btn mini" id="resetColors">Reset to Jmol colours</button></section>
+      </div>
+
+      <div class="page" data-page="export">
+        <section class="card"><h3>Files</h3>
+          <button class="btn" id="saveCif" disabled><svg class="ic" viewBox="0 0 24 24"><path d="M12 4v11 M8 11l4 4 4-4 M5 19h14"/></svg>Cleaned CIF (P1)</button>
+          <div class="hint" id="exportHint"></div>
+          <div class="hint">The picture is the PNG button in the toolbar.</div>
+        </section>
+      </div>
+
+      <div class="page" data-page="scene">
+        <section class="card"><h3>Tiling scene</h3>
+          <label class="btn primary" style="justify-content:center">Open scene… <input id="file" type="file" accept=".json" hidden></label>
+          <button class="btn" id="example">NU-1301 (nun) example</button>
+          <div id="info" class="mono hint" style="white-space:pre-wrap">No scene loaded.</div>
+        </section>
+      </div>
+
+      <div class="page" data-page="types">
+        <section class="card"><h3>Tile types</h3><div id="types" style="display:grid;gap:6px"></div></section>
+      </div>
+
+      <div class="page" data-page="cluster">
+        <section class="card"><h3>Around the centre</h3>
+          <label class="field"><span>Centre tile</span><select id="centerType"></select></label>
+          <label class="field"><span>Shells of neighbours</span><input id="shells" type="number" min="0" max="6" value="2"></label>
+          <label class="check"><input id="cutFront" type="checkbox" checked> Cut away the front half</label>
+          <label class="field"><span>Radius</span><input id="radius" type="range" min="0.5" max="4" step="0.05"></label>
+        </section>
+      </div>
+
+      <div class="page" data-page="style">
+        <section class="card"><h3>Tiles</h3>
+          <div class="seg" role="radiogroup">
+            <input type="radio" name="material" id="matG" value="gloss" checked><label for="matG">Glossy</label>
+            <input type="radio" name="material" id="matM" value="matte"><label for="matM">Matte</label>
+          </div>
+          <label class="field"><span>Tile scale</span><input id="shrink" type="range" min="0.6" max="1" step="0.01"></label>
+          <label class="field"><span>Face bulge</span><input id="bulge" type="range" min="0" max="0.4" step="0.01"></label>
+          <label class="field"><span>Outline width</span><input id="edgeWidth" type="range" min="0" max="6" step="0.25"></label>
+          <label class="field"><span>Outline colour</span><input id="edgeColor" type="color"></label>
+        </section>
+      </div>
+
+      <div class="page" data-page="texport">
+        <section class="card"><h3>Files</h3>
+          <button class="btn" id="saveStyle">Style (.json)</button>
+          <div class="hint">The picture is the PNG button in the toolbar.</div>
+        </section>
+      </div>
+    </aside>
   </div>
 
-  <h2>Tile types</h2>
-  <div id="types"></div>
-
-  <h2>Cluster</h2>
-  <label>Centre type <select id="centerType"></select></label>
-  <label>Radius <input id="radius" type="range" min="0.5" max="4" step="0.05"></label>
-
-  <h2>Style</h2>
-  <label>Tile scale <input id="shrink" type="range" min="0.6" max="1" step="0.01"></label>
-  <label>Face bulge <input id="bulge" type="range" min="0" max="0.4" step="0.01"></label>
-  <label>Outline width <input id="edgeWidth" type="range" min="0" max="6" step="0.25"></label>
-  <label>Outline colour <input id="edgeColor" type="color"></label>
-  <label>Background <input id="background" type="color"></label>
-  <label>Transparent PNG <input id="transparent" type="checkbox"></label>
-
-  <h2>View</h2>
-  <div class="row">
-    <button data-dir="0,0,1">[001]</button><button data-dir="1,1,0">[110]</button><button data-dir="1,1,1">[111]</button>
+  <!-- ===== toolbar -->
+  <div class="toolbar">
+    <button class="btn icon atoms-only" id="undo" title="Undo the last clean-up edit (Ctrl/⌘ Z)" aria-label="Undo" disabled><svg class="ic" viewBox="0 0 20 20"><path d="M7.5 5 3.5 9l4 4M4 9h7.5a5 5 0 0 1 0 10H9"/></svg></button>
+    <span class="tb-sep atoms-only"></span>
+    <span class="atoms-only row" title="Look along a cell axis">
+      <button class="btn mini" data-dir="1,0,0">a</button><button class="btn mini" data-dir="0,1,0">b</button><button class="btn mini" data-dir="0,0,1">c</button><button class="btn mini" data-dir="1,1,1">[111]</button>
+    </span>
+    <span class="tiles-only row" title="Look along an axis of the centre tile">
+      <button class="btn mini" data-axis="vertex">3-fold</button><button class="btn mini" data-axis="face">Face</button><button class="btn mini" data-axis="antiface">Opposite face</button>
+    </span>
+    <button class="btn mini" id="fit" title="Fit everything in the view">Fit</button>
+    <span class="spacer"></span>
+    <button class="btn primary" id="png" title="Save a picture at 4× the screen resolution"><svg class="ic" viewBox="0 0 24 24"><path d="M3 7h18v13H3z M12 10.5a3 3 0 1 0 0 6a3 3 0 1 0 0-6 M8 7l2-3h4l2 3"/></svg>PNG</button>
+    <details class="viewmenu" id="fileMenu">
+      <summary class="btn" title="Open and save files">File ▾</summary>
+      <div class="viewpanel menu" role="menu">
+        <button class="mitem" id="mOpenCif">Open CIF…<small>a crystal structure, any space group</small></button>
+        <button class="mitem" id="mOpenScene">Open tiling…<small>a scene.json made by the engine</small></button>
+        <hr>
+        <button class="mitem" id="mSaveCif" aria-disabled="true">Save cleaned CIF<small>P1, with your edits listed at the top</small></button>
+      </div>
+    </details>
+    <details class="viewmenu" id="viewMenu">
+      <summary class="btn" title="What the view shows">View ▾</summary>
+      <div class="viewpanel">
+        <label class="check atoms-only"><input type="checkbox" id="vShowH"> Hydrogens</label>
+        <label class="check atoms-only"><input type="checkbox" id="vShowCell" checked> Cell edges</label>
+        <label class="field"><span>Background</span><input id="background" type="color" value="#ffffff"></label>
+        <label class="check"><input id="transparent" type="checkbox"> Transparent PNG</label>
+        <hr>
+        <label class="field"><span>Theme</span><select id="theme"><option value="">Follow the computer</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+      </div>
+    </details>
   </div>
-
-  <h2>Export</h2>
-  <div class="row">
-    <button id="png" class="primary">PNG (4×)</button>
-    <button id="saveStyle">Save style</button>
+  <!-- ===== tools (atoms) -->
+  <div class="toolbar tools" role="toolbar" aria-label="Selection tools">
+    <span class="tools-label">Tools</span>
+    <span class="hint" id="selinfo">Click an atom to select it; shift-click to add.</span>
+    <span class="spacer"></span>
+    <button class="btn mini" id="selLabel" disabled title="Select every atom with the same label"><svg class="ic" viewBox="0 0 24 24"><path d="M4 4h4M4 4v4M20 4h-4M20 4v4M4 20h4M4 20v-4M20 20h-4M20 20v-4"/></svg>Same label</button>
+    <button class="btn mini" id="selEl" disabled title="Select every atom of the same element">Same element</button>
+    <button class="btn mini" id="selFrag" disabled title="Select the whole connected fragment">Fragment</button>
+    <button class="btn mini" id="selClear" disabled>Clear</button>
+    <span class="tb-sep"></span>
+    <button class="btn mini" id="selFull" disabled title="Treat the selected atoms as fully occupied">Occupancy 1</button>
+    <button class="btn mini warnbtn" id="selDelete" disabled title="Delete the selected atoms (Delete key)"><svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13 M10 11v6M14 11v6"/></svg>Delete</button>
   </div>
+</div>
 
-  <h2>About this tiling</h2>
-  <div id="info">No scene loaded.</div>
-</aside>
-<main>
-  <div id="view"></div>
-  <div id="drop">Open a scene file made by the engine, or load the example.</div>
-</main>
-<script type="module">
-import { Viewer, DEFAULTS } from './viewer.js';
-const v = new Viewer(document.getElementById('view'));
-window.mofTiler = v;   // used by headless rendering and the agent
-const $ = id => document.getElementById(id);
-const sliders = ['radius', 'shrink', 'bulge', 'edgeWidth'];
-
-function syncControls() {
-  for (const k of sliders) $(k).value = v.opts[k];
-  $('edgeColor').value = v.opts.edgeColor; $('background').value = v.opts.background;
-  $('transparent').checked = v.opts.transparent;
-}
-function showScene(data) {
-  $('drop').style.display = 'none';
-  v.load(data);
-  const t = $('types'); t.innerHTML = '';
-  $('centerType').innerHTML = '';
-  data.types.forEach((ty, i) => {
-    const row = document.createElement('div'); row.className = 'type';
-    row.innerHTML = `<input type="checkbox" checked><input type="color" value="${v.opts.colors[i]}">
-      <span><span class="sym">${ty.symbol}</span> <span class="count">×${ty.count}</span></span>`;
-    const [cb, col] = row.querySelectorAll('input');
-    cb.onchange = () => v.set({ hidden: cb.checked ? v.opts.hidden.filter(x => x !== i) : [...v.opts.hidden, i] });
-    col.oninput = () => { const c = [...v.opts.colors]; c[i] = col.value; v.set({ colors: c }); };
-    t.appendChild(row);
-    $('centerType').add(new Option(`${i + 1}: ${ty.symbol}`, i));
-  });
-  $('info').textContent = `${data.name}\nsignature: ${data.signature}\n\n${(data.log || []).join('\n')}`;
-  syncControls();
-}
-for (const k of sliders) $(k).oninput = () => v.set({ [k]: parseFloat($(k).value) });
-$('edgeColor').oninput = () => v.set({ edgeColor: $('edgeColor').value });
-$('background').oninput = () => v.set({ background: $('background').value });
-$('transparent').onchange = () => v.set({ transparent: $('transparent').checked });
-$('centerType').onchange = () => { v.opts.centerType = +$('centerType').value; v.build(true); };
-document.querySelectorAll('[data-dir]').forEach(b => b.onclick = () => v.viewAlong(b.dataset.dir.split(',').map(Number)));
-$('file').onchange = async e => showScene(JSON.parse(await e.target.files[0].text()));
-$('example').onclick = async () => showScene(await (await fetch('examples/nun.json')).json());
-$('png').onclick = () => { const a = document.createElement('a'); a.href = v.png(4); a.download = (v.data?.name || 'tiling') + '.png'; a.click(); };
-$('saveStyle').onclick = () => {
-  const { colors, hidden, centerType, ...rest } = v.opts;
-  const blob = new Blob([JSON.stringify({ colors, hidden, centerType, ...rest }, null, 2)], { type: 'application/json' });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'style.json'; a.click();
-};
-const qs = new URLSearchParams(location.search);
-if (qs.get('scene')) fetch(qs.get('scene')).then(r => r.json()).then(showScene);
-</script>
+<script type="module" src="app.js"></script>
 </body>
 </html>

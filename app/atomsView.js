@@ -1,0 +1,117 @@
+// Atom-and-bond drawing for the viewer (instanced, so 50k+ atoms stay interactive).
+import * as THREE from './vendor/three.module.js';
+import { element } from './elements.js';
+
+export const ATOM_DEFAULTS = {
+  showHydrogens: false,    // hidden by default
+  style: 'ballstick',      // 'ballstick' | 'stick' | 'spacefill'
+  atomScale: 0.35,         // ball radius = scale * covalent radius (ball & stick)
+  bondRadius: 0.16,        // Å
+  repeat: [1, 1, 1],       // unit cells along a, b, c
+  showCell: true,
+  elementColors: {},       // overrides, e.g. { Zr: '#00ffcc' }
+  selectionColor: '#ffcc00',
+};
+
+function material(opts, color) {
+  return new THREE.MeshPhysicalMaterial({ color, roughness: opts.roughness ?? 0.45, metalness: 0,
+    clearcoat: opts.clearcoat ?? 0.7, clearcoatRoughness: 0.12, envMapIntensity: opts.envIntensity ?? 0.55 });
+}
+
+// Build a THREE.Group for structure `st`; returns { group, pickables, center, radius }
+export function buildStructure(st, o, selection = new Set()) {
+  const group = new THREE.Group();
+  const M = st.cell;
+  const cart = f => new THREE.Vector3(
+    M[0][0] * f[0] + M[0][1] * f[1] + M[0][2] * f[2],
+    M[1][0] * f[0] + M[1][1] * f[1] + M[1][2] * f[2],
+    M[2][0] * f[0] + M[2][1] * f[1] + M[2][2] * f[2]);
+  const colorOf = el => o.elementColors[el] || element(el).color;
+  const shown = i => o.showHydrogens || st.atoms[i].el !== 'H';
+  const wrapF = f => f.map(x => x - Math.floor(x));
+  const reps = [];
+  for (let a = 0; a < o.repeat[0]; a++) for (let b = 0; b < o.repeat[1]; b++) for (let c = 0; c < o.repeat[2]; c++) reps.push([a, b, c]);
+
+  // ---- atoms, one instanced mesh per element
+  const byEl = new Map();
+  st.atoms.forEach((at, i) => { if (shown(i)) { if (!byEl.has(at.el)) byEl.set(at.el, []); byEl.get(at.el).push(i); } });
+  const sphere = new THREE.SphereGeometry(1, 20, 14);
+  const pickables = [];
+  const radius = el => o.style === 'spacefill' ? element(el).radius * 1.6 : o.style === 'stick' ? o.bondRadius : o.atomScale * element(el).radius + 0.12;
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
+  for (const [el, idx] of byEl) {
+    const mesh = new THREE.InstancedMesh(sphere, material(o, colorOf(el)), idx.length * reps.length);
+    mesh.userData.atomIndex = [];
+    let k = 0;
+    const r = radius(el);
+    for (const rep of reps) for (const i of idx) {
+      const f = wrapF(st.atoms[i].frac).map((x, d) => x + rep[d]);
+      m4.compose(cart(f), q, sc.set(r, r, r));
+      mesh.setMatrixAt(k++, m4);
+      mesh.userData.atomIndex.push(i);
+    }
+    group.add(mesh); pickables.push(mesh);
+  }
+
+  // ---- bonds: each atom draws its half of every bond, coloured by that atom
+  if (o.style !== 'spacefill') {
+    const cyl = new THREE.CylinderGeometry(1, 1, 1, 10, 1, true);
+    cyl.translate(0, 0.5, 0);          // from origin along +y, length 1
+    const halves = new Map();          // el -> [[from, to]]
+    const push = (i, pi, pj) => {
+      const el = st.atoms[i].el;
+      if (!halves.has(el)) halves.set(el, []);
+      halves.get(el).push([pi, pi.clone().lerp(pj, 0.5)]);
+    };
+    for (const b of st.bonds) {
+      if (!shown(b.i) || !shown(b.j)) continue;
+      // vector from i to j in fractional coordinates (frame independent)
+      const dv = st.atoms[b.j].frac.map((x, d) => x + b.shift[d] - st.atoms[b.i].frac[d]);
+      for (const rep of reps) {
+        const fi = wrapF(st.atoms[b.i].frac).map((x, d) => x + rep[d]);
+        const fj = wrapF(st.atoms[b.j].frac).map((x, d) => x + rep[d]);
+        const pi = cart(fi), pj = cart(fj);
+        push(b.i, pi, cart(fi.map((x, d) => x + dv[d])));     // i's half, towards j
+        push(b.j, pj, cart(fj.map((x, d) => x - dv[d])));     // j's half, towards i
+      }
+    }
+    const up = new THREE.Vector3(0, 1, 0);
+    for (const [el, segs] of halves) {
+      const mesh = new THREE.InstancedMesh(cyl, material(o, colorOf(el)), segs.length);
+      segs.forEach(([a, b], k) => {
+        const dir = b.clone().sub(a); const len = dir.length();
+        q.setFromUnitVectors(up, dir.normalize());
+        m4.compose(a, q, sc.set(o.bondRadius, len, o.bondRadius));
+        mesh.setMatrixAt(k, m4);
+      });
+      group.add(mesh);
+    }
+  }
+
+  // ---- selection halo
+  if (selection.size) {
+    const sel = [...selection].filter(shown);
+    const mesh = new THREE.InstancedMesh(sphere, new THREE.MeshBasicMaterial({ color: o.selectionColor, transparent: true, opacity: 0.45, depthWrite: false }), sel.length * reps.length);
+    let k = 0;
+    for (const rep of reps) for (const i of sel) {
+      const f = wrapF(st.atoms[i].frac).map((x, d) => x + rep[d]);
+      const r = radius(st.atoms[i].el) * 1.35 + 0.25;
+      m4.compose(cart(f), q.identity(), sc.set(r, r, r));
+      mesh.setMatrixAt(k++, m4);
+    }
+    group.add(mesh);
+  }
+
+  // ---- unit cell box
+  if (o.showCell) {
+    const R = o.repeat, pts = [];
+    const corners = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0], [1, 0, 1], [0, 1, 1], [1, 1, 1]].map(c => c.map((x, d) => x * R[d]));
+    const E = [[0, 1], [0, 2], [0, 3], [1, 4], [1, 5], [2, 4], [2, 6], [3, 5], [3, 6], [4, 7], [5, 7], [6, 7]];
+    for (const [a, b] of E) pts.push(cart(corners[a]), cart(corners[b]));
+    group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: '#666666' })));
+  }
+
+  const center = cart(o.repeat.map(x => x / 2));
+  const radiusAll = cart(o.repeat).length() / 2 + 2;
+  return { group, pickables, center, radius: radiusAll };
+}

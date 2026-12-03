@@ -1,0 +1,50 @@
+/* mof-tiler — theme (same structure as the Unbroken app)
+ *
+ * Everything that sets the look of the app is here, so restyling (your brand colours, another palette,
+ * larger text) means editing this one file. Colours are set twice: once for light mode and once for dark mode (used
+ * when the computer is in dark mode). Save and reload to see changes. The rest of the styling is in app.css.
+ */
+:root {
+  /* ---------- Dials: 1 is the standard look. Try 0 for square corners, 1.15 for bigger text, 0.85 for a denser layout. */
+  --corner: 1;                 /* roundness of corners on cards, buttons, menus */
+  --text: 0.94;                /* size of all text (dense: there are many settings) */
+  --space: 0.7;                /* padding and gaps around and between things */
+
+  /* ---------- Fonts (loaded from Google Fonts in index.html; system fonts are used if they don't load) */
+  --font-display: "Bricolage Grotesque", "Avenir Next", system-ui, sans-serif;   /* the title */
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; /* everything else */
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;        /* numbers and readouts */
+
+  /* ---------- Colours: light mode */
+  --paper: #eef1f4;            /* page background */
+  --surface: #ffffff;          /* cards, menus, the preview */
+  --ink: #15181e;              /* text */
+  --muted: #5a6371;            /* secondary text, hints */
+  --rule: #d6dce3;             /* borders and dividers */
+  --grid: #e3e8ee;             /* preview grid */
+  --accent: #1d58c9;           /* buttons, links, highlights, selection */
+  --accent-soft: #dbe5f8;      /* soft highlight behind selected items */
+  --warn: #b5541f;             /* warnings and problems */
+  --good: #227a4c;             /* "fits", "ok" */
+
+
+
+  /* shadows */
+  --shadow-menu: 0 8px 24px rgba(0, 0, 0, 0.14);
+  --shadow-toast: 0 4px 14px rgba(0, 0, 0, 0.18);
+}
+
+/* ---------- Colours: dark mode. Two copies of the same values: the first follows the computer's setting, the second
+   is for pages that force dark mode with data-theme="dark". Keep them the same. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0e1115; --surface: #161a20; --ink: #e7eaee; --muted: #959eab; --rule: #2a3039; --grid: #1c2129;
+    --accent: #7aa2ff; --accent-soft: #1f2a44; --warn: #e88a55; --good: #5cc28a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0e1115; --surface: #161a20; --ink: #e7eaee; --muted: #959eab; --rule: #2a3039; --grid: #1c2129;
+    --accent: #7aa2ff; --accent-soft: #1f2a44; --warn: #e88a55; --good: #5cc28a;
+  color-scheme: dark;
+}

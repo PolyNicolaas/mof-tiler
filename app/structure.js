@@ -1,0 +1,421 @@
+// Crystal structures for mof-tiler: CIF reading, symmetry expansion, bonds,
+// and detection of the problems a person must resolve before topology analysis
+// (disorder, partial occupancy, clashes, isolated fragments).
+//
+// Nothing here changes the structure on its own: detect* functions only report;
+// edits happen through Structure methods called from the clean-up panel, and
+// each edit is recorded in structure.history for provenance and undo.
+
+import { element, normalizeSymbol } from './elements.js';
+
+// ------------------------------------------------------------------ CIF tokens
+
+function tokenize(text) {
+  const toks = [];
+  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (line.startsWith(';')) {                       // multi-line text field
+      const buf = [line.slice(1)];
+      for (i++; i < lines.length && !lines[i].startsWith(';'); i++) buf.push(lines[i]);
+      toks.push({ v: buf.join('\n'), q: true });
+      continue;
+    }
+    let j = 0;
+    while (j < line.length) {
+      const c = line[j];
+      if (c === ' ' || c === '\t') { j++; continue; }
+      if (c === '#') break;
+      if ((c === "'" || c === '"')) {
+        // quote ends at the same quote followed by whitespace or end of line
+        let k = j + 1;
+        while (k < line.length && !(line[k] === c && (k + 1 === line.length || /\s/.test(line[k + 1])))) k++;
+        toks.push({ v: line.slice(j + 1, k), q: true });
+        j = k + 1; continue;
+      }
+      let k = j;
+      while (k < line.length && !/\s/.test(line[k])) k++;
+      toks.push({ v: line.slice(j, k), q: false });
+      j = k;
+    }
+  }
+  return toks;
+}
+
+// returns [{ name, items: {tag: value}, loops: [{tags:[], rows:[[...]]}] }]
+export function parseCIFBlocks(text) {
+  const toks = tokenize(text);
+  const blocks = [];
+  let blk = null;
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    const low = t.q ? '' : t.v.toLowerCase();
+    if (low.startsWith('data_')) { blk = { name: t.v.slice(5), items: {}, loops: [] }; blocks.push(blk); continue; }
+    if (!blk) continue;
+    if (low === 'loop_') {
+      const tags = [];
+      while (i + 1 < toks.length && !toks[i + 1].q && toks[i + 1].v.startsWith('_')) tags.push(toks[++i].v.toLowerCase());
+      const vals = [];
+      while (i + 1 < toks.length) {
+        const n = toks[i + 1];
+        const nl = n.q ? '' : n.v.toLowerCase();
+        if (!n.q && (n.v.startsWith('_') || nl === 'loop_' || nl.startsWith('data_') || nl.startsWith('save_'))) break;
+        vals.push(toks[++i].v);
+      }
+      const rows = [];
+      for (let k = 0; k + tags.length <= vals.length; k += tags.length) rows.push(vals.slice(k, k + tags.length));
+      blk.loops.push({ tags, rows });
+      continue;
+    }
+    if (!t.q && t.v.startsWith('_')) {
+      const tag = t.v.toLowerCase();
+      if (i + 1 < toks.length) blk.items[tag] = toks[++i].v;
+    }
+  }
+  return blocks;
+}
+
+const num = s => {
+  if (s === undefined || s === null) return NaN;
+  const m = String(s).match(/^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?/);
+  return m ? parseFloat(m[0]) : NaN;
+};
+const isNull = s => s === undefined || s === '.' || s === '?' || s === '';
+
+// "x+1/2,-y,z" -> {R: 3x3, t: [3]}
+export function parseSymop(s) {
+  const parts = s.replace(/\s/g, '').toLowerCase().split(',');
+  if (parts.length !== 3) throw new Error(`bad symmetry operator '${s}'`);
+  const R = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], t = [0, 0, 0];
+  parts.forEach((p, row) => {
+    const terms = p.match(/[+-]?[^+-]+/g) || [];
+    for (const term of terms) {
+      const sign = term.startsWith('-') ? -1 : 1;
+      const body = term.replace(/^[+-]/, '');
+      const ax = body.match(/[xyz]/);
+      if (ax) {
+        const coef = body.replace(/[xyz]/, '').replace('*', '');
+        const c = coef === '' ? 1 : (coef.includes('/') ? coef.split('/').reduce((a, b) => a / b) : parseFloat(coef));
+        R[row]['xyz'.indexOf(ax[0])] += sign * c;
+      } else {
+        t[row] += sign * (body.includes('/') ? body.split('/').reduce((a, b) => a / b) : parseFloat(body));
+      }
+    }
+  });
+  return { R, t };
+}
+
+function cellMatrix(a, b, c, al, be, ga) {
+  const d = Math.PI / 180;
+  const ca = Math.cos(al * d), cb = Math.cos(be * d), cg = Math.cos(ga * d), sg = Math.sin(ga * d);
+  const v = Math.sqrt(1 - ca * ca - cb * cb - cg * cg + 2 * ca * cb * cg);
+  // columns are a, b, c in Cartesian coordinates (a along x)
+  return [[a, b * cg, c * cb], [0, b * sg, c * (ca - cb * cg) / sg], [0, 0, c * v / sg]];
+}
+
+const wrap = x => x - Math.floor(x);
+
+// ------------------------------------------------------------------ Structure
+
+export class Structure {
+  constructor({ name, cell, cellParams, atoms, spacegroup, source }) {
+    this.name = name;
+    this.cell = cell;                 // 3x3, columns a, b, c
+    this.cellParams = cellParams;     // [a, b, c, alpha, beta, gamma]
+    this.atoms = atoms;               // [{id, label, el, frac:[3], occ, assembly, group, site}]
+    this.spacegroup = spacegroup;
+    this.source = source;
+    this.history = [];                // [{action, detail, removed:[atoms]}]
+    this.nextId = atoms.reduce((m, a) => Math.max(m, a.id), 0) + 1;
+    this.computeBonds();
+  }
+
+  cart(f) {
+    const M = this.cell;
+    return [0, 1, 2].map(i => M[i][0] * f[0] + M[i][1] * f[1] + M[i][2] * f[2]);
+  }
+
+  // shortest periodic vector from atom i to atom j: {d, shift}
+  minImage(fi, fj) {
+    const df = [0, 1, 2].map(k => fj[k] - fi[k]);
+    const s = df.map(x => -Math.round(x));
+    let best = null;
+    for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) {
+      const sh = [s[0] + x, s[1] + y, s[2] + z];
+      const v = this.cart([df[0] + sh[0], df[1] + sh[1], df[2] + sh[2]]);
+      const d = Math.hypot(...v);
+      if (!best || d < best.d) best = { d, shift: sh };
+    }
+    return best;
+  }
+
+  // periodic neighbour search on a cell grid; calls fn(i, j, d, shift) for pairs within rmax
+  forPairs(rmax, fn) {
+    const A = this.atoms, n = A.length;
+    const len = [0, 1, 2].map(k => Math.hypot(this.cell[0][k], this.cell[1][k], this.cell[2][k]));
+    const nb = len.map(l => Math.max(1, Math.floor(l / rmax)));
+    const bins = new Map();
+    const key = (a, b, c) => `${a},${b},${c}`;
+    A.forEach((at, i) => {
+      const f = at.frac.map(wrap);
+      const k = key(...f.map((x, d) => Math.min(nb[d] - 1, Math.floor(x * nb[d]))));
+      if (!bins.has(k)) bins.set(k, []);
+      bins.get(k).push(i);
+    });
+    // how many bins to look across (cells can be skewed)
+    const reach = nb.map(b => Math.min(b, 2));
+    for (let i = 0; i < n; i++) {
+      const fi = A[i].frac.map(wrap);
+      const bi = fi.map((x, d) => Math.min(nb[d] - 1, Math.floor(x * nb[d])));
+      const seen = new Set();
+      for (let dx = -reach[0]; dx <= reach[0]; dx++) for (let dy = -reach[1]; dy <= reach[1]; dy++) for (let dz = -reach[2]; dz <= reach[2]; dz++) {
+        const bb = [bi[0] + dx, bi[1] + dy, bi[2] + dz];
+        const wrapped = bb.map((b, d) => ((b % nb[d]) + nb[d]) % nb[d]);
+        const lst = bins.get(key(...wrapped)) || [];
+        const cellShift = bb.map((b, d) => Math.floor(b / nb[d]));
+        for (const j of lst) {
+          if (j < i) continue;
+          if (j === i && (cellShift[0] < 0 || (cellShift[0] === 0 && (cellShift[1] < 0 || (cellShift[1] === 0 && cellShift[2] <= 0))))) continue;
+          const fj = A[j].frac.map(wrap);
+          const sh = cellShift;
+          const v = this.cart([fj[0] + sh[0] - fi[0], fj[1] + sh[1] - fi[1], fj[2] + sh[2] - fi[2]]);
+          const d = Math.hypot(...v);
+          if (d < 1e-6 || d > rmax) continue;
+          const k = `${j}|${sh}`;
+          if (seen.has(k)) continue;
+          seen.add(k);
+          // translate shift back to unwrapped fractional coordinates
+          const s = [0, 1, 2].map(q => sh[q] + Math.floor(A[i].frac[q]) - Math.floor(A[j].frac[q]));
+          fn(i, j, d, s);
+        }
+      }
+    }
+  }
+
+  computeBonds(tol = 0.40) {
+    const rmaxEl = Math.max(...this.atoms.map(a => element(a.el).radius));
+    this.bonds = [];
+    this.forPairs(2 * rmaxEl + tol, (i, j, d, shift) => {
+      const ri = element(this.atoms[i].el).radius, rj = element(this.atoms[j].el).radius;
+      if (d < ri + rj + tol && d > 0.4) this.bonds.push({ i, j, shift, d });
+    });
+  }
+
+  // connected components with periodicity: finite fragments are candidates for solvent / ions
+  fragments() {
+    const n = this.atoms.length, adj = Array.from({ length: n }, () => []);
+    for (const b of this.bonds) { adj[b.i].push([b.j, b.shift]); adj[b.j].push([b.i, b.shift.map(x => -x)]); }
+    const comp = new Array(n).fill(-1), off = new Array(n);
+    const out = [];
+    for (let s = 0; s < n; s++) {
+      if (comp[s] >= 0) continue;
+      const c = out.length, members = [s], loops = [];
+      comp[s] = c; off[s] = [0, 0, 0];
+      for (let q = 0; q < members.length; q++) {
+        const u = members[q];
+        for (const [v, sh] of adj[u]) {
+          const o = [0, 1, 2].map(k => off[u][k] + sh[k]);
+          if (comp[v] < 0) { comp[v] = c; off[v] = o; members.push(v); }
+          else if (o.some((x, k) => x !== off[v][k])) loops.push(o.map((x, k) => x - off[v][k]));
+        }
+      }
+      // periodicity = rank of the translation lattice of the component
+      out.push({ atoms: members, dim: rank(loops) });
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------- problems
+  analyse() {
+    const issues = [];
+    // disorder assemblies / groups
+    const groups = new Map();
+    this.atoms.forEach((a, i) => {
+      if (isNull(a.group) && isNull(a.assembly)) return;
+      const asm = isNull(a.assembly) ? '(no assembly)' : a.assembly;
+      if (!groups.has(asm)) groups.set(asm, new Map());
+      const g = isNull(a.group) ? '.' : a.group;
+      if (!groups.get(asm).has(g)) groups.get(asm).set(g, []);
+      groups.get(asm).get(g).push(i);
+    });
+    for (const [asm, gs] of groups) for (const [g, idx] of gs) {
+      issues.push({ kind: 'disorder', assembly: asm, group: g, atoms: idx,
+        labels: [...new Set(idx.map(i => this.atoms[i].label))],
+        occ: Math.max(...idx.map(i => this.atoms[i].occ)) });
+    }
+    // partial occupancy not covered by disorder tags
+    const tagged = new Set([...groups.values()].flatMap(g => [...g.values()].flat()));
+    const partial = this.atoms.map((a, i) => i).filter(i => this.atoms[i].occ < 0.999 && !tagged.has(i));
+    if (partial.length) issues.push({ kind: 'partial', atoms: partial,
+      labels: [...new Set(partial.map(i => this.atoms[i].label))] });
+    // clashes: much closer than bonded
+    const clashes = [];
+    this.forPairs(2.0, (i, j, d) => {
+      const ri = element(this.atoms[i].el).radius, rj = element(this.atoms[j].el).radius;
+      if (d < 0.6 * (ri + rj)) clashes.push({ i, j, d });
+    });
+    if (clashes.length && !this.ignoreClash) {
+      const tag = i => { const a = this.atoms[i]; return isNull(a.group) ? null : `${isNull(a.assembly) ? '' : a.assembly + ':'}${a.group}`; };
+      const between = new Set();
+      for (const { i, j } of clashes) { const a = tag(i), b = tag(j); if (a && b && a !== b) between.add([a, b].sort().join(' vs ')); }
+      issues.push({ kind: 'clash', pairs: clashes, atoms: [...new Set(clashes.flatMap(c => [c.i, c.j]))],
+        labels: [...new Set(clashes.map(c => [this.atoms[c.i].label, this.atoms[c.j].label].sort().join('–')))],
+        between: [...between] });
+    }
+    // isolated fragments (finite molecules next to a periodic framework)
+    const fr = this.fragments();
+    const periodic = fr.filter(f => f.dim > 0);
+    const finite = fr.filter(f => f.dim === 0);
+    if (periodic.length && finite.length) {
+      const byFormula = new Map();
+      for (const f of finite) {
+        const fm = formula(f.atoms.map(i => this.atoms[i].el));
+        if (!byFormula.has(fm)) byFormula.set(fm, []);
+        byFormula.get(fm).push(...f.atoms);
+      }
+      for (const [fm, idx] of byFormula) issues.push({ kind: 'fragment', formula: fm, atoms: idx,
+        count: finite.filter(f => formula(f.atoms.map(i => this.atoms[i].el)) === fm).length });
+    }
+    if (!periodic.length) issues.push({ kind: 'noframework', atoms: [] });
+    this.issues = issues;
+    return issues;
+  }
+
+  // ---------------------------------------------------------------- edits (human-driven)
+  // Every edit records what it changed so it can be undone and listed in the output CIF.
+  removeAtoms(indices, action, detail) {
+    const del = new Set(indices);
+    const removed = this.atoms.filter((_, i) => del.has(i));
+    this.atoms = this.atoms.filter((_, i) => !del.has(i));
+    this.history.push({ action, detail, removed, changed: [] });
+    this.computeBonds(); this.analyse();
+  }
+  // mark atoms as an ordered, fully occupied part of the model
+  acceptAtoms(indices, action, detail) {
+    const changed = indices.map(i => {
+      const a = this.atoms[i];
+      return { atom: a, occ: a.occ, group: a.group, assembly: a.assembly };
+    });
+    for (const i of indices) { const a = this.atoms[i]; a.occ = 1; a.group = '.'; a.assembly = '.'; }
+    this.history.push({ action, detail, removed: [], changed });
+    this.analyse();
+  }
+  undo() {
+    const h = this.history.pop();
+    if (!h) return null;
+    if (h.action === 'clash') this.ignoreClash = false;
+    this.atoms.push(...h.removed);
+    for (const c of h.changed) Object.assign(c.atom, { occ: c.occ, group: c.group, assembly: c.assembly });
+    this.computeBonds(); this.analyse();
+    return h;
+  }
+  get unresolved() {
+    return (this.issues || []).filter(i => ['disorder', 'partial', 'clash'].includes(i.kind)).length;
+  }
+
+  toCIF() {
+    const p = this.cellParams;
+    const lines = [`data_${this.name.replace(/\s+/g, '_')}_cleaned`,
+      `# Cleaned with mof-tiler from ${this.source || 'input'}; edits made by the user:`,
+      ...this.history.map(h => `#   ${h.action}: ${h.detail}`),
+      `_cell_length_a ${p[0]}`, `_cell_length_b ${p[1]}`, `_cell_length_c ${p[2]}`,
+      `_cell_angle_alpha ${p[3]}`, `_cell_angle_beta ${p[4]}`, `_cell_angle_gamma ${p[5]}`,
+      `_symmetry_space_group_name_H-M 'P 1'`, 'loop_', '_symmetry_equiv_pos_as_xyz', 'x,y,z',
+      'loop_', '_atom_site_label', '_atom_site_type_symbol',
+      '_atom_site_fract_x', '_atom_site_fract_y', '_atom_site_fract_z', '_atom_site_occupancy'];
+    const count = {};
+    for (const a of this.atoms) {
+      count[a.el] = (count[a.el] || 0) + 1;
+      lines.push(`${a.el}${count[a.el]} ${a.el} ${a.frac.map(x => wrap(x).toFixed(6)).join(' ')} ${a.occ.toFixed(3)}`);
+    }
+    return lines.join('\n') + '\n';
+  }
+}
+
+function formula(els) {
+  const c = {};
+  for (const e of els) c[e] = (c[e] || 0) + 1;
+  const order = Object.keys(c).sort((a, b) => (a === 'C' ? -1 : b === 'C' ? 1 : a === 'H' ? -1 : b === 'H' ? 1 : a.localeCompare(b)));
+  return order.map(e => e + (c[e] > 1 ? c[e] : '')).join('');
+}
+
+function rank(vecs) {
+  const M = vecs.map(v => v.slice()).filter(v => v.some(x => x !== 0));
+  let r = 0;
+  for (let col = 0; col < 3 && r < M.length; col++) {
+    let piv = M.findIndex((v, i) => i >= r && Math.abs(v[col]) > 1e-9);
+    if (piv < 0) continue;
+    [M[r], M[piv]] = [M[piv], M[r]];
+    for (let i = 0; i < M.length; i++) if (i !== r) {
+      const f = M[i][col] / M[r][col];
+      for (let k = 0; k < 3; k++) M[i][k] -= f * M[r][k];
+    }
+    r++;
+  }
+  return r;
+}
+
+// ------------------------------------------------------------------ reading
+
+export function readCIF(text, sourceName = 'input.cif') {
+  const blocks = parseCIFBlocks(text);
+  const blk = blocks.find(b => b.loops.some(l => l.tags.includes('_atom_site_fract_x'))) || blocks[0];
+  if (!blk) throw new Error('no data block found');
+  const it = blk.items;
+  const cellParams = ['_cell_length_a', '_cell_length_b', '_cell_length_c', '_cell_angle_alpha', '_cell_angle_beta', '_cell_angle_gamma'].map(k => num(it[k]));
+  if (cellParams.some(isNaN)) throw new Error('cell parameters missing');
+  const cell = cellMatrix(...cellParams);
+
+  const opLoop = blk.loops.find(l => l.tags.some(t => t === '_symmetry_equiv_pos_as_xyz' || t === '_space_group_symop_operation_xyz'));
+  let ops = [{ R: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], t: [0, 0, 0] }];
+  const warnings = [];
+  if (opLoop) {
+    const col = opLoop.tags.findIndex(t => t === '_symmetry_equiv_pos_as_xyz' || t === '_space_group_symop_operation_xyz');
+    ops = opLoop.rows.map(r => parseSymop(r[col]));
+  } else {
+    const hm = it['_symmetry_space_group_name_h-m'] || it['_space_group_name_h-m_alt'] || '';
+    if (hm && hm.replace(/[\s_']/g, '').toUpperCase() !== 'P1')
+      warnings.push(`no symmetry operators listed for space group ${hm}; atoms are used as given`);
+  }
+
+  const al = blk.loops.find(l => l.tags.includes('_atom_site_fract_x'));
+  const col = t => al.tags.indexOf(t);
+  const cL = col('_atom_site_label'), cT = col('_atom_site_type_symbol');
+  const cx = col('_atom_site_fract_x'), cy = col('_atom_site_fract_y'), cz = col('_atom_site_fract_z');
+  const cO = col('_atom_site_occupancy'), cA = col('_atom_site_disorder_assembly'), cG = col('_atom_site_disorder_group');
+  const sites = al.rows.map(r => ({
+    label: cL >= 0 ? r[cL] : (cT >= 0 ? r[cT] : 'X'),
+    el: normalizeSymbol(cT >= 0 && !isNull(r[cT]) ? r[cT] : r[cL]),
+    frac: [num(r[cx]), num(r[cy]), num(r[cz])],
+    occ: cO >= 0 && !isNull(r[cO]) ? num(r[cO]) : 1,
+    assembly: cA >= 0 ? r[cA] : '.', group: cG >= 0 ? r[cG] : '.',
+  })).filter(s => s.frac.every(x => !isNaN(x)));
+
+  // expand by symmetry, merging images closer than 0.05 Å
+  const atoms = [];
+  const tmp = new Structure({ name: '', cell, cellParams, atoms: [], spacegroup: '', source: '' });
+  const close = (g, f) => {        // fast duplicate test: wrapped fractional difference, then Cartesian
+    const d = [0, 1, 2].map(k => { const x = f[k] - g[k]; return x - Math.round(x); });
+    if (Math.abs(d[0]) > 0.02 || Math.abs(d[1]) > 0.02 || Math.abs(d[2]) > 0.02) return false;
+    return Math.hypot(...tmp.cart(d)) < 0.05;
+  };
+  let id = 1;
+  for (const s of sites) {
+    const images = [];
+    for (const { R, t } of ops) {
+      const f = [0, 1, 2].map(i => wrap(R[i][0] * s.frac[0] + R[i][1] * s.frac[1] + R[i][2] * s.frac[2] + t[i]));
+      if (images.some(g => close(g, f))) continue;
+      images.push(f);
+    }
+    images.forEach((f, k) => atoms.push({ id: id++, label: s.label, el: s.el, frac: f, occ: s.occ,
+      assembly: s.assembly, group: s.group, site: s.label }));
+  }
+  const named = ['_chemical_name_common', '_chemical_name_systematic'].map(k => it[k]).find(x => !isNull(x));
+  const ccdc = !isNull(it['_database_code_depnum_ccdc_archive']) ? it['_database_code_depnum_ccdc_archive'] : null;
+  const name = named || ccdc || blk.name || sourceName;
+  const st = new Structure({ name: String(name).trim(), cell, cellParams, atoms,
+    spacegroup: it['_symmetry_space_group_name_h-m'] || it['_space_group_name_h-m_alt'] || '', source: sourceName });
+  st.warnings = warnings;
+  st.analyse();
+  return st;
+}

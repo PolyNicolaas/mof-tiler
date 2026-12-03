@@ -10,6 +10,7 @@ import { LineSegments2 } from './vendor/LineSegments2.js';
 import { LineSegmentsGeometry } from './vendor/LineSegmentsGeometry.js';
 import { LineMaterial } from './vendor/LineMaterial.js';
 import { RoomEnvironment } from './vendor/RoomEnvironment.js';
+import { buildStructure, ATOM_DEFAULTS } from './atomsView.js';
 
 export const PALETTE = ['#2e9e45', '#f2e400', '#4b4b4b', '#c8102e', '#1f5fbf',
   '#ff8c00', '#8e44ad', '#00a6a6', '#e377c2', '#8c564b', '#bcbd22', '#7f7f7f'];
@@ -58,6 +59,18 @@ export class Viewer {
     this.group = new THREE.Group();
     this.scene.add(this.group);
     this.lineMaterials = [];
+    // click (not drag) on an atom -> onPick(atomIndex, event)
+    this.raycaster = new THREE.Raycaster();
+    let down = null;
+    this.renderer.domElement.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
+    this.renderer.domElement.addEventListener('pointerup', e => {
+      if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4 || !this.pickables) return;
+      const r = this.renderer.domElement.getBoundingClientRect();
+      const p = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      this.raycaster.setFromCamera(p, this.camera);
+      const hit = this.raycaster.intersectObjects(this.pickables, false)[0];
+      if (this.onPick) this.onPick(hit ? hit.object.userData.atomIndex[hit.instanceId] : null, e);
+    });
     new ResizeObserver(() => this.resize()).observe(container);
     this.resize();
   }
@@ -147,6 +160,7 @@ export class Viewer {
     const o = this.opts;
     this.group.clear();
     this.lineMaterials = [];
+    this.pickables = null; this.mode = 'tiling';
     const { out, center, R } = this.clusterInstances();
     const meshesByType = new Map(), linesByType = new Map();
     for (const { tile, shift } of out) {
@@ -217,13 +231,42 @@ export class Viewer {
     this.render();
   }
 
+  // ---------------------------------------------------------------- structures
+  showStructure(st, options = {}, selection = new Set(), resetCamera = false) {
+    this.mode = 'structure';
+    this.structure = st;
+    this.atomOpts = { ...ATOM_DEFAULTS, ...(this.atomOpts || {}), ...options };
+    this.group.clear();
+    this.lineMaterials = [];
+    const o = { ...this.opts, ...this.atomOpts };
+    const { group, pickables, center, radius } = buildStructure(st, o, selection);
+    this.group.add(group);
+    this.pickables = pickables;
+    this.renderer.setClearColor(this.opts.background, this.opts.transparent ? 0 : 1);
+    this.scene.environment = this.envMap;
+    this.ambient.intensity = 0.25;
+    if (resetCamera) {
+      this.controls.target.copy(center);
+      const dist = radius / Math.tan((this.camera.fov / 2) * Math.PI / 180) * 1.1;
+      this.camera.position.copy(center).add(new THREE.Vector3(0.3, 0.2, 1).normalize().multiplyScalar(dist));
+      this.camera.near = dist / 200; this.camera.far = dist * 20;
+      this.camera.updateProjectionMatrix();
+      this.controls.update();
+    }
+    this.render();
+  }
+
   // view down a cell direction, e.g. [1,1,1]
   viewAlong(dir) {
-    const d = this.data;
+    const d = this.mode === 'structure' ? { cell: [0, 1, 2].map(k => this.structure.cell.map(r => r[k])) } : this.data;
     const A = d.cell.map(v => new THREE.Vector3(...v));
     const v = A[0].clone().multiplyScalar(dir[0]).add(A[1].clone().multiplyScalar(dir[1])).add(A[2].clone().multiplyScalar(dir[2])).normalize();
     this.viewDir = v.clone();
-    this.build(true);
+    if (this.mode === 'structure') {
+      const dist = this.camera.position.distanceTo(this.controls.target);
+      this.camera.position.copy(this.controls.target).add(v.multiplyScalar(dist));
+      this.controls.update(); this.render();
+    } else this.build(true);
   }
 
   // look at the centre tile along one of its own axes:
