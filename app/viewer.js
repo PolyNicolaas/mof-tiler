@@ -1,0 +1,258 @@
+// mof-tiler viewer: draws natural tilings in the style of 3dt.
+// Scene files come from the engine (format "mof-tiler-scene/1").
+//
+// The same API is used by the interface, by headless batch rendering and by
+// the agent:  window.mofTiler.load(scene), .set(options), .png(scale)
+
+import * as THREE from './vendor/three.module.js';
+import { OrbitControls } from './vendor/OrbitControls.js';
+import { LineSegments2 } from './vendor/LineSegments2.js';
+import { LineSegmentsGeometry } from './vendor/LineSegmentsGeometry.js';
+import { LineMaterial } from './vendor/LineMaterial.js';
+
+export const PALETTE = ['#2e9e45', '#f2e400', '#4b4b4b', '#c8102e', '#1f5fbf',
+  '#ff8c00', '#8e44ad', '#00a6a6', '#e377c2', '#8c564b', '#bcbd22', '#7f7f7f'];
+
+export const DEFAULTS = {
+  radius: 1.6,          // cluster radius, in units of the largest tile size
+  shells: 0,            // if > 0: centre tile plus this many shells of face-sharing neighbours
+  cutFront: false,      // drop tiles in front of the centre (relative to the view direction)
+  centerType: 0,        // tile type at the centre of the cluster
+  shrink: 0.88,         // tile scale towards its centre (3dt-like gaps)
+  bulge: 0.12,          // how much each face bows outwards
+  edgeWidth: 2.0,       // outline width in pixels
+  edgeColor: '#111111',
+  background: '#ffffff',
+  transparent: false,
+  colors: null,         // per-type colours (defaults to PALETTE)
+  hidden: [],           // tile types not drawn
+  shininess: 35,
+};
+
+export class Viewer {
+  constructor(container) {
+    this.container = container;
+    this.opts = { ...DEFAULTS };
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: true });
+    this.renderer.setPixelRatio(window.devicePixelRatio || 1);
+    container.appendChild(this.renderer.domElement);
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(30, 1, 0.01, 1e5);
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.addEventListener('change', () => this.render());
+    this.scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+    this.headlight = new THREE.DirectionalLight(0xffffff, 1.6);
+    this.camera.add(this.headlight);
+    this.headlight.position.set(0.4, 0.6, 1);
+    this.scene.add(this.camera);
+    this.group = new THREE.Group();
+    this.scene.add(this.group);
+    this.lineMaterials = [];
+    new ResizeObserver(() => this.resize()).observe(container);
+    this.resize();
+  }
+
+  resize() {
+    const w = this.container.clientWidth || 800, h = this.container.clientHeight || 800;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    for (const m of this.lineMaterials) m.resolution.set(w, h);
+    this.render();
+  }
+
+  load(data) {
+    this.data = data;
+    this.viewDir = new THREE.Vector3(0, 0, 1);
+    this.opts.colors = data.types.map((_, i) => PALETTE[i % PALETTE.length]);
+    this.build(true);
+  }
+
+  set(options) {
+    Object.assign(this.opts, options);
+    this.build(false);
+  }
+
+  // all tile instances whose centres are within the cluster radius
+  clusterInstances() {
+    const d = this.data, o = this.opts;
+    const A = d.cell.map(v => new THREE.Vector3(...v));
+    const shiftVec = (i, j, k) => A[0].clone().multiplyScalar(i).add(A[1].clone().multiplyScalar(j)).add(A[2].clone().multiplyScalar(k));
+    const tileSize = t => {
+      const c = new THREE.Vector3(...t.center); let r = 0;
+      for (const f of t.faces) for (const p of f) r = Math.max(r, c.distanceTo(new THREE.Vector3(...p)));
+      return r;
+    };
+    const sizes = d.tiles.map(tileSize);
+    const maxSize = Math.max(...sizes);
+    // centre: the tile of the chosen type nearest the cell origin
+    const ofType = d.tiles.map((t, i) => i).filter(i => d.tiles[i].type === o.centerType);
+    const ci = (ofType.length ? ofType : [0]).reduce((a, b) =>
+      new THREE.Vector3(...d.tiles[a].center).length() <= new THREE.Vector3(...d.tiles[b].center).length() ? a : b);
+    const center = new THREE.Vector3(...d.tiles[ci].center);
+    const R = o.radius * maxSize * 2;
+    const n = A.map(a => Math.ceil(R / a.length()) + 1);
+    const out = [];
+    for (let i = -n[0]; i <= n[0]; i++) for (let j = -n[1]; j <= n[1]; j++) for (let k = -n[2]; k <= n[2]; k++) {
+      const s = shiftVec(i, j, k);
+      d.tiles.forEach((t, idx) => {
+        const c = new THREE.Vector3(...t.center).add(s);
+        if (c.distanceTo(center) <= R) out.push({ tile: t, shift: s, dist: c.distanceTo(center) });
+      });
+    }
+    let sel = out;
+    if (o.shells > 0) {
+      // face-sharing neighbours, found through matching face centroids
+      const key = (face, s) => {
+        const c = face.reduce((a, p) => a.add(new THREE.Vector3(...p)), new THREE.Vector3()).multiplyScalar(1 / face.length).add(s);
+        return [c.x, c.y, c.z].map(x => Math.round(x * 1000)).join(',');
+      };
+      const byFace = new Map();
+      out.forEach((inst, i) => inst.tile.faces.forEach(f => {
+        const k = key(f, inst.shift);
+        if (!byFace.has(k)) byFace.set(k, []);
+        byFace.get(k).push(i);
+      }));
+      const start = out.reduce((best, inst, i) => inst.dist < out[best].dist ? i : best, 0);
+      const shell = new Map([[start, 0]]);
+      let frontier = [start];
+      for (let d = 1; d <= o.shells; d++) {
+        const next = [];
+        for (const i of frontier) for (const f of out[i].tile.faces)
+          for (const j of byFace.get(key(f, out[i].shift)) || [])
+            if (!shell.has(j)) { shell.set(j, d); next.push(j); }
+        frontier = next;
+      }
+      sel = [...shell.keys()].map(i => out[i]);
+    }
+    if (o.cutFront && this.viewDir) {
+      sel = sel.filter(inst => inst.dist < 1e-6 ||
+        new THREE.Vector3(...inst.tile.center).add(inst.shift).sub(center).dot(this.viewDir) <= 1e-6);
+    }
+    return { out: sel, center, R };
+  }
+
+  build(resetCamera) {
+    if (!this.data) return;
+    const o = this.opts;
+    this.group.clear();
+    this.lineMaterials = [];
+    const { out, center, R } = this.clusterInstances();
+    const meshesByType = new Map(), linesByType = new Map();
+    for (const { tile, shift } of out) {
+      if (o.hidden.includes(tile.type)) continue;
+      const c = new THREE.Vector3(...tile.center).add(shift);
+      const pos = [], nrm = [], seg = [];
+      for (const face of tile.faces) {
+        const pts = face.map(p => new THREE.Vector3(...p).add(shift).sub(c).multiplyScalar(o.shrink).add(c));
+        const fc = pts.reduce((a, b) => a.clone().add(b), new THREE.Vector3()).multiplyScalar(1 / pts.length);
+        // face normal (outward)
+        let fn = new THREE.Vector3();
+        for (let k = 0; k < pts.length; k++) {
+          const a = pts[k], b = pts[(k + 1) % pts.length];
+          fn.add(new THREE.Vector3().subVectors(a, fc).cross(new THREE.Vector3().subVectors(b, fc)));
+        }
+        fn.normalize();
+        if (fn.dot(new THREE.Vector3().subVectors(fc, c)) < 0) fn.negate();
+        const span = Math.max(...pts.map(p => p.distanceTo(fc)));
+        const apex = fc.clone().add(fn.clone().multiplyScalar(o.bulge * span));
+        for (let k = 0; k < pts.length; k++) {
+          const a = pts[k], b = pts[(k + 1) % pts.length];
+          // smooth-ish normals: apex uses the face normal, rim vertices lean outwards
+          const na = fn.clone().add(new THREE.Vector3().subVectors(a, fc).normalize().multiplyScalar(o.bulge * 2)).normalize();
+          const nb = fn.clone().add(new THREE.Vector3().subVectors(b, fc).normalize().multiplyScalar(o.bulge * 2)).normalize();
+          pos.push(apex.x, apex.y, apex.z, a.x, a.y, a.z, b.x, b.y, b.z);
+          nrm.push(fn.x, fn.y, fn.z, na.x, na.y, na.z, nb.x, nb.y, nb.z);
+          seg.push(a.x, a.y, a.z, b.x, b.y, b.z);
+        }
+      }
+      if (!meshesByType.has(tile.type)) { meshesByType.set(tile.type, { pos: [], nrm: [] }); linesByType.set(tile.type, []); }
+      const m = meshesByType.get(tile.type);
+      m.pos.push(...pos); m.nrm.push(...nrm);
+      linesByType.get(tile.type).push(...seg);
+    }
+    const w = this.container.clientWidth || 800, h = this.container.clientHeight || 800;
+    for (const [type, m] of meshesByType) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(m.pos, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(m.nrm, 3));
+      const mat = new THREE.MeshPhongMaterial({
+        color: o.colors[type] || '#cccccc', shininess: o.shininess, side: THREE.DoubleSide,
+        polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+      });
+      this.group.add(new THREE.Mesh(g, mat));
+      const lg = new LineSegmentsGeometry().setPositions(linesByType.get(type));
+      const lm = new LineMaterial({ color: o.edgeColor, linewidth: o.edgeWidth, resolution: new THREE.Vector2(w, h) });
+      this.lineMaterials.push(lm);
+      this.group.add(new LineSegments2(lg, lm));
+    }
+    this.renderer.setClearColor(o.background, o.transparent ? 0 : 1);
+    if (resetCamera) {
+      // frame the tiles actually shown
+      let fit = 0;
+      for (const { tile, shift } of out) for (const f of tile.faces) for (const p of f)
+        fit = Math.max(fit, new THREE.Vector3(...p).add(shift).distanceTo(center));
+      const Rv = Math.min(R, fit || R) * o.shrink;
+      this.controls.target.copy(center);
+      const dist = Rv / Math.tan((this.camera.fov / 2) * Math.PI / 180) * 1.05;
+      this.camera.position.copy(center).add((this.viewDir || new THREE.Vector3(0, 0, 1)).clone().multiplyScalar(dist));
+      this.camera.near = dist / 100; this.camera.far = dist * 10;
+      this.camera.updateProjectionMatrix();
+      this.controls.update();
+    }
+    this.render();
+  }
+
+  // view down a cell direction, e.g. [1,1,1]
+  viewAlong(dir) {
+    const d = this.data;
+    const A = d.cell.map(v => new THREE.Vector3(...v));
+    const v = A[0].clone().multiplyScalar(dir[0]).add(A[1].clone().multiplyScalar(dir[1])).add(A[2].clone().multiplyScalar(dir[2])).normalize();
+    this.viewDir = v.clone();
+    this.build(true);
+  }
+
+  // look at the centre tile along one of its own axes:
+  //   'vertex' -> towards the vertex where the most large faces meet (e.g. a 3-fold axis)
+  //   'face'   -> straight at its largest face
+  //   'antiface' -> from the side opposite its largest face
+  viewTileAxis(kind = 'vertex', which = 0) {
+    const d = this.data, o = this.opts;
+    const tiles = d.tiles.filter(t => t.type === o.centerType);
+    const t = tiles.reduce((a, b) => new THREE.Vector3(...a.center).length() <= new THREE.Vector3(...b.center).length() ? a : b);
+    const c = new THREE.Vector3(...t.center);
+    const big = Math.max(...t.faces.map(f => f.length));
+    let cands = [];
+    if (kind === 'face' || kind === 'antiface') {
+      for (const f of t.faces) if (f.length === big)
+        cands.push(f.reduce((a, p) => a.add(new THREE.Vector3(...p)), new THREE.Vector3()).multiplyScalar(1 / f.length));
+    } else {
+      const count = new Map();
+      for (const f of t.faces) if (f.length === big) for (const p of f) {
+        const k = p.map(x => Math.round(x * 1000)).join(',');
+        count.set(k, (count.get(k) || { n: 0, p }));
+        count.get(k).n++;
+      }
+      const m = Math.max(...[...count.values()].map(v => v.n));
+      cands = [...count.values()].filter(v => v.n === m).map(v => new THREE.Vector3(...v.p));
+    }
+    const v = cands[which % cands.length].clone().sub(c).normalize();
+    if (kind === 'antiface') v.negate();
+    this.viewDir = v;
+    this.build(true);
+  }
+
+  render() { this.renderer.render(this.scene, this.camera); }
+
+  png(scale = 1) {
+    const r = this.renderer, old = r.getPixelRatio();
+    r.setPixelRatio(old * scale);
+    const w = this.container.clientWidth || 800, h = this.container.clientHeight || 800;
+    r.setSize(w, h, false);
+    this.render();
+    const url = r.domElement.toDataURL('image/png');
+    r.setPixelRatio(old); r.setSize(w, h, false);
+    this.render();
+    return url;
+  }
+}

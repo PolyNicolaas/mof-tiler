@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>mof-tiler</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --panel: #f6f6f4; --ink: #1d1d1b; --muted: #6b6b66; --line: #ddddd8; --accent: #2e6fd8; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: var(--ink); }
+  body { display: grid; grid-template-columns: 300px 1fr; }
+  aside { background: var(--panel); border-right: 1px solid var(--line); padding: 16px; overflow-y: auto; }
+  main { position: relative; }
+  #view { position: absolute; inset: 0; }
+  h1 { font-size: 15px; margin: 0 0 2px; }
+  .sub { color: var(--muted); margin-bottom: 14px; }
+  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 18px 0 8px; }
+  label { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0; }
+  input[type=range] { width: 140px; }
+  button, .file { font: inherit; padding: 6px 10px; border: 1px solid var(--line); background: #fff; border-radius: 6px; cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .type { display: grid; grid-template-columns: 18px 28px 1fr; align-items: center; gap: 6px; margin: 4px 0; }
+  .type input[type=color] { width: 28px; height: 22px; border: none; padding: 0; background: none; }
+  .sym { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+  .count { color: var(--muted); }
+  #info { font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: var(--muted); white-space: pre-wrap; }
+  #drop { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); pointer-events: none; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>mof-tiler</h1>
+  <div class="sub">Natural tilings of MOF nets</div>
+
+  <div class="row">
+    <label class="file">Open scene… <input id="file" type="file" accept=".json" hidden></label>
+    <button id="example">NU-1301 example</button>
+  </div>
+
+  <h2>Tile types</h2>
+  <div id="types"></div>
+
+  <h2>Cluster</h2>
+  <label>Centre type <select id="centerType"></select></label>
+  <label>Radius <input id="radius" type="range" min="0.5" max="4" step="0.05"></label>
+
+  <h2>Style</h2>
+  <label>Tile scale <input id="shrink" type="range" min="0.6" max="1" step="0.01"></label>
+  <label>Face bulge <input id="bulge" type="range" min="0" max="0.4" step="0.01"></label>
+  <label>Outline width <input id="edgeWidth" type="range" min="0" max="6" step="0.25"></label>
+  <label>Outline colour <input id="edgeColor" type="color"></label>
+  <label>Background <input id="background" type="color"></label>
+  <label>Transparent PNG <input id="transparent" type="checkbox"></label>
+
+  <h2>View</h2>
+  <div class="row">
+    <button data-dir="0,0,1">[001]</button><button data-dir="1,1,0">[110]</button><button data-dir="1,1,1">[111]</button>
+  </div>
+
+  <h2>Export</h2>
+  <div class="row">
+    <button id="png" class="primary">PNG (4×)</button>
+    <button id="saveStyle">Save style</button>
+  </div>
+
+  <h2>About this tiling</h2>
+  <div id="info">No scene loaded.</div>
+</aside>
+<main>
+  <div id="view"></div>
+  <div id="drop">Open a scene file made by the engine, or load the example.</div>
+</main>
+<script type="module">
+import { Viewer, DEFAULTS } from './viewer.js';
+const v = new Viewer(document.getElementById('view'));
+window.mofTiler = v;   // used by headless rendering and the agent
+const $ = id => document.getElementById(id);
+const sliders = ['radius', 'shrink', 'bulge', 'edgeWidth'];
+
+function syncControls() {
+  for (const k of sliders) $(k).value = v.opts[k];
+  $('edgeColor').value = v.opts.edgeColor; $('background').value = v.opts.background;
+  $('transparent').checked = v.opts.transparent;
+}
+function showScene(data) {
+  $('drop').style.display = 'none';
+  v.load(data);
+  const t = $('types'); t.innerHTML = '';
+  $('centerType').innerHTML = '';
+  data.types.forEach((ty, i) => {
+    const row = document.createElement('div'); row.className = 'type';
+    row.innerHTML = `<input type="checkbox" checked><input type="color" value="${v.opts.colors[i]}">
+      <span><span class="sym">${ty.symbol}</span> <span class="count">×${ty.count}</span></span>`;
+    const [cb, col] = row.querySelectorAll('input');
+    cb.onchange = () => v.set({ hidden: cb.checked ? v.opts.hidden.filter(x => x !== i) : [...v.opts.hidden, i] });
+    col.oninput = () => { const c = [...v.opts.colors]; c[i] = col.value; v.set({ colors: c }); };
+    t.appendChild(row);
+    $('centerType').add(new Option(`${i + 1}: ${ty.symbol}`, i));
+  });
+  $('info').textContent = `${data.name}\nsignature: ${data.signature}\n\n${(data.log || []).join('\n')}`;
+  syncControls();
+}
+for (const k of sliders) $(k).oninput = () => v.set({ [k]: parseFloat($(k).value) });
+$('edgeColor').oninput = () => v.set({ edgeColor: $('edgeColor').value });
+$('background').oninput = () => v.set({ background: $('background').value });
+$('transparent').onchange = () => v.set({ transparent: $('transparent').checked });
+$('centerType').onchange = () => { v.opts.centerType = +$('centerType').value; v.build(true); };
+document.querySelectorAll('[data-dir]').forEach(b => b.onclick = () => v.viewAlong(b.dataset.dir.split(',').map(Number)));
+$('file').onchange = async e => showScene(JSON.parse(await e.target.files[0].text()));
+$('example').onclick = async () => showScene(await (await fetch('examples/nun.json')).json());
+$('png').onclick = () => { const a = document.createElement('a'); a.href = v.png(4); a.download = (v.data?.name || 'tiling') + '.png'; a.click(); };
+$('saveStyle').onclick = () => {
+  const { colors, hidden, centerType, ...rest } = v.opts;
+  const blob = new Blob([JSON.stringify({ colors, hidden, centerType, ...rest }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'style.json'; a.click();
+};
+const qs = new URLSearchParams(location.search);
+if (qs.get('scene')) fetch(qs.get('scene')).then(r => r.json()).then(showScene);
+</script>
+</body>
+</html>
