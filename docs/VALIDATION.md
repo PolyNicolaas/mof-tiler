@@ -129,19 +129,27 @@ First 80 nets (full table: `docs/library/RCSR_COMPARISON.md`), after the fixes b
 
 | result | nets |
 |---|---|
-| same tiling as RCSR | **69** |
-| different tiling | 4: bbk, bda, csq, soc |
-| no tiling found by the engine | 7 (alb, shp, stp: RCSR's tiling is not natural; others need depth 10, now retried) |
+| same tiling as RCSR | **70** |
+| different tiling | 2: bco, csq |
+| no tiling found by the engine | 8 (alb, shp, stp: RCSR's tiling is not natural; soc: see below) |
 
-Of the nets where both give a tiling, 69 of 73 (95%) agree.
+Of the nets where both give a tiling, 70 of 72 (97%) agree.
 
 Fixes found by this comparison:
+- **Ring classes split by rounding.** Rings are grouped into symmetry classes by a
+  fingerprint that includes rounded distances. Symmetric embeddings give values such as
+  0.125 that sit exactly on a 0.01 rounding boundary, so symmetry-equivalent rings fell
+  into different classes (soc: 62 classes instead of 9; lvt 12 instead of 4), and the
+  engine could pick part of a symmetry orbit as faces. Distances are now rounded to
+  0.001 with a small offset, and the environment search covers +-2 cells. This fixed
+  bbk and bda.
 - **Pillow tiles.** In bck, bbo, apd, bba the engine kept a strong ring that splits an
   RCSR tile into thin slivers whose two largest faces share more than half their edges.
   Face sets that give such tiles are repaired by removing one face class (whole symmetry
   classes, each tried), but a repaired tiling is used only when no face set is valid
-  without repair (this also fixed lvt and baf). bbk's genuine tile [5^2.9^2] looks like a
-  pillow by every simple measure, so bbk stays different.
+  without repair (this also fixed lvt and baf). After the ring-class fix the rule is
+  still needed for bck and apd, but it breaks bco: RCSR keeps the same [6^1.8^2]
+  pillow tile in bco that it merges in apd, so no single rule matches both.
 - **Non-reproducible embeddings.** webGavrog's spring embedder uses `Math.random`; the
   embed helper now seeds it, so a net always gets the same positions. Before, a net's
   tiling could depend on which nets ran earlier in the same process (bda).
@@ -157,10 +165,11 @@ Open issues:
   vertices next to the edge is the principled fix, but it makes the search explode for
   csq and stp (over 25 minutes without finishing), so it is not used yet.
 - The batch stops trying alternative face sets after 10 minutes per net and logs it.
-- bda's two candidate tilings are separated by a borderline geometric crossing test, so
-  its result depends on fine details of the embedding.
-- Pillow detection is a heuristic: by edge sharing, ring-plane angle (3-40 degrees for
-  pillows, 36 for bbk's genuine tile) or face count, bbk cannot be told apart from bck.
+- soc: its 8-rings are saddle-shaped. Faces are modelled as fans of triangles from the
+  ring centroid, and for soc these fans of symmetry-equivalent rings intersect, so rule
+  (d) rejects the rings RCSR uses and no tiling is found. csq has the same root cause
+  (non-planar rings modelled by centroid fans). A better surface model for non-planar
+  rings is the next step.
 - "No tiling found": bbq, baq and bbw need rings of 18 (depth 10) and then match RCSR
   exactly; the batch now retries failures at depth 10. alb, shp and stp: RCSR's tiling
   uses a 3-face [4^3] tile or rings that cross their own symmetry copies, which the

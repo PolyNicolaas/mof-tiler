@@ -190,6 +190,11 @@ sequence of (vertex coordination sequence, number of candidate rings on the
 edge), canonical under rotation and reversal. Rings in one symmetry orbit
 always share a class; distinct orbits may occasionally be lumped together.
 """
+# Distances are compared after rounding. Symmetric embeddings give 'nice' values
+# (0.125, ...) that sit exactly on a rounding boundary, where floating-point dust sends
+# symmetry-equivalent rings to different sides; the offset moves boundaries off them.
+snapd(d) = round(d + 3.7e-5; digits=3)
+
 function ring_classes(g::PeriodicGraph3D, rings::Vector{Ring}, pos, L)
     vc = [Tuple(coordination_sequence(g, v, 8)) for v in 1:nv(g)]
     vlabel = Dict(c => k for (k, c) in enumerate(sort(unique(vc))))
@@ -212,18 +217,18 @@ function ring_classes(g::PeriodicGraph3D, rings::Vector{Ring}, pos, L)
     end
     # geometric invariants in the (symmetric) embedding, Cartesian via cell L
     cart(p) = L * p
-    allpts = [(v, o) for v in 1:nv(g) for o in Iterators.product(-1:1, -1:1, -1:1)]
+    allpts = [(v, o) for v in 1:nv(g) for o in Iterators.product(-2:2, -2:2, -2:2)]
     geo = map(rings) do r
         pts = [cart(p) for p in ringpoints(pos, r)]
         c = centroid(pts)
-        dd = sort([round(norm(pts[a] - pts[b]); digits=2) for a in eachindex(pts) for b in a+1:length(pts)])
+        dd = sort([snapd(norm(pts[a] - pts[b])) for a in eachindex(pts) for b in a+1:length(pts)])
         rmax = maximum(norm(p - c) for p in pts) * 1.5
         env = Float64[]
         cf = sum(ringpoints(pos, r)) / length(r)
         for (v, o) in allpts
             q = cart(pos[v] + V3(o) + V3(round.(cf)))
             d = norm(q - c)
-            d < rmax && push!(env, round(d; digits=2))
+            d < rmax && push!(env, snapd(d))
         end
         (dd, sort(env))
     end
