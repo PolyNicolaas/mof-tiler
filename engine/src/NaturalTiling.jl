@@ -350,10 +350,34 @@ function euler_ok(rings, faces::Vector{TileFace})
     length(V) - length(E) + length(faces) == 2
 end
 
+"""
+Rings forming 'pillow' tiles: two largest faces of one tile that share more than
+half their edges. Such a tile is a sliver between two nearly
+coincident rings, and one of the faces is spurious (RCSR merges the two tiles).
+"""
+function improper_faces(rings, tiles)
+    bad = Set{Int}()
+    for t in tiles
+        V = [Set((v, o + f.shift) for (v, o) in rings[f.ring].verts) for f in t.faces]
+        E = [Set(begin k, s, _ = edgekey((a[1], a[2] + f.shift), (b[1], b[2] + f.shift)); (k, s) end
+                 for (a, b) in ringedges(rings[f.ring])) for f in t.faces]
+        mx = maximum(length(rings[f.ring]) for f in t.faces)
+        for i in eachindex(t.faces), j in i+1:length(t.faces)
+            ne = length(E[i] ∩ E[j]); nvx = length(V[i] ∩ V[j])
+            m = length(rings[t.faces[i].ring])
+            (m == length(rings[t.faces[j].ring]) == mx) || continue
+            if ne > 1 && 2ne > m
+                push!(bad, t.faces[i].ring, t.faces[j].ring)
+            end
+        end
+    end
+    bad
+end
+
 # ---------------------------------------------------------------- driver
 
 "Build tiles from a face set, enforcing separation and rule (b). Returns (tiles|nothing, msgs)."
-function tiles_from_faces(pos, rings, faceids0::Vector{Int}; maxiter=50)
+function tiles_from_faces(pos, rings, faceids0::Vector{Int}; maxiter=50, pillows=true)
     faceids = copy(faceids0)
     msgs = String[]
     for iter in 1:maxiter
@@ -369,7 +393,7 @@ function tiles_from_faces(pos, rings, faceids0::Vector{Int}; maxiter=50)
         end
         if !isempty(u.infinite)
             push!(msgs, "unbounded cell: faces missing")
-            return nothing, msgs, faceids
+            return nothing, msgs, faceids, Set{Int}()
         end
         groups = collect_tiles(u, rings, faceids)
         drop = Set{Int}()
@@ -388,7 +412,7 @@ function tiles_from_faces(pos, rings, faceids0::Vector{Int}; maxiter=50)
         tiles = [Tile(fs) for (_, fs) in groups]
         if any(t -> !euler_ok(rings, t.faces), tiles)
             push!(msgs, "some tiles are not topological spheres")
-            return nothing, msgs, faceids
+            return nothing, msgs, faceids, Set{Int}()
         end
         viol = Set{Int}()
         for t in tiles
@@ -400,10 +424,15 @@ function tiles_from_faces(pos, rings, faceids0::Vector{Int}; maxiter=50)
             push!(msgs, "rule (b): removed $(length(viol)) locally weak face class(es)")
             setdiff!(faceids, viol); continue
         end
-        return tiles, msgs, faceids
+        bad = pillows ? improper_faces(rings, tiles) : Set{Int}()
+        if !isempty(bad)
+            push!(msgs, "pillow tiles (two faces share half a ring)")
+            return nothing, msgs, faceids, bad
+        end
+        return tiles, msgs, faceids, Set{Int}()
     end
     push!(msgs, "did not converge")
-    nothing, msgs, faceids
+    nothing, msgs, faceids, Set{Int}()
 end
 
 "Score for comparing candidate tilings: prefer more faces of smaller size (rule d)."
@@ -460,11 +489,27 @@ function natural_tiling(g::PeriodicGraph3D; depth::Int=8, pos::Union{Nothing,Vec
     !isempty(contested) && push!(log, "$(length(contested)) crossing ring classes -> $(length(sets)) alternative face sets to try")
 
     valid = []
-    for S in sets
+    for pillows in (haskey(ENV, "MOFTILER_NOPILLOW") ? (false,) : (true, false)), S in sets
+        pillows || isempty(valid) || break
         faceids = reduce(vcat, [members[c] for c in vcat(free, S)]; init=Int[])
-        tiles, msgs, used = tiles_from_faces(pos, rings, faceids)
-        (tiles === nothing || isempty(tiles)) && continue
-        push!(valid, (face_score(rings, used), tiles, msgs, used))
+        # improper tiles: branch on which offending face class to remove
+        queue = [faceids]; seen = Set{Vector{Int}}(); nev = 0
+        while !isempty(queue) && nev < 32
+            F = popfirst!(queue); sort(F) in seen && continue
+            push!(seen, sort(F)); nev += 1
+            tiles, msgs, used, bad = tiles_from_faces(pos, rings, F; pillows)
+            haskey(ENV, "MOFTILER_DEBUG") && println(stderr, "  set ", length(F), " faces -> ",
+                tiles === nothing ? "fail" : "$(length(tiles)) tiles", " | ", join(msgs, "; "),
+                isempty(bad) ? "" : " | improper classes $(sort(unique(cls[i] for i in bad)))",
+                tiles === nothing ? "" : " | " * join([face_symbol(rings, t) for t in tiles], " "))
+            if tiles !== nothing && !isempty(tiles)
+                push!(valid, (face_score(rings, used), tiles, msgs, used))
+            elseif !isempty(bad)
+                for c in sort(unique(cls[i] for i in bad))
+                    push!(queue, setdiff(used, members[c]))
+                end
+            end
+        end
     end
     best = nothing
     if !isempty(valid)
@@ -477,7 +522,7 @@ function natural_tiling(g::PeriodicGraph3D; depth::Int=8, pos::Union{Nothing,Vec
             # rule (d): competing rings of equal size are both rejected ->
             # keep only the faces common to every equally good alternative
             common = sort(collect(intersect(distinct...)))
-            tiles, msgs, used = tiles_from_faces(pos, rings, common)
+            tiles, msgs, used, _ = tiles_from_faces(pos, rings, common)
             if tiles !== nothing && !isempty(tiles)
                 push!(msgs, "rule (d): $(length(distinct)) equally good alternatives; kept only their common faces")
                 best = (face_score(rings, used), tiles, msgs, used, false)

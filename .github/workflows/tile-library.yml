@@ -8,6 +8,9 @@ on:
       chunks:
         description: "Number of parallel chunks"
         default: "20"
+      which:
+        description: "Nets to tile: rcsr3dt (nets with an RCSR tiling, compared against it) or all"
+        default: "rcsr3dt"
 
 permissions:
   contents: write
@@ -24,7 +27,11 @@ jobs:
       - name: List RCSR nets
         run: |
           julia --project=engine -e 'using Pkg; Pkg.instantiate()'
-          julia --project=engine -e 'using CrystalNets; ns = String[]; for v in values(CrystalNets.CRYSTALNETS_ARCHIVE), n in split(v, ", "); occursin(r"^[a-z]{3}(-[a-z0-9]+)*$", n) && push!(ns, n); end; write("names.txt", join(sort!(unique!(ns)), "\n"))'
+          if [ "${{ inputs.which }}" = "rcsr3dt" ]; then
+            tail -n +2 docs/library/rcsr_3dt_signatures.tsv | cut -f1 > names.txt
+          else
+            julia --project=engine -e 'using CrystalNets; ns = String[]; for v in values(CrystalNets.CRYSTALNETS_ARCHIVE), n in split(v, ", "); occursin(r"^[a-z]{3}(-[a-z0-9]+)*$", n) && push!(ns, n); end; write("names.txt", join(sort!(unique!(ns)), "\n"))'
+          fi
       - uses: actions/upload-artifact@v4
         with: { name: names, path: names.txt }
       - id: m
@@ -68,6 +75,8 @@ jobs:
           { printf "net\tvertices\tspace group\tsignature\tstatus\tseconds\n"; cat parts/*.tsv | sort; } > docs/library/rcsr_tilings.tsv
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add docs/library/rcsr_tilings.tsv
+          python3 engine/test/compare_rcsr.py docs/library/rcsr_3dt_signatures.tsv docs/library/rcsr_tilings.tsv \
+            --md docs/library/RCSR_COMPARISON.md | tee -a "$GITHUB_STEP_SUMMARY" | head -1
+          git add docs/library/rcsr_tilings.tsv docs/library/RCSR_COMPARISON.md
           git commit -m "Tile library: natural tilings of RCSR nets" || echo "nothing to commit"
           git push

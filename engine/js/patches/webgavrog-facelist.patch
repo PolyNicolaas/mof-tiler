@@ -1,0 +1,15 @@
+diff --git a/src/io/faceList.js b/src/io/faceList.js
+index f39c054..c074ff9 100644
+--- a/src/io/faceList.js
++++ b/src/io/faceList.js
+@@ -63,8 +63,8 @@ const applyOpsToCorners = (rawFaces, symOps, pointsEqFn) => {
+       const index = found < 0 ? pos.length : found;
+ 
+       if (found < 0) {
+-        for (const [p, a] of applyOpsToPoint(p, index, symOps, pointsEqFn)) {
+-          pos.push(p);
++        for (const [img, a] of applyOpsToPoint(p, index, symOps, pointsEqFn)) {
++          pos.push(img);
+           action.push(a);
+         }
+       }

@@ -115,3 +115,38 @@ Checks, per structure:
 | ZnBDCdabco | pcu | ✓ | `[4^6]` | crystal |  |
 | ZnMOF-74-VASP | 3-daopgiibfasa | — | `[3^48.6^6.12^2]` | crystal |  |
 | Zr-TPDC | fcu | ✓ | `[3^8]+2[3^4]` | crystal |  |
+
+## Comparison with RCSR tilings (2026-12-04)
+
+RCSR publishes a tiling for 1,506 of its nets as 3dt face lists
+(O'Keeffe, Peskov, Ramsden & Yaghi, *Acc. Chem. Res.* 2008, **41**, 1782; http://rcsr.net).
+`engine/js/tilingSignature.js` turns each file into a tile signature using webGavrog
+(1,458 read; the raw RCSR files are not kept in this repository, only the derived
+signatures in `docs/library/rcsr_3dt_signatures.tsv`). `engine/test/compare_rcsr.py`
+compares them with the engine's natural tilings.
+
+First 80 nets (full table: `docs/library/RCSR_COMPARISON.md`):
+
+| result | nets |
+|---|---|
+| same tiling as RCSR | **64** |
+| different tiling | 5: baf, bbk, csq, lvt, soc |
+| no tiling found by the engine | 11: alb, bah, bam, baq, bau, bbq, bbw, bby, bca, shp, stp |
+
+Of the nets where both give a tiling, 64 of 69 (93%) agree.
+
+Fix found by this comparison: **pillow tiles.** In bck, bbo, bda (and apd, bba with
+other face sets) the engine kept a strong ring that splits an RCSR tile into thin
+slivers whose two largest faces share more than half their edges. Such tiles are now
+detected and one face class is removed (whole symmetry classes, trying each; the
+best-scoring valid result is kept; the old result is used if none is valid). This
+fixed bck, bbo, bda and lost bbk, whose genuine RCSR tile [5^2.9^2] looks like a pillow
+by the same measure, so the rule is a heuristic.
+
+Open issues:
+- Results depend on the order faces are processed in when equally good alternatives
+  exist (seen while testing; the order is now fixed so runs are reproducible).
+- "No tiling found" nets mostly have large rings (18-24) beyond the ring-search depth
+  used in the batch (depth 7 = rings up to 17), or need rule (e) (not implemented).
+- The full comparison over all RCSR nets runs in GitHub Actions
+  (Tile library workflow, `which = rcsr3dt`), which writes `docs/library/RCSR_COMPARISON.md`.
