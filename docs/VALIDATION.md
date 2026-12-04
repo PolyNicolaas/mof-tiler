@@ -150,6 +150,13 @@ Fixes found by this comparison:
 
 Open issues:
 - Tiling does not depend on the order faces are processed in (checked by shuffling).
+- csq: RCSR splits a 12-gonal prism [4^12.12^2] into two [4^6.12^2] with a saddle
+  12-ring that runs along half of each cap. All saddle rings of a prism share its centre,
+  so the engine (which orders faces round an edge by ring centroid) sees them as
+  coinciding and rejects them under rule (d). Breaking such ties by the rings' own
+  vertices next to the edge is the principled fix, but it makes the search explode for
+  csq and stp (over 25 minutes without finishing), so it is not used yet.
+- The batch stops trying alternative face sets after 10 minutes per net and logs it.
 - bda's two candidate tilings are separated by a borderline geometric crossing test, so
   its result depends on fine details of the embedding.
 - Pillow detection is a heuristic: by edge sharing, ring-plane angle (3-40 degrees for

@@ -1,6 +1,7 @@
 # Natural tilings for a list of named nets (resumable).
 # usage: julia --project=engine engine/test/batch_nets.jl names.txt out.tsv
 using MofTiler, Graphs
+haskey(ENV, "MOFTILER_TIMELIMIT") || (ENV["MOFTILER_TIMELIMIT"] = "600")   # stop runaway nets only
 names = filter(!isempty, strip.(readlines(ARGS[1])))
 out = ARGS[2]
 done = isfile(out) ? Set(first.(split.(filter(!isempty, readlines(out)), '\t'))) : Set{String}()

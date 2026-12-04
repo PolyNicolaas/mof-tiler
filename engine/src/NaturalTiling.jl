@@ -451,7 +451,8 @@ relaxed barycentric embedding is used.
 """
 function natural_tiling(g::PeriodicGraph3D; depth::Int=8, pos::Union{Nothing,Vector{V3}}=nothing,
                         relax::Bool=true, strong::Bool=true, maxsets::Int=4096,
-                        cell::Union{Nothing,Matrix{Float64}}=nothing)
+                        cell::Union{Nothing,Matrix{Float64}}=nothing,
+                        timelimit::Real=parse(Float64, get(ENV, "MOFTILER_TIMELIMIT", "Inf")))
     log = String[]
     L = cell === nothing ? Matrix{Float64}(I, 3, 3) : cell
     if pos === nothing
@@ -489,8 +490,12 @@ function natural_tiling(g::PeriodicGraph3D; depth::Int=8, pos::Union{Nothing,Vec
     !isempty(contested) && push!(log, "$(length(contested)) crossing ring classes -> $(length(sets)) alternative face sets to try")
 
     valid = []; repaired = []   # repaired: valid only after removing pillow faces
+    t0 = time(); timed_out = false
     for pillows in (haskey(ENV, "MOFTILER_NOPILLOW") ? (false,) : (true, false)), S in sets
         pillows || (isempty(valid) && isempty(repaired)) || break
+        if time() - t0 > timelimit
+            timed_out = true; break
+        end
         faceids = reduce(vcat, [members[c] for c in vcat(free, S)]; init=Int[])
         # improper tiles: branch on which offending face class to remove
         queue = [faceids]; seen = Set{Vector{Int}}(); nev = 0
@@ -511,6 +516,7 @@ function natural_tiling(g::PeriodicGraph3D; depth::Int=8, pos::Union{Nothing,Vec
             end
         end
     end
+    timed_out && push!(log, "time limit ($(timelimit) s) reached: only some of the alternatives were tried")
     isempty(valid) && (valid = repaired)
     best = nothing
     if !isempty(valid)
