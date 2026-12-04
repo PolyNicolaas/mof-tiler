@@ -144,9 +144,12 @@ fixed bck, bbo, bda and lost bbk, whose genuine RCSR tile [5^2.9^2] looks like a
 by the same measure, so the rule is a heuristic.
 
 Open issues:
-- Results depend on the order faces are processed in when equally good alternatives
-  exist (seen while testing; the order is now fixed so runs are reproducible).
-- "No tiling found" nets mostly have large rings (18-24) beyond the ring-search depth
-  used in the batch (depth 7 = rings up to 17), or need rule (e) (not implemented).
+- Tiling does not depend on the order faces are processed in (checked by shuffling).
+- Pillow detection is a heuristic: by edge sharing, ring-plane angle (3-40 degrees for
+  pillows, 36 for bbk's genuine tile) or face count, bbk cannot be told apart from bck.
+- "No tiling found": bbq, baq and bbw need rings of 18 (depth 10) and then match RCSR
+  exactly; the batch now retries failures at depth 10. alb, shp and stp: RCSR's tiling
+  uses a 3-face [4^3] tile or rings that cross their own symmetry copies, which the
+  natural-tiling rules exclude, so RCSR's tiling there is not a natural tiling.
 - The full comparison over all RCSR nets runs in GitHub Actions
   (Tile library workflow, `which = rcsr3dt`), which writes `docs/library/RCSR_COMPARISON.md`.
