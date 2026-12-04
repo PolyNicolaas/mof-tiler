@@ -54,6 +54,22 @@ end
 "Bonds written by the mof-tiler app (the ones the user saw) are used as they are; otherwise CrystalNets guesses."
 default_bonding(path) = occursin("# bonds: mof-tiler", read(path, String)) ? Bonding.Input : Bonding.Guess
 
+"Collapsed framework for one bonding mode: (crystal, graph, number of dangling vertices)."
+function collapsed_framework(path, clustering, bonding)
+    opts = Options(; structure=StructureType.MOF, clusterings=[CLUSTERINGS[clustering]], bonding,
+                   name=splitext(basename(path))[1])
+    c = parse_chemfile(path, opts)
+    comps = separate_components(c)
+    isempty(comps[3]) && error("no 3-periodic framework found (check the clean-up)")
+    length(comps[3]) > 1 && @warn "$(length(comps[3])) interpenetrating frameworks; using the first"
+    comp, _ = first(comps[3])
+    cr = first(collapse_clusters(Crystal(comp; name=opts.name)))
+    g0 = PeriodicGraph3D(cr.pge.g)
+    cr, g0, count(v -> degree(g0, v) == 1, vertices(g0))
+end
+
+has_bond_loop(path) = occursin(r"(?m)^\s*_geom_bond_atom_site_label_1", read(path, String))
+
 """
     crystal_net(path; clustering="SingleNodes") -> CrystalNetData
 
@@ -62,16 +78,16 @@ its building units.
 """
 function crystal_net(path::AbstractString; clustering::AbstractString="SingleNodes", bonding=default_bonding(path))
     CrystalNets.toggle_warning(false); CrystalNets.toggle_export(false)
-    opts = Options(; structure=StructureType.MOF, clusterings=[CLUSTERINGS[clustering]], bonding,
-                   name=splitext(basename(path))[1])
-    c = parse_chemfile(path, opts)
-    comps = separate_components(c)
-    isempty(comps[3]) && error("no 3-periodic framework found (check the clean-up)")
-    length(comps[3]) > 1 && @warn "$(length(comps[3])) interpenetrating frameworks; using the first"
-    comp, _ = first(comps[3])
-    crystals = collapse_clusters(Crystal(comp; name=opts.name))
-    cr = first(crystals)
-    g0 = PeriodicGraph3D(cr.pge.g)
+    cr, g0, dangling = collapsed_framework(path, clustering, bonding)
+    # Guessed bonds can miss long, strained bonds in disordered linkers (NU-1301:
+    # C-C 1.8-2.0 A), leaving dangling arms. If the CIF lists its own bonds, try them.
+    if dangling > 0 && bonding == Bonding.Guess && has_bond_loop(path)
+        alt = try collapsed_framework(path, clustering, Bonding.Input) catch; nothing end
+        if alt !== nothing && alt[3] < dangling
+            @info "guessed bonds left $dangling dangling vertices; using the bonds listed in the CIF ($(alt[3]))"
+            cr, g0, dangling = alt; bonding = Bonding.Input
+        end
+    end
     pos0 = [V3(Float64.(p)) for p in cr.pge.pos]
     g, pos, keep = simplify_net(g0, pos0)
     L = Matrix{Float64}(Float64.(cr.pge.cell.mat))

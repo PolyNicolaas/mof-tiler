@@ -120,8 +120,8 @@ const wrap = x => x - Math.floor(x);
 export class Structure {
   // plain data for passing between the page and the background worker
   toData() {
-    const { name, cell, cellParams, atoms, spacegroup, source, bonds, issues, warnings, history, ignoreClash } = this;
-    return { name, cell, cellParams, atoms, spacegroup, source, bonds, issues, warnings, history, ignoreClash };
+    const { name, cell, cellParams, atoms, spacegroup, source, bonds, issues, warnings, history, ignoreClash, listedBonds } = this;
+    return { name, cell, cellParams, atoms, spacegroup, source, bonds, issues, warnings, history, ignoreClash, listedBonds };
   }
   static fromData(d) {
     const st = Object.create(Structure.prototype);
@@ -131,8 +131,9 @@ export class Structure {
     return st;
   }
 
-  constructor({ name, cell, cellParams, atoms, spacegroup, source }) {
+  constructor({ name, cell, cellParams, atoms, spacegroup, source, listedBonds = [] }) {
     this.name = name;
+    this.listedBonds = listedBonds;   // [{a, b, d}] from the CIF's _geom_bond loop (site labels)
     this.cell = cell;                 // 3x3, columns a, b, c
     this.cellParams = cellParams;     // [a, b, c, alpha, beta, gamma]
     this.atoms = atoms;               // [{id, label, el, frac:[3], occ, assembly, group, site}]
@@ -205,12 +206,23 @@ export class Structure {
     }
   }
 
+  // Bonds by distance (covalent radii + tol), plus bonds the CIF lists in its _geom_bond
+  // loop (matched by site labels and length): refined models can have long, strained
+  // bonds in disordered linkers (NU-1301: C-C 1.8-2.0 A) that distance alone misses.
   computeBonds(tol = 0.40) {
     const rmaxEl = Math.max(...this.atoms.map(a => element(a.el).radius));
+    const listed = new Map();
+    let dmax = 0;
+    for (const { a, b, d } of this.listedBonds || []) {
+      for (const k of [a + '\u0000' + b, b + '\u0000' + a]) (listed.get(k) || listed.set(k, []).get(k)).push(d);
+      dmax = Math.max(dmax, d);
+    }
     this.bonds = [];
-    this.forPairs(2 * rmaxEl + tol, (i, j, d, shift) => {
+    this.forPairs(Math.max(2 * rmaxEl + tol, dmax + 0.05), (i, j, d, shift) => {
       const ri = element(this.atoms[i].el).radius, rj = element(this.atoms[j].el).radius;
-      if (d < ri + rj + tol && d > 0.4) this.bonds.push({ i, j, shift, d });
+      if (d < ri + rj + tol && d > 0.4) { this.bonds.push({ i, j, shift, d }); return; }
+      const L = listed.get(this.atoms[i].site + '\u0000' + this.atoms[j].site);
+      if (L && d > 0.4 && L.some(x => Math.abs(x - d) < 0.03)) this.bonds.push({ i, j, shift, d, listed: true });
     });
   }
 
@@ -432,9 +444,29 @@ export function readCIF(text, sourceName = 'input.cif', progress = () => {}) {
   const named = ['_chemical_name_common', '_chemical_name_systematic'].map(k => it[k]).find(x => !isNull(x));
   const ccdc = !isNull(it['_database_code_depnum_ccdc_archive']) ? it['_database_code_depnum_ccdc_archive'] : null;
   const name = named || ccdc || blk.name || sourceName;
+  const bl = blk.loops.find(l => l.tags.includes('_geom_bond_atom_site_label_1'));
+  const listedBonds = [];
+  if (bl) {
+    const b1 = bl.tags.indexOf('_geom_bond_atom_site_label_1'), b2 = bl.tags.indexOf('_geom_bond_atom_site_label_2');
+    const bd = bl.tags.indexOf('_geom_bond_distance');
+    if (b2 >= 0 && bd >= 0) for (const r of bl.rows) {
+      const d = num(r[bd]);
+      if (!isNaN(d)) listedBonds.push({ a: r[b1], b: r[b2], d });
+    }
+  }
   progress(`Finding bonds between ${atoms.length} atoms`);
-  const st = new Structure({ name: String(name).trim(), cell, cellParams, atoms,
+  const st = new Structure({ name: String(name).trim(), cell, cellParams, atoms, listedBonds,
     spacegroup: it['_symmetry_space_group_name_h-m'] || it['_space_group_name_h-m_alt'] || '', source: sourceName });
+  const extra = st.bonds.filter(b => b.listed);
+  if (extra.length) {
+    const kinds = [...new Map(extra.map(b => {
+      const k = [st.atoms[b.i].site, st.atoms[b.j].site].sort().join('–');
+      return [k, `${k} ${b.d.toFixed(2)} Å`];
+    })).values()];
+    warnings.push(`${extra.length} bonds longer than usual were taken from the file's bond list ` +
+      `(${kinds.slice(0, 6).join(', ')}${kinds.length > 6 ? ', …' : ''}). ` +
+      `They are often strained bonds in disordered parts; check them, and delete atoms if one is wrong.`);
+  }
   st.warnings = warnings;
   progress('Checking for disorder, clashes and loose molecules');
   st.analyse();
