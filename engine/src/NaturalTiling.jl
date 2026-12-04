@@ -26,7 +26,11 @@ const I3 = SVector{3,Int}
 "A ring: closed list of periodic vertices (vertex index, cell offset)."
 struct Ring
     verts::Vector{Tuple{Int,I3}}
+    # surface spanning the ring: triangles as indices into verts. Empty = fan from the
+    # centroid. Filled by `triangulate_rings!` with a minimum-area triangulation.
+    tris::Vector{NTuple{3,Int}}
 end
+Ring(verts) = Ring(verts, NTuple{3,Int}[])
 Base.length(r::Ring) = length(r.verts)
 
 struct TileFace
@@ -60,15 +64,80 @@ function centroid(pts)
     s / length(pts)
 end
 
-"Does segment a-b cross the fan triangulation of polygon pts (strictly inside)?"
-function segment_pierces(a::V3, b::V3, pts; tol=1e-9)
-    c = centroid(pts)
+"Triangles of a ring's surface as point triples (fan from the centroid if none stored)."
+function surface_triangles(r::Ring, pts)
+    if isempty(r.tris)
+        c = centroid(pts); n = length(pts)
+        return [(c, pts[k], pts[mod1(k + 1, n)]) for k in 1:n]
+    end
+    [(pts[a], pts[b], pts[c]) for (a, b, c) in r.tris]
+end
+
+"Segments of a ring's surface that another surface must not cross: edges and inner diagonals/spokes."
+function surface_segments(r::Ring, pts)
     n = length(pts)
-    for k in 1:n
-        p, q = pts[k], pts[mod1(k + 1, n)]
-        hit_triangle(a, b, c, p, q, tol) && return true
+    segs = [(pts[k], pts[mod1(k + 1, n)]) for k in 1:n]
+    if isempty(r.tris)
+        c = centroid(pts)
+        append!(segs, [(c, p) for p in pts])
+    else
+        seen = Set{Tuple{Int,Int}}()
+        for (a, b, c) in r.tris, (x, y) in ((a, b), (b, c), (c, a))
+            (abs(x - y) == 1 || abs(x - y) == n - 1) && continue        # ring edge
+            k = minmax(x, y); k in seen && continue
+            push!(seen, k); push!(segs, (pts[x], pts[y]))
+        end
+    end
+    segs
+end
+
+"Does segment a-b cross the triangles `tris` (strictly inside)?"
+function segment_pierces(a::V3, b::V3, tris; tol=1e-9)
+    for (t0, t1, t2) in tris
+        hit_triangle(a, b, t0, t1, t2, tol) && return true
     end
     false
+end
+
+"""
+Minimum-area triangulation of a closed polygon (O(n^3) dynamic programme), with points
+`P` in Cartesian coordinates. For a non-planar (saddle) ring this approximates the
+minimal surface it spans far better than a fan from the centroid.
+"""
+function min_area_triangulation(P)
+    n = length(P)
+    n == 3 && return [(1, 2, 3)]
+    area(i, j, k) = norm(cross(P[j] - P[i], P[k] - P[i])) / 2
+    C = fill(Inf, n, n); K = zeros(Int, n, n)
+    for i in 1:n-1; C[i, i+1] = 0.0; end
+    for len in 2:n-1, i in 1:n-len
+        j = i + len
+        for k in i+1:j-1
+            c = C[i, k] + C[k, j] + area(i, k, j)
+            # tie-break on k so the result does not depend on rounding
+            if c < C[i, j] - 1e-12
+                C[i, j] = c; K[i, j] = k
+            end
+        end
+    end
+    tris = NTuple{3,Int}[]
+    stack = [(1, n)]
+    while !isempty(stack)
+        i, j = pop!(stack)
+        j - i < 2 && continue
+        k = K[i, j]
+        push!(tris, (i, k, j)); push!(stack, (i, k)); push!(stack, (k, j))
+    end
+    tris
+end
+
+"Give every ring a minimum-area surface (positions fractional, `L` the cell)."
+function triangulate_rings!(rings, pos, L)
+    for r in rings
+        P = [L * p for p in ringpoints(pos, r)]
+        empty!(r.tris); append!(r.tris, min_area_triangulation(P))
+    end
+    rings
 end
 
 function hit_triangle(a, b, t0, t1, t2, tol)
@@ -139,19 +208,24 @@ function rings_conflict(pos, ri::Ring, rj::Ring, shift::I3)
     sj = ringvset(rj, shift)
     # identical rings are not a conflict
     si == sj && return false
-    # geometric crossing / catenation: an edge of one ring pierces the other's disc
+    # geometric crossing / catenation: an edge or inner segment of one ring's surface
+    # pierces the other's surface
     pi_ = ringpoints(pos, ri)
     pj = ringpoints(pos, rj, shift)
-    surfaces_cross(pi_, pj) || surfaces_cross(pj, pi_)
+    fan = surfaces_cross(FAN(ri), pi_, FAN(rj), pj) || surfaces_cross(FAN(rj), pj, FAN(ri), pi_)
+    (!fan || isempty(ri.tris)) && return fan
+    # a surface is only one representative of a ring: rings cross only if the centroid
+    # fans and the minimum-area surfaces both cross (saddle rings: the fans can cross
+    # where the real surfaces do not; helical rings: the reverse)
+    surfaces_cross(ri, pi_, rj, pj) || surfaces_cross(rj, pj, ri, pi_)
 end
+FAN(r::Ring) = Ring(r.verts)
 
-"Does any boundary edge or centre spoke of disc B pass through the interior of disc A?"
-function surfaces_cross(pa, pb)
-    cb = centroid(pb)
-    n = length(pb)
-    for k in 1:n
-        segment_pierces(pb[k], pb[mod1(k + 1, n)], pa) && return true
-        segment_pierces(cb, pb[k], pa) && return true
+# does a segment of ring b's surface pierce ring a's surface?
+function surfaces_cross(ra::Ring, pa, rb::Ring, pb)
+    ta = surface_triangles(ra, pa)
+    for (x, y) in surface_segments(rb, pb)
+        segment_pierces(x, y, ta) && return true
     end
     false
 end
@@ -238,13 +312,15 @@ function ring_classes(g::PeriodicGraph3D, rings::Vector{Ring}, pos, L)
 end
 
 "All maximal independent sets of a small graph (adjacency as Vector{Set{Int}})."
-function maximal_independent_sets(adj::Vector{Set{Int}}, nodes::Vector{Int})
+function maximal_independent_sets(adj::Vector{Set{Int}}, nodes::Vector{Int}; limit::Int=typemax(Int))
     out = Vector{Vector{Int}}()
     function rec(R, P, X)
+        length(out) > limit && return
         if isempty(P) && isempty(X)
             push!(out, sort(collect(R))); return
         end
-        for v in collect(P)
+        for v in sort(collect(P))
+            length(out) > limit && return
             nv_ = adj[v]
             rec(union(R, [v]), setdiff(P, nv_, [v]), setdiff(X, nv_, [v]))
             P = setdiff(P, [v]); X = union(X, [v])
@@ -469,6 +545,7 @@ function natural_tiling(g::PeriodicGraph3D; depth::Int=8, pos::Union{Nothing,Vec
         end
     end
     rings = strong_ring_list(g, depth; strong)
+    haskey(ENV, "MOFTILER_FAN") || triangulate_rings!(rings, pos, L)
     push!(log, "found $(length(rings)) $(strong ? "strong " : "")ring classes (sizes $(sort(unique(length.(rings)))))")
     isempty(rings) && return TilingResult(g, pos, rings, Tile[], log, false)
 
@@ -490,7 +567,7 @@ function natural_tiling(g::PeriodicGraph3D; depth::Int=8, pos::Union{Nothing,Vec
     free = [c for c in usable if isempty(cadj[c] ∩ usable)]
     contested = [c for c in usable if !(c in free)]
     for c in usable; intersect!(cadj[c], usable); end
-    sets = isempty(contested) ? [Int[]] : maximal_independent_sets(cadj, contested)
+    sets = isempty(contested) ? [Int[]] : maximal_independent_sets(cadj, contested; limit=maxsets)
     length(sets) > maxsets && (sets = sets[1:maxsets]; push!(log, "too many alternatives; only $maxsets tried"))
     !isempty(contested) && push!(log, "$(length(contested)) crossing ring classes -> $(length(sets)) alternative face sets to try")
 
@@ -520,6 +597,39 @@ function natural_tiling(g::PeriodicGraph3D; depth::Int=8, pos::Union{Nothing,Vec
                 end
             end
         end
+    end
+    # Optional last resort (MOFTILER_DROP=1; off by default because it turns "no tiling"
+    # into partial, wrong tilings for many nets): no face set gives a tiling. Some ring classes (often strongly non-planar
+    # ones whose surfaces overlap in ways the crossing test misses) make cells unbounded
+    # or non-spherical; remove whole classes, larger rings first, fewest removals first.
+    if isempty(valid) && isempty(repaired) && !timed_out && haskey(ENV, "MOFTILER_DROP")
+        dropped = 0
+        for S in sets
+            base = vcat(free, S)
+            order = sort(base, by=c -> (-length(rings[members[c][1]]), c))
+            level = [Int[]]
+            for depth in 1:min(4, length(base) - 1)
+                next = Vector{Vector{Int}}()
+                for D in level, c in order
+                    (isempty(D) || findfirst(==(c), order) > findfirst(==(D[end]), order)) || continue
+                    push!(next, vcat(D, c))
+                end
+                found = false
+                for D in next
+                    time() - t0 > timelimit && (timed_out = true; break)
+                    F = reduce(vcat, [members[c] for c in setdiff(base, D)]; init=Int[])
+                    tiles, msgs, used, _ = tiles_from_faces(pos, rings, F; pillows=false)
+                    if tiles !== nothing && !isempty(tiles)
+                        push!(msgs, "removed ring class(es) $(D) to obtain a tiling")
+                        push!(repaired, (face_score(rings, used), tiles, msgs, used)); found = true
+                    end
+                end
+                (found || timed_out) && break
+                level = next
+            end
+            timed_out && break
+        end
+        isempty(repaired) || push!(log, "no face set gave a tiling; some ring classes had to be removed (check this tiling)")
     end
     timed_out && push!(log, "time limit ($(timelimit) s) reached: only some of the alternatives were tried")
     isempty(valid) && (valid = repaired)
