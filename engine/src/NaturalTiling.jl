@@ -488,9 +488,9 @@ function natural_tiling(g::PeriodicGraph3D; depth::Int=8, pos::Union{Nothing,Vec
     length(sets) > maxsets && (sets = sets[1:maxsets]; push!(log, "too many alternatives; only $maxsets tried"))
     !isempty(contested) && push!(log, "$(length(contested)) crossing ring classes -> $(length(sets)) alternative face sets to try")
 
-    valid = []
+    valid = []; repaired = []   # repaired: valid only after removing pillow faces
     for pillows in (haskey(ENV, "MOFTILER_NOPILLOW") ? (false,) : (true, false)), S in sets
-        pillows || isempty(valid) || break
+        pillows || (isempty(valid) && isempty(repaired)) || break
         faceids = reduce(vcat, [members[c] for c in vcat(free, S)]; init=Int[])
         # improper tiles: branch on which offending face class to remove
         queue = [faceids]; seen = Set{Vector{Int}}(); nev = 0
@@ -503,7 +503,7 @@ function natural_tiling(g::PeriodicGraph3D; depth::Int=8, pos::Union{Nothing,Vec
                 isempty(bad) ? "" : " | improper classes $(sort(unique(cls[i] for i in bad)))",
                 tiles === nothing ? "" : " | " * join([face_symbol(rings, t) for t in tiles], " "))
             if tiles !== nothing && !isempty(tiles)
-                push!(valid, (face_score(rings, used), tiles, msgs, used))
+                push!(nev == 1 ? valid : repaired, (face_score(rings, used), tiles, msgs, used))
             elseif !isempty(bad)
                 for c in sort(unique(cls[i] for i in bad))
                     push!(queue, setdiff(used, members[c]))
@@ -511,6 +511,7 @@ function natural_tiling(g::PeriodicGraph3D; depth::Int=8, pos::Union{Nothing,Vec
             end
         end
     end
+    isempty(valid) && (valid = repaired)
     best = nothing
     if !isempty(valid)
         top = maximum(v[1] for v in valid)

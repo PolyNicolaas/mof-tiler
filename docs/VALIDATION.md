@@ -125,26 +125,33 @@ RCSR publishes a tiling for 1,506 of its nets as 3dt face lists
 signatures in `docs/library/rcsr_3dt_signatures.tsv`). `engine/test/compare_rcsr.py`
 compares them with the engine's natural tilings.
 
-First 80 nets (full table: `docs/library/RCSR_COMPARISON.md`):
+First 80 nets (full table: `docs/library/RCSR_COMPARISON.md`), after the fixes below:
 
 | result | nets |
 |---|---|
-| same tiling as RCSR | **64** |
-| different tiling | 5: baf, bbk, csq, lvt, soc |
-| no tiling found by the engine | 11: alb, bah, bam, baq, bau, bbq, bbw, bby, bca, shp, stp |
+| same tiling as RCSR | **69** |
+| different tiling | 4: bbk, bda, csq, soc |
+| no tiling found by the engine | 7 (alb, shp, stp: RCSR's tiling is not natural; others need depth 10, now retried) |
 
-Of the nets where both give a tiling, 64 of 69 (93%) agree.
+Of the nets where both give a tiling, 69 of 73 (95%) agree.
 
-Fix found by this comparison: **pillow tiles.** In bck, bbo, bda (and apd, bba with
-other face sets) the engine kept a strong ring that splits an RCSR tile into thin
-slivers whose two largest faces share more than half their edges. Such tiles are now
-detected and one face class is removed (whole symmetry classes, trying each; the
-best-scoring valid result is kept; the old result is used if none is valid). This
-fixed bck, bbo, bda and lost bbk, whose genuine RCSR tile [5^2.9^2] looks like a pillow
-by the same measure, so the rule is a heuristic.
+Fixes found by this comparison:
+- **Pillow tiles.** In bck, bbo, apd, bba the engine kept a strong ring that splits an
+  RCSR tile into thin slivers whose two largest faces share more than half their edges.
+  Face sets that give such tiles are repaired by removing one face class (whole symmetry
+  classes, each tried), but a repaired tiling is used only when no face set is valid
+  without repair (this also fixed lvt and baf). bbk's genuine tile [5^2.9^2] looks like a
+  pillow by every simple measure, so bbk stays different.
+- **Non-reproducible embeddings.** webGavrog's spring embedder uses `Math.random`; the
+  embed helper now seeds it, so a net always gets the same positions. Before, a net's
+  tiling could depend on which nets ran earlier in the same process (bda).
+- **Ring depth.** bbq, baq and bbw need 18-rings; the batch retries failures at depth 10.
+- **RCSR files with old Mac line endings** (1,421 of them) are normalized; idp now reads.
 
 Open issues:
 - Tiling does not depend on the order faces are processed in (checked by shuffling).
+- bda's two candidate tilings are separated by a borderline geometric crossing test, so
+  its result depends on fine details of the embedding.
 - Pillow detection is a heuristic: by edge sharing, ring-plane angle (3-40 degrees for
   pillows, 36 for bbk's genuine tile) or face count, bbk cannot be told apart from bck.
 - "No tiling found": bbq, baq and bbw need rings of 18 (depth 10) and then match RCSR

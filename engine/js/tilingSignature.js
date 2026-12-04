@@ -48,7 +48,7 @@ for (const f of process.argv.slice(3)) {
   const name = path.basename(f).replace(/-3dt\.cgd$/, '');
   try {
     let done = false;
-    for (const s of structures(fs.readFileSync(f, 'utf8'))) {
+    for (const s of structures(fs.readFileSync(f, 'utf8').replace(/\r\n?/g, '\n'))) {
       if (!s.symbol) continue;
       console.log(`${name}\t${signature(s.symbol)}\t${s.group || ''}`);
       done = true; break;

@@ -2,6 +2,16 @@
 // Copied into webGavrog (Apache-2.0, O. Delgado-Friedrichs) by scripts/setup.sh; uses its modules unmodified.
 // input JSON: {"dim":3,"edges":[[head, tail, [s1,s2,s3]], ...]}  (1-based vertices)
 // output JSON: {"gram": 3x3, "positions": {v: [x,y,z]}, "group": "..."}
+// webGavrog's spring embedder picks orbits with Math.random; seed it so that the
+// same net always gets the same positions (tilings can depend on small shifts).
+const seeded = (a => () => {
+  a |= 0; a = (a + 0x6D2B79F5) | 0;
+  let t = Math.imul(a ^ (a >>> 15), 1 | a);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+})(20071234);
+Math.random = seeded;
+
 import * as fs from 'fs';
 import * as periodic from '../pgraphs/periodic';
 import { embed } from '../pgraphs/embedding';
