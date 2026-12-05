@@ -1,4 +1,4 @@
-{"about": "Predicted crystal shapes for three growth conditions of one face family, drawn at the same direction and scale (view lock), as a two-column journal figure.",
+{"about": "Predicted crystal shapes for three growth conditions of one face family: three pictures from the same direction at the same scale (view lock), ready to place side by side.",
  "needs": {"cif": null, "name": "structure", "face": "{100}"},
  "steps": [
   ["openCIF", "{cif}"],
@@ -6,14 +6,11 @@
   ["mode", "crystal"],
   ["crystal", {"model": "bfdh"}],
   ["view", {"along": [1, 1, 0.6], "ortho": true, "lock": true}],
-  ["labels", {"legend": true, "faces": true, "scale": false}],
-  ["figure.set", {"target": "acs2", "columns": 3, "aspect": "1:1"}],
-  ["figure.add", {"caption": "as predicted"}],
+  ["labels", {"legend": true, "faces": true, "scale": false, "fontPt": 8}],
+  ["picture", "png", {"w": 1800, "h": 1800, "dpi": 600, "save": "{name}_habit_predicted.png"}],
   ["crystal", {"rates": {"{face}": 0.5}}],
-  ["figure.add", {"caption": "{face} grows 2× slower"}],
+  ["picture", "png", {"w": 1800, "h": 1800, "dpi": 600, "save": "{name}_habit_slower.png"}],
   ["crystal", {"rates": {"{face}": 2}}],
-  ["figure.add", {"caption": "{face} grows 2× faster"}],
+  ["picture", "png", {"w": 1800, "h": 1800, "dpi": 600, "save": "{name}_habit_faster.png"}],
   ["view", {"lock": false}],
-  ["figure.export", "pdf", {"save": "{name}_habits.pdf"}],
-  ["figure.export", "png", {"dpi": 600, "save": "{name}_habits.png"}],
-  ["figure.methods"]]}
+  ["methods"]]}

@@ -1,5 +1,5 @@
 // Vector output: the 3D view as flat shapes (polygons, circles, sticks, lines, text) that
-// are written as SVG or PDF. The same shapes serve single pictures and composed figures.
+// are written as SVG or PDF. The same shapes serve PNG, SVG and PDF pictures.
 //
 // Shapes ("prims") are plain objects in document units, y downwards:
 //   {k:'poly', pts:[[x,y]..], fill, op, stroke, sw, sop}

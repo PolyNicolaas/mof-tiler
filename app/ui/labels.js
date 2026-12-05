@@ -130,13 +130,14 @@ export function viewPicture(w, h, { vector, transparent }) {
   LOOK.transparent = transparent || oldT;
   if (S.mode === 'atoms') v.showStructure(S.st, atomOpts(), new Set(), false); else redraw();
   try {
-    v.fitContent = true;
+    // a locked view keeps one scale across pictures: no fitting to the drawing, no room-making
+    v.fitContent = !v.lock;
     const r = v.vectorize(w, h, (project, view) => ({ ...labelContext(project, view), content: v.split ? null : v.screenExtent(project, view.visibleHeight / view.rect.h) }), { prims: vector });
     const ctx = { W: r.W, H: r.H, ...r.extra };
     const url = vector ? null : v.renderImage(w, h);
     v.fitContent = false;
     const bg = transparent ? null : LOOK.background;
-    const { prims, labels } = labelledView(ctx, { x: 0, y: 0, w: docW, h: docH }, { ...labelOpts(), background: bg }, { prims: vector ? r.prims : null, url, background: bg });
+    const { prims, labels } = labelledView(ctx, { x: 0, y: 0, w: docW, h: docH }, { ...labelOpts(), background: bg, makeRoom: !v.lock }, { prims: vector ? r.prims : null, url, background: bg });
     return { prims, labels, url, W: docW, H: docH, ctx, raw: r };
   } finally { v.fitContent = false; LOOK.transparent = oldT; redraw(); }
 }

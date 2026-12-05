@@ -2,23 +2,17 @@
 
 mof-tiler exists to make **figures and slides from crystal structures**: the atoms, the
 underlying net, the natural tiling (the cages), the predicted crystal shape, and the chemistry
-of a crystal face. It does not need to be a full crystallography package. What matters is
+of a crystal face. It saves one picture at a time; you arrange pictures into figures or slides in the program you
+already use (Illustrator, Inkscape, PowerPoint, Keynote). It does not need to be a full
+crystallography package. What matters is
 that what it draws is correct and looks good in a paper or a talk.
 
 This guide covers:
 
-1. [For people](#for-people): a single picture, labels, vector files, matched views, and the
-   figure composer.
+1. [For people](#for-people): a picture, labels, vector files and matched views.
 2. [For agents and scripts](#for-agents-and-scripts): the same features as API calls, and a
    headless driver.
 3. [Limits](#limits): what the vector output approximates.
-
-![Three predicted NU-1000 crystals drawn with the view locked, so sizes compare directly](img/figure-nu1000-lock.png)
-
-*Composed in the app at Nature's two-column width. The panels show NU-1000 (csq net) as
-predicted, with {001} growth slowed ×0.3, and with it sped up ×3. The view was locked, so
-all three are drawn from the same direction at the same scale. Letters, captions, legends
-and Miller indices (with overbars) are added automatically.*
 
 ---
 
@@ -33,7 +27,7 @@ and Miller indices (with overbars) are added automatically.*
   colours, sheen, lighting, depth, background and labels for every view.
 - **Along the bottom:** the viewing direction (a, b, c, [111], or a cage's 3-fold axis),
   **Fit** and **View ▾** (perspective or orthographic, section, lock) on the left. **Export ▾**
-  (picture, 3D model, video), **Add to figure** and **Figure** are on the right.
+  (picture, 3D model, video) is on the right.
 - **Tools** (bottom line): what you can do with the atoms or tiles you have clicked on.
 
 ### 1. From a CIF to a good render
@@ -50,7 +44,7 @@ and Miller indices (with overbars) are added automatically.*
    3-fold axis.
 5. **Look**: the finish (glossy to flat), depth (fog, ambient occlusion, shadows), background
    and labels.
-6. **Export ▾ → Picture**, or **Add to figure**.
+6. **Export ▾ → Picture**.
 
 Finding tilings in the page needs the local server, started with `scripts/serve.sh` (after
 `scripts/setup.sh` has installed Julia's packages). Without it, run the engine yourself
@@ -74,7 +68,7 @@ The labels appear on the view straight away, at the size they will have in the s
 **Label size** is in points at the output size, so 7 pt stays 7 pt on a journal page. Choosing
 an output size (for example *Journal, one column*) sets a sensible label size.
 
-Saved pictures and figure panels make room for their labels. If the legend, scale bar or axes
+Saved pictures make room for their labels. If the legend, scale bar or axes
 would cover the drawing, the drawing is shrunk and moved into the free part of the frame (the
 view on screen does not change). A picture narrower than the screen (a square picture of a wide
 window) keeps only as much of the screen's width as the drawing needs. **Fit**, and choosing a
@@ -108,40 +102,7 @@ Both settings are in **View ▾** (bottom left):
   the window and real size differences are hidden. Pressing a direction button while locked
   changes the direction but keeps the scale.
 
-### 5. The figure composer
-
-1. Set up a view and press **Add to figure**. It becomes the next panel (a, b, c, …). Repeat
-   for each panel. You can change structure, mode or rates between panels.
-2. Press **Figure** to open the composer:
-   - **For:** the journal or slide size: ACS, RSC, Nature, Science, Cell Press (one or two
-     columns), or a 16:9 or 4:3 slide. This sets the width, letter style and text sizes.
-   - **Columns, gap, panel shape:** the grid. The panel shape applies to views added
-     afterwards; **Retake** replaces a panel with the current view.
-   - **Panel letters:** a / A / (a) / a), size, bold, above the panel or in its corner.
-   - **Captions** under panels, and a **slide title**.
-   - **Labels on panels:** the same labels as above. They are drawn per panel at the figure's
-     text size.
-   - **Panels:** reorder, caption, remove, or switch each panel between **Vector** and
-     **Image**. Tiles and crystal shapes default to vector; atoms and surfaces default to
-     image.
-3. Save the figure as **PDF** or **SVG** for the journal or for editing, or as **PNG** at
-   300 / 600 / 1200 dpi.
-4. **Methods text** gives a draft methods paragraph per panel for the supporting
-   information. It names the net and tiling signature, the morphology model and any rate
-   changes, the surface termination, and the methods to cite (full references in
-   [REFERENCES.md](REFERENCES.md)). Check it before using it.
-
-Journal widths come from the publishers' guidelines:
-
-| Journal | One column | Two columns |
-|---|---|---|
-| ACS | 8.25 cm | 17.78 cm |
-| RSC | 8.3 cm | 17.1 cm |
-| Nature | 89 mm | 183 mm |
-| Science | 5.7 cm | 12.1 / 18.4 cm |
-| Cell Press | 8.5 cm | 17.4 cm |
-
-### 6. Turntable videos (Export ▾ → Video)
+### 5. Turntable videos (Export ▾ → Video)
 
 Any view can be recorded turning about its own vertical axis, through the centre of the view:
 
@@ -154,27 +115,27 @@ it in the window first. For a cut-away cluster, untick **Tiles → Cluster → C
 half**, or you will see its open side as it turns. Growth videos are separate (**Crystal →
 Grow**).
 
-### 7. Depth: fog, ambient occlusion, shadows (Look → Depth)
+### 6. Depth: fog, ambient occlusion, shadows (Look → Depth)
 
 - **Fog** fades the far side towards the background, so the front reads first.
 - **Ambient occlusion** darkens crevices and contacts, so packed cages and atoms look solid.
 - **Shadows** are cast by the key light. They are most visible with **Light from: Above** or
   **Side**.
 
-All three apply to the view, PNGs, figure image panels and videos. Fog also tints vector
-files. Ambient occlusion and shadows need the rendered image, so use an image panel or a PNG
-to keep them.
+All three apply to the view, PNGs and videos. Fog also tints vector files. Ambient occlusion
+and shadows need the rendered image, so use a PNG (or **Embedded image** in SVG and PDF) to
+keep them.
 
-### 8. Projects (File, top right)
+### 7. Projects (File, top right)
 
 **Save project** writes one `.moftiler.json` file. It holds the structure (with its clean-up
 history, so undo still works), the tiling, every panel and menu setting, the look, labels,
-camera, projection and lock, the crystal rates, the surface being shown, and the figure's
-panels and layout. **Open project** puts everything back as it was, so a figure can be
+camera, projection and lock, the crystal rates and the surface being shown. **Open project**
+puts everything back as it was, so a picture can be
 changed months later or handed to a colleague. Licensed CIFs end up inside the project
 file, so share it under the same terms as the CIF.
 
-### 9. Pores (Atoms → Pores)
+### 8. Pores (Atoms → Pores)
 
 **Show the pores** draws the largest empty sphere in each cavity. Each sphere touches the
 atoms' van der Waals surfaces; this is the "largest included sphere" (Di) usually quoted for
@@ -183,7 +144,7 @@ example UiO-66: Ø 8.5 Å (octahedral cages, 4 per cell) and Ø 6.7 Å (tetrahed
 cell). The search uses a grid of about 0.5 Å, so sizes are good to about half an ångström.
 The exact value depends on the radii used: published UiO-66 values are 8.8 and 7.3 Å.
 
-### 10. Cutaways (View ▾ → Section) and a crystal built from cages
+### 9. Cutaways (View ▾ → Section) and a crystal built from cages
 
 - **Section** cuts away part of any view, either the front part (the plane faces you) or
   everything beyond an (hkl) plane. **Depth** moves the plane. Tiles and atoms are removed
@@ -193,14 +154,14 @@ The exact value depends on the radii used: published UiO-66 values are 8.8 and 7
   front** to show the inside. This needs a tiling made from the same CIF. **Tiles → Cluster
   → Clear shape** returns to the normal cluster.
 
-### 11. Check colours (Look → Check)
+### 10. Check colours (Look → Check)
 
-The view, its labels and the figure preview can be shown as seen with deuteranopia,
+The view and its labels can be shown as seen with deuteranopia,
 protanopia or tritanopia (Machado et al. 2009), or in greyscale for print. This changes only
 the screen; saved files keep their colours. If two tile types become hard to tell apart, try
 **Look → Palette → Colour-blind safe**.
 
-### 12. 3D models (Export ▾ → 3D model)
+### 11. 3D models (Export ▾ → 3D model)
 
 The current view as a 3D file: the tiles, crystal faces, atoms and bonds, pores and surface
 slabs that are drawn. Outlines can be included as thin rods.
@@ -219,12 +180,12 @@ to fragments cut off at the cell edge. Selection and surface haloes are left out
 ### Tips
 
 - For a series (MOF A vs B, or rates before and after a modulator), set one view, turn on
-  **Lock**, then add each case as a panel.
+  **Lock**, then save a picture of each case. Locked pictures all keep the same scale (they
+  are not refitted or shrunk to make room for labels), so they compare directly side by side.
 - **Look → Flat** with **Okabe–Ito** colours gives clean, colour-blind-safe schematics that
   stay small as vector files.
-- Dark slide backgrounds: choose **Look → Slide (dark)**, and in the composer set
-  **Background → As in Look**. Panels are captured with transparent backgrounds, so they sit
-  on any colour.
+- Dark slide backgrounds: choose **Look → Slide (dark)**, or save with a transparent
+  background so the picture sits on any colour.
 - A **Look** file and a **Style** file (Tiles → Style) save your settings, so a figure can
   be made again months later.
 
@@ -249,15 +210,14 @@ python tools/mof_tiler.py batch my_cifs/ steps.json --out figs/ --tile
 `{tiles}` are filled in for every CIF. With `--tile`, the Julia engine computes each tiling
 first. Tilings are cached, so a second run is quick. A CIF that fails is reported and
 skipped. `figs/batch_report.tsv` lists every CIF with its tiling signature and the files
-made. For example, a pore picture of each MOF and one figure of all of them:
+made. For example, a pore picture and a tiling picture of each MOF:
 
 ```json
-{"before": [["figure.set", {"target": "acs2", "columns": 2}], ["labels", {"legend": true, "scale": true}]],
+{"before": [["labels", {"legend": true, "scale": true}]],
  "each":   [["openCIF", "{cif}"], ["pores", {"show": true}], ["view", {"along": "c", "ortho": true}],
             ["picture", "png", {"w": 1200, "h": 1200, "save": "{name}_pores.png"}],
-            ["figure.add", {"caption": "{name}"}],
-            ["openTiling", "{tiles}"], ["figure.add", {"caption": "{name} tiling"}]],
- "after":  [["figure.export", "pdf", {"save": "series.pdf"}]]}
+            ["openTiling", "{tiles}"], ["view", {"tileAxis": "vertex", "ortho": true}],
+            ["picture", "pdf", {"w": 1200, "h": 1200, "save": "{name}_tiling.pdf"}]]}
 ```
 
 ### Headless driver
@@ -273,17 +233,15 @@ python tools/mof_tiler.py steps.json --out figs/
 [["openCIFUrl", "local/UiO-66_cleaned.cif"],
  ["labels", {"legend": true, "scale": true, "faces": true, "fontPt": 7}],
  ["view", {"along": [1, 1, 0], "ortho": true}],
- ["figure.set", {"target": "acs2", "columns": 3, "aspect": "1:1"}],
- ["figure.add", {"caption": "UiO-66 framework"}],
+ ["picture", "png", {"w": 1800, "h": 1800, "dpi": 600, "save": "uio66_framework.png"}],
  ["openTiling", "local/UiO-66_cleaned.tiles.json"],
  ["tiles", {"shells": 1}],
- ["figure.add", {"caption": "natural tiling (fcu)"}],
+ ["picture", "pdf", {"w": 1800, "h": 1800, "save": "uio66_tiling.pdf"}],
  ["mode", "crystal"],
- ["figure.add", {"caption": "predicted crystal"}],
+ ["picture", "pdf", {"w": 1800, "h": 1800, "save": "uio66_crystal.pdf"}],
  ["surface", "{111}", {"view": "tilt"}],
- ["figure.add", {"caption": "{111} surface"}],
- ["figure.export", "pdf", {"save": "uio66.pdf"}],
- ["figure.methods"]]
+ ["picture", "png", {"w": 1800, "h": 1800, "dpi": 600, "save": "uio66_surface.png"}],
+ ["methods"]]
 ```
 
 A step is `[method, arg, …]`. A final `{"save": "name"}` writes the returned file. Relative
@@ -307,7 +265,7 @@ with MofTiler() as app:
 
 | Call | Does |
 |---|---|
-| `state()` | What is loaded and shown, view (ortho, lock, height in Å), labels, figure |
+| `state()` | What is loaded and shown, view (ortho, lock, height in Å), labels |
 | `openCIF(text, name)`, `openCIFUrl(url)` | Load a structure (Atoms) |
 | `openTiling(scene or url)` | Load a tiling from the engine (Tiles) |
 | `mode('atoms'│'net'│'tiles'│'crystal')` | Switch mode (Crystal waits for the shape) |
@@ -322,11 +280,7 @@ with MofTiler() as app:
 | `model(fmt, {size, edges})` | The view as a 3D model: 'stl' (mm), 'glb' or 'usdz' (cm) |
 | `cleanup('suggested')` | The suggested clean-up of a raw CIF (edits listed, undoable) |
 | `tile()` | Find the natural tiling of the open structure (local server with Julia) |
-| `figure.set({...})`, `figure.targets()` | Composer settings and the list of journal and slide sizes |
-| `figure.add({caption, render})` → index | Capture the current view as the next panel |
-| `figure.list()`, `figure.remove(i)`, `figure.clear()` | Manage panels |
-| `figure.export(fmt, {dpi})` | The composed figure: PDF, SVG or PNG |
-| `figure.methods()`, `methods()` | Methods paragraphs (per panel, or for the current view) |
+| `methods()` | A methods paragraph for the current view |
 | `video({motion, degrees, seconds, fps, w, h, labels, labelPt})` | Turntable MP4 of the current view (`motion`: 'spin' or 'rock') |
 | `project.save()`, `project.data()`, `project.open(text │ object │ url)` | Save or reopen everything |
 | `growthVideo({w, h, seconds, fps, startCells, endSize, orbit, bob, changeAt, changeRates})` | Growth video of the crystal (Crystal mode) |
@@ -356,10 +310,10 @@ Older objects still work: `mofTiler` (the viewer), `mofTilerCrystal`, `mofTilerS
 
 - **Vector shapes are a projection.** Tile faces are flat (the face bulge is dropped), and
   shapes are drawn back to front. Overlapping see-through tiles or a surface plane cutting
-  through atoms can be ordered slightly wrongly; use **Embedded image** for those panels.
+  through atoms can be ordered slightly wrongly; use **Embedded image** for those pictures.
 - **Vector shading is approximate.** One light, a gradient per sphere and stick, and no
-  reflections, ambient occlusion or shadows (fog is kept). For the glossy look, use PNG or an
-  image panel.
+  reflections, ambient occlusion or shadows (fog is kept). For the glossy look, use PNG or
+  **Embedded image**.
 - **Fonts.** PDFs use the standard Helvetica fonts without embedding them (every PDF reader
   has them). If a journal insists on embedded fonts, open the PDF in Illustrator or Inkscape
   and save it again, or submit the PNG.

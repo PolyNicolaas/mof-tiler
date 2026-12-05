@@ -2,7 +2,9 @@
 
 mof-tiler turns a MOF crystal structure (a CIF) into figures: the framework, its net, the
 natural tiling (the cages), the predicted crystal shape and its surfaces. It saves pictures
-(PNG, SVG, PDF), journal and slide figures, 3D models (STL, GLB, USDZ) and videos (MP4).
+(PNG, SVG, PDF), one at a time, 3D models (STL, GLB, USDZ) and videos (MP4). It does not
+compose multi-panel figures; save each panel as its own picture and leave the layout to the
+person.
 
 You drive the same app a person uses. Every button is also a call on `window.mofTilerAPI`, and
 `tools/mof_tiler.py` runs those calls in headless Chrome and writes the files. A person's guide
@@ -36,9 +38,9 @@ python3 tools/mof_tiler.py tools/recipes/cages.json --out figs/ \
 |---|---|---|
 | `cages.json` | The cages around one cage, down the 3-fold axis, framework inside (PNG and PDF) | |
 | `pores.json` | Framework with its pores and a pore-size legend | `along` (a, b, c or [u,v,w]) |
-| `habits.json` | Three predicted crystal shapes at one scale, as a two-column journal figure | `face`, e.g. `{100}` |
+| `habits.json` | Three predicted crystal shapes, one picture each, all at the same direction and scale | `face`, e.g. `{100}` |
 | `surface.json` | The atoms at one crystal face, broken bonds marked | `face`, e.g. `{111}` |
-| `slide.json` | One 16:9 slide: framework with pores, cages, crystal built from cages | `title` |
+| `overview.json` | Three square pictures with slide-sized labels: framework with pores, cages, crystal built from cages | |
 | `model.json` | The cages as STL (one piece, for printing) and GLB (with colours) | |
 | `videos.json` | A turntable of the cages and a crystal growth video (MP4, slow: minutes) | |
 
@@ -85,10 +87,10 @@ python3 tools/mof_tiler.py batch my_cifs/ steps.json --out figs/ --tile
 3. **Tile.** `tile()` runs the engine (seconds to a minute, cached after). Check that
    `state().loaded.signature` is set. Large cells can take minutes the first time.
 4. **Set up the view.** `mode`, then `view` (`tileAxis: "vertex"` for the 3-fold view of a cubic
-   net; `along` for a crystal direction; `ortho: true` for anything with a scale bar or panels to
-   compare), `tiles`, `atoms`, `look` and `labels`.
-5. **Export.** `picture`, `figure.add` then `figure.export`, `model`, `video` or `growthVideo`.
-   Add `methods()` or `figure.methods()` text for the person to paste into their methods.
+   net; `along` for a crystal direction; `ortho: true` for anything with a scale bar or pictures to
+   compare; add `lock: true` to keep one scale across a series), `tiles`, `atoms`, `look` and `labels`.
+5. **Export.** `picture`, `model`, `video` or `growthVideo`. Add `methods()` text for the
+   person to paste into their methods.
 
 ## Look at what you made
 
@@ -100,7 +102,8 @@ Open every picture (or a frame of a video) before you report it. Check that:
 - labels are readable at the final size: `fontPt` 7–8 for journal figures, 14–18 for slides;
 - face labels sit inside their faces and the colours are told apart; `see("deuter")` and
   `see("grey")` preview colour-blind and greyscale versions;
-- the figure size matches the target (`state().figure.size`; `figure.targets()` lists them);
+- the picture size suits its use: `w`, `h` and `dpi` at the final size (a 8.3 cm journal column
+  at 600 dpi is about 1960 px wide);
 - the vector PDF looks right. Vector output flattens see-through tiles and has no shadows or
   ambient occlusion; for those, use PNG or `{"vector": false}`.
 

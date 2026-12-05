@@ -8,7 +8,6 @@ import './ui/crystal.js';
 import './ui/lookPanel.js';
 import './ui/labels.js';
 import './ui/viewTools.js';
-import './ui/figurePanel.js';
 import './ui/project.js';
 import './ui/methods.js';
 import './ui/api.js';

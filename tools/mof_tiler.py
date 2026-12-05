@@ -1,7 +1,7 @@
-"""Drive the mof-tiler app headlessly: for agents, scripts and batch figures.
+"""Drive the mof-tiler app headlessly: for agents, scripts and batches of pictures.
 
 The app runs in headless Chrome; each step calls the same API a person's clicks use
-(window.mofTilerAPI, see docs/FIGURES.md). Files returned by `picture` and `figure.export`
+(window.mofTilerAPI, see docs/FIGURES.md). Files returned by `picture`, `model` and `video`
 are written to the output folder.
 
 Python:
@@ -15,8 +15,7 @@ Command line, a JSON list of steps ([method, arg, ...]); "save": "file" writes t
     python tools/mof_tiler.py steps.json [--out DIR] [--set name=value ...]
     [["openTiling", "examples/nun.json"],
      ["view", {"tileAxis": "vertex", "ortho": true}],
-     ["figure.add", {"caption": "nun tiling"}],
-     ["figure.export", "pdf", {"save": "fig1.pdf"}]]
+     ["picture", "pdf", {"w": 2000, "h": 2000, "save": "nun.pdf"}]]
 
 Batch: the same steps for every CIF in a folder (or a glob), one browser for all:
     python tools/mof_tiler.py batch CIF_DIR steps.json [--out DIR] [--tile]
@@ -61,7 +60,7 @@ class MofTiler:
         self.browser.close(); self.pw.stop(); self.srv.shutdown()
 
     def call(self, method, *args, timeout=600000):
-        """Call window.mofTilerAPI.<method>(*args); 'figure.add' style names reach sub-objects.
+        """Call window.mofTilerAPI.<method>(*args); 'project.save' style names reach sub-objects.
         The driver's own step "screenshot" saves the whole interface: ["screenshot", {"save": "ui.png"}]."""
         # absolute local files: hand their contents to the page
         if method == "openCIF" and args and os.path.isabs(str(args[0])) and os.path.exists(args[0]):

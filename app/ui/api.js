@@ -1,11 +1,8 @@
 // window.mofTilerAPI: every figure step as a call for agents and scripts (guide: docs/FIGURES.md).
-import { TARGETS } from '../figure.js';
 import { LOOK, setLook } from '../look.js';
 import { apiPores, draw, loadCifText, suggestedCleanup } from './atoms.js';
 import { $, S, fileOut, idle, nextFrame, v } from './core.js';
 import { apiCages, drawCrystal, drawSurface, growthVideoFile, openSurface, setCrystalModel } from './crystal.js';
-import { capturePanel, fig, figCount, figUI } from './figurePanel.js';
-import { withDpi } from './image.js';
 import { LBL_IDS, labelOpts, modelFile, saveLabels, viewFile } from './labels.js';
 import { syncLookUI } from './lookPanel.js';
 import { methodsText } from './methods.js';
@@ -15,7 +12,7 @@ import { computeTiling, showScene, syncTiling } from './tiles.js';
 import { apiSection, apiSee, apiVideo } from './viewTools.js';
 
 // ------------------------------------------------------------ one API for agents and scripts
-// Everything a person can do for a figure, as calls that return plain data. Files come back
+// Everything a person can do for a picture, as calls that return plain data. Files come back
 // as base64 (no download dialogs). window.mofTilerAPI.help() lists the calls; the guide is
 // docs/FIGURES.md. Older objects (mofTiler, mofTilerCrystal, mofTilerSurface, mofTilerGrowth,
 // mofTilerUI) still work.
@@ -38,12 +35,6 @@ window.mofTilerAPI = {
   labels({legend, faces, scale, axes, fontPt, legendPos:'tr'|'tl'|'br'|'bl'})
   picture(fmt='png'|'svg'|'pdf', {w, h, dpi, vector, transparent}) -> {name, type, bytes, base64}
   model(fmt='stl'|'glb'|'usdz', {size, edges}) -> 3D file (size: mm for STL, cm otherwise)
-  figure.set({target, width, columns, gap, aspect, letters, letterPt, letterPos, fontPt, captions, title, background, labels})
-  figure.targets()                          (sync) journal and slide sizes
-  figure.add({caption, render:'vector'|'image'}) -> panel index
-  figure.list() (sync) | figure.remove(i) | figure.clear() | figure.open() | figure.close()
-  figure.export(fmt='pdf'|'svg'|'png', {dpi}) -> {name, type, bytes, base64}
-  figure.methods() (sync)                   methods text for every panel, for the SI
   methods(): a methods paragraph for the SI describing the current view (sync)
   project.save() -> file | project.data() (sync) | project.open(jsonText | object | url)
   video({motion:'spin'|'rock', degrees, seconds, fps, w, h, labels}) -> {name, type, bytes, base64}
@@ -55,7 +46,7 @@ window.mofTilerAPI = {
   state: () => ({
     mode: S.mode, loaded: { structure: S.st?.name || null, tiling: v.data?.name || null, signature: v.data?.signature || null, crystal: S.cry?.name || null },
     view: { ortho: v.camera.ortho, locked: !!v.lock, heightAngstrom: +v.visibleHeight().toFixed(2), kind: S.mode === 'crystal' ? S.viewKind : S.mode },
-    labels: labelOpts(), figure: { panels: fig.panels.length, size: fig.panels.length ? fig.sizeText() : null, target: fig.o.target },
+    labels: labelOpts(),
     busy: S.busyDepth > 0,
   }),
   async openCIF(text, name = 'structure.cif') { setMode('atoms'); await loadCifText(text, name); await idle(); return this.state(); },
@@ -121,21 +112,6 @@ window.mofTilerAPI = {
   },
   async model(fmt = 'stl', o = {}) { await idle(); return fileOut(await modelFile(fmt, o)); },
   async picture(fmt = 'png', o = {}) { await idle(); return fileOut(await viewFile(fmt, o)); },
-  figure: {
-    set(o = {}) { if (o.target) fig.setTarget(o.target); const { target, labels, ...rest } = o; Object.assign(fig.o, rest); if (labels) Object.assign(fig.o.labels, labels); figUI.refresh(); return { ...fig.o }; },
-    targets: () => Object.fromEntries(Object.entries(TARGETS).map(([k, t]) => [k, t.name])),
-    async add(o = {}) { await idle(); const p = await capturePanel(fig.panelAspect()); if (!p) return -1; Object.assign(p, o); fig.panels.push(p); figUI.refresh(); figCount(); return fig.panels.length - 1; },
-    list: () => fig.panels.map((p, i) => ({ i, name: p.name, caption: p.caption, render: p.render, aspect: +p.aspect.toFixed(3), across: p.across })),
-    remove(i) { fig.panels.splice(i, 1); figUI.refresh(); figCount(); return fig.panels.length; },
-    clear() { fig.panels.length = 0; figUI.refresh(); figCount(); },
-    methods: () => fig.methods(),
-    open() { $('openFigure').click(); }, close() { $('figure').hidden = true; },
-    async export(fmt = 'pdf', { dpi = 600 } = {}) {
-      if (fmt === 'svg') return fileOut({ name: 'figure.svg', type: 'image/svg+xml', data: fig.svg() });
-      if (fmt === 'pdf') return fileOut({ name: 'figure.pdf', type: 'application/pdf', data: await fig.pdf() });
-      const { url } = await fig.png(dpi); return fileOut({ name: 'figure.png', type: 'image/png', data: withDpi(url, dpi) });
-    },
-  },
   methods: () => methodsText(),
   project: apiProject, video: apiVideo, growthVideo: async (o = {}) => { await idle(); return fileOut(await growthVideoFile(o)); },
   see: apiSee, section: apiSection, cagesCrystal: apiCages, pores: apiPores,

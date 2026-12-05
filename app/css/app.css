@@ -186,28 +186,17 @@ body[data-mode="net"] .chip { display: none; }
 .lbl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; }
 .toolbar .count:not(:empty) { margin-left: 6px; font: 600 11px/1 var(--font-mono); background: var(--accent); color: #fff; border-radius: 9px; padding: 3px 6px; }
 
-/* ---- figure composer */
-.figure { position: fixed; inset: 0; z-index: 200; background: var(--paper); color: var(--ink); display: grid; grid-template-rows: auto 1fr; }
-.figure[hidden] { display: none; }
-.fig-head { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--rule); background: var(--surface); }
-.fig-head h2 { margin: 0 8px 0 0; font-size: 18px; }
-.fig-head .spacer { flex: 1; }
-.fig-body { display: grid; grid-template-columns: 340px 1fr; min-height: 0; }
-.fig-side { overflow: auto; padding: 12px; display: grid; gap: 10px; align-content: start; border-right: 1px solid var(--rule); }
-.fig-preview { overflow: auto; padding: 24px; display: grid; place-items: start center; }
-.fig-preview svg { width: min(100%, 1100px); height: auto; background: repeating-conic-gradient(#e9ebef 0 25%, #fff 0 50%) 0 0 / 16px 16px; box-shadow: 0 2px 12px #0002; }
-.fig-empty { display: grid; gap: 6px; max-width: 420px; text-align: center; margin-top: 15vh; color: var(--muted); }
 .fg-panels { display: grid; gap: 8px; }
 .fg-panel { display: grid; grid-template-columns: 64px 1fr; gap: 8px; align-items: start; }
 .fg-panel img { width: 64px; height: 64px; object-fit: contain; background: #fff; border: 1px solid var(--rule); border-radius: 4px; }
 .fg-meta { display: grid; gap: 4px; min-width: 0; }
 .fg-meta input[type=text] { width: 100%; }
 
-/* ---- colour-vision preview (View menu): the view, its labels and the figure preview */
-body[data-see="protan"] #view canvas, body[data-see="protan"] .labels, body[data-see="protan"] .fig-preview svg { filter: url(#cvd-protan); }
-body[data-see="deuter"] #view canvas, body[data-see="deuter"] .labels, body[data-see="deuter"] .fig-preview svg { filter: url(#cvd-deuter); }
-body[data-see="tritan"] #view canvas, body[data-see="tritan"] .labels, body[data-see="tritan"] .fig-preview svg { filter: url(#cvd-tritan); }
-body[data-see="grey"] #view canvas, body[data-see="grey"] .labels, body[data-see="grey"] .fig-preview svg { filter: url(#cvd-grey); }
+/* ---- colour-vision preview (View menu): the view and its labels */
+body[data-see="protan"] #view canvas, body[data-see="protan"] .labels { filter: url(#cvd-protan); }
+body[data-see="deuter"] #view canvas, body[data-see="deuter"] .labels { filter: url(#cvd-deuter); }
+body[data-see="tritan"] #view canvas, body[data-see="tritan"] .labels { filter: url(#cvd-tritan); }
+body[data-see="grey"] #view canvas, body[data-see="grey"] .labels { filter: url(#cvd-grey); }
 .see-chip { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); z-index: 300; font: 600 12px/1 var(--font-body); background: var(--warn); color: #fff; padding: 6px 10px; border-radius: 12px; pointer-events: none; }
 .see-chip[hidden] { display: none; }
 .card[hidden] { display: none !important; }
@@ -236,4 +225,3 @@ body[data-see="grey"] #view canvas, body[data-see="grey"] .labels, body[data-see
 /* tools: only the actions that apply now */
 .tools .btn:disabled { display: none; }
 
-.fig-side .field input[type=number] { width: 84px; }

@@ -30,7 +30,7 @@
         <button class="mitem" id="mOpenProject">Open project…<small>a .moftiler.json saved here: everything as you left it</small></button>
         <input type="file" id="projFile" accept=".json" hidden>
         <hr>
-        <button class="mitem" id="mSaveProject">Save project<small>structure, tiling, settings, look, view and figure in one file</small></button>
+        <button class="mitem" id="mSaveProject">Save project<small>structure, tiling, settings, look and view in one file</small></button>
         <button class="mitem" id="mSaveCif" aria-disabled="true">Save cleaned CIF<small>P1, with your edits listed at the top</small></button>
       </div>
     </details>
@@ -462,8 +462,6 @@
         </div>
       </div>
     </details>
-    <button class="btn" id="addPanel" title="Add this view to the figure as the next panel"><svg class="ic" viewBox="0 0 24 24"><path d="M3 4h8v8H3z M13 4h8v8h-8z M3 14h8v6H3z M17 14v6 M14 17h6"/></svg>Add to figure</button>
-    <button class="btn" id="openFigure" title="Arrange panels into a figure for a paper or a slide">Figure<span class="count" id="figCount"></span></button>
   </div>
   <!-- ===== tools (atoms) -->
   <div class="toolbar tools tiles-only" role="toolbar" aria-label="Tile tools">
@@ -500,7 +498,6 @@
   <filter id="cvd-grey"><feColorMatrix type="matrix" values="0.2126 0.7152 0.0722 0 0  0.2126 0.7152 0.0722 0 0  0.2126 0.7152 0.0722 0 0  0 0 0 1 0"/></filter>
 </svg>
 <div class="see-chip" id="seeChip" hidden></div>
-<div class="figure" id="figure" hidden tabindex="-1" role="dialog" aria-label="Figure composer"></div>
 <script type="module" src="app.js"></script>
 </body>
 </html>

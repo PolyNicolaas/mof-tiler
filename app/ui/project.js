@@ -1,10 +1,9 @@
-// Project files: everything needed to reopen a figure later.
+// Project files: everything needed to reopen a picture later.
 import { LOOK, setLook } from '../look.js';
 import { Structure } from '../structure.js';
 import { Vector3 as THREE_V } from '../vendor/three.module.js';
 import { $, S, busy, done, download, fileOut, idle, nextFrame, toast, v } from './core.js';
 import { drawCrystal, drawSurface, openSurface } from './crystal.js';
-import { fig, figCount, figUI } from './figurePanel.js';
 import { imgInfo } from './image.js';
 import { saveLabels } from './labels.js';
 import { syncLookUI } from './lookPanel.js';
@@ -12,9 +11,9 @@ import { setMode, updateEmpty } from './modes.js';
 import { atomsAvailability, showScene, syncTiling, tileRefresh } from './tiles.js';
 
 // ------------------------------------------------------------ project files
-// One file with everything needed to reopen a figure later: the structure with its clean-up
+// One file with everything needed to reopen a picture later: the structure with its clean-up
 // history, the tiling, every setting in the panels and menus, the look, the camera, the crystal
-// rates, the surface being shown and the figure's panels.
+// rates, and the surface being shown.
 const PROJECT_FORMAT = 'mof-tiler-project/1';
 function uiState() {
   const values = {}, radios = {};
@@ -48,7 +47,6 @@ function projectData() {
     surface: S.surf && S.viewKind === 'surface' ? { fam: S.surf.fam, termIndex: S.surf.termIndex, view: S.surf.view } : null,
     camera: { position: c.position.toArray(), target: t.toArray(), fov: c.fov, zoom: c.zoom, ortho: c.ortho,
       lock: v.lock ? { dir: v.lock.dir.toArray(), height: v.lock.height } : null },
-    figure: { o: fig.o, panels: fig.panels },
   };
 }
 async function openProject(p) {
@@ -104,13 +102,11 @@ async function openProject(p) {
       if (v.split) v.followCamera();
       v.render();
     }
-    // figure
-    if (p.figure) { Object.assign(fig.o, p.figure.o); fig.panels = p.figure.panels || []; figUI.refresh(); figCount(); }
     saveLabels(); imgInfo(); updateEmpty();
     toast(`Opened the project (saved ${new Date(p.saved).toLocaleString()})`, 4000);
   } finally { done(); }
 }
-const projectName = () => (S.st?.name || v.data?.name || S.cry?.name || 'figure') + '.moftiler.json';
+const projectName = () => (S.st?.name || v.data?.name || S.cry?.name || 'picture') + '.moftiler.json';
 $('mSaveProject').onclick = () => { $('fileMenu').open = false; download(JSON.stringify(projectData()), projectName(), 'application/json'); toast(`Saved ${projectName()}`); };
 $('mOpenProject').onclick = () => { $('fileMenu').open = false; $('projFile').click(); };
 $('projFile').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { await openProject(await f.text()); } catch (err) { toast('Could not open: ' + err.message, 6000); } e.target.value = ''; };
