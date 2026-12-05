@@ -6,11 +6,11 @@ import { faceFamilies, defaultRates, wulffShape } from './morphology.js';
 import { Growth, scaleBar } from './growth.js';
 import { buildingUnits, terminations, buildSlab, slabGroup } from './surface.js';
 import { LOOK, LOOK_DEFAULTS, setLook, onLook, restoreLook, PALETTES, PALETTE_NAMES, paletteColors } from './look.js';
-import { toSVG, toPDF, svgToPng } from './vector.js';
+import { toSVG, toPDF, svgToPng, drawPrims } from './vector.js';
 import { annotationPrims, symbolRuns, familyRuns, LABEL_DEFAULTS } from './annotate.js';
 import { Figure, mountComposer, TARGETS } from './figure.js';
 import { isMetal } from './surface.js';
-import { Vector3 as THREE_V } from './vendor/three.module.js';
+import { Vector3 as THREE_V, Quaternion as THREE_Q } from './vendor/three.module.js';
 restoreLook();
 
 const v = new Viewer(document.getElementById('view'));
@@ -814,6 +814,31 @@ function fillGrowFamilies() {
   if (cur) sel.value = cur;
 }
 $('grMult').oninput = () => ($('grMultV').textContent = '×' + Math.pow(10, +$('grMult').value).toFixed(2));
+// Frames drawn one by one into an H.264 MP4 of exactly n / fps seconds (WebCodecs + mp4-muxer).
+// frame(k) -> a canvas of w x h; progress(k); stop() -> true to stop early.
+async function encodeMP4(n, fps, w, h, frame, progress = () => {}, stop = () => false) {
+  if (!window.VideoEncoder) throw new Error('this browser cannot encode video (WebCodecs)');
+  const { Muxer, ArrayBufferTarget } = await import('./vendor/mp4-muxer.mjs');
+  const codec = w * h > 1920 * 1088 ? 'avc1.640034' : 'avc1.640028';
+  const cfg = { codec, width: w, height: h, bitrate: Math.round(w * h * fps * 0.15), framerate: fps };
+  if (!(await VideoEncoder.isConfigSupported(cfg)).supported) throw new Error('H.264 encoding not available in this browser');
+  const muxer = new Muxer({ target: new ArrayBufferTarget(), video: { codec: 'avc', width: w, height: h, frameRate: fps }, fastStart: 'in-memory' });
+  let fail = null;
+  const enc = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta), error: e => (fail = e) });
+  enc.configure(cfg);
+  for (let k = 0; k < n && !stop() && !fail; k++) {
+    const canvas = await frame(k);
+    const vf = new VideoFrame(canvas, { timestamp: Math.round(k * 1e6 / fps), duration: Math.round(1e6 / fps) });
+    enc.encode(vf, { keyFrame: k % (fps * 2) === 0 });
+    vf.close();
+    if (enc.encodeQueueSize > 8) await new Promise(r => setTimeout(r, 0));
+    progress(k);
+  }
+  await enc.flush();
+  if (fail) throw fail;
+  muxer.finalize();
+  return new Blob([muxer.target.buffer], { type: 'video/mp4' });
+}
 let grStop = false;
 async function runGrowth(record) {
   if (!cry) return;
@@ -825,28 +850,9 @@ async function runGrowth(record) {
   // set length however long each frame takes to draw; else the browser's recorder
   if (record && window.VideoEncoder) {
     grStop = false; $('grStop').disabled = false; $('grPlay').disabled = $('grRec').disabled = true;
+    busy('Recording');
     try {
-      const { Muxer, ArrayBufferTarget } = await import('./vendor/mp4-muxer.mjs');
-      const fps = growth.o.fps;
-      const codec = 'avc1.640034';
-      const support = await VideoEncoder.isConfigSupported({ codec, width: w, height: h, bitrate: w * h * fps * 0.15, framerate: fps });
-      if (!support.supported) throw new Error('H.264 encoding not available');
-      const muxer = new Muxer({ target: new ArrayBufferTarget(), video: { codec: 'avc', width: w, height: h, frameRate: fps }, fastStart: 'in-memory' });
-      let fail = null;
-      const enc = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta), error: e => (fail = e) });
-      enc.configure({ codec, width: w, height: h, bitrate: w * h * fps * 0.15, framerate: fps });
-      for (let k = 0; k < n && !grStop && !fail; k++) {
-        await growthFrameImage(k, w, h, canvas);
-        const frame = new VideoFrame(canvas, { timestamp: Math.round(k * 1e6 / fps), duration: Math.round(1e6 / fps) });
-        enc.encode(frame, { keyFrame: k % (fps * 2) === 0 });
-        frame.close();
-        if (enc.encodeQueueSize > 8) await new Promise(r => setTimeout(r, 0));
-        busy(`Recording: frame ${k + 1} of ${n}`);
-      }
-      await enc.flush();
-      if (fail) throw fail;
-      muxer.finalize();
-      const blob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
+      const blob = await encodeMP4(n, growth.o.fps, w, h, async k => { await growthFrameImage(k, w, h, canvas); return canvas; }, k => progress(`Recording: frame ${k + 1} of ${n}`), () => grStop);
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${cry.name}-growth.mp4`; a.click();
     } catch (err) {
       toast('Could not record: ' + err.message, 6000);
@@ -873,7 +879,7 @@ async function runGrowth(record) {
         await growthFrameImage(k, w, h, canvas);
         track.requestFrame();
       } else growth.renderFrame(k);
-      busy(`${record ? 'Recording' : 'Playing'}: frame ${k + 1} of ${n}`);
+      if (k === 0) busy('Playing'); progress(`${record ? 'Recording' : 'Playing'}: frame ${k + 1} of ${n}`);
       const wait = 1000 / growth.o.fps - (performance.now() - t0);
       await new Promise(r => setTimeout(r, Math.max(0, wait)));
     }
@@ -902,11 +908,11 @@ function redraw() {
   else if (v.data) v.build(false);
 }
 onLook(() => redraw());
-const LOOK_SLIDERS = { lkRough: 'roughness', lkCoat: 'clearcoat', lkEnv: 'env', lkMetal: 'metalness', lkKey: 'key', lkFill: 'fill' };
+const LOOK_SLIDERS = { lkRough: 'roughness', lkCoat: 'clearcoat', lkEnv: 'env', lkMetal: 'metalness', lkKey: 'key', lkFill: 'fill', lkFog: 'fog', lkAO: 'ao', lkShadow: 'shadows' };
 function syncLookUI() {
   document.querySelectorAll('input[name=finish]').forEach(r => (r.checked = r.value === LOOK.finish));
   document.querySelectorAll('input[name=bg]').forEach(r => (r.checked = r.value === LOOK.bg));
-  for (const [id, k] of Object.entries(LOOK_SLIDERS)) $(id).value = LOOK[k];
+  for (const [id, k] of Object.entries(LOOK_SLIDERS)) $(id).value = LOOK[k] ?? 0;
   $('lkDir').value = LOOK.lightDir.join(',');
   $('lkBg').value = LOOK.background; $('background').value = LOOK.background;
   $('lkText').value = LOOK.text; $('lkOutline').value = LOOK.outline; $('lkCell').value = LOOK.cellLines;
@@ -1250,7 +1256,9 @@ window.mofTilerAPI = {
   figure.list() (sync) | figure.remove(i) | figure.clear() | figure.open() | figure.close()
   figure.export(fmt='pdf'|'svg'|'png', {dpi}) -> {name, type, bytes, base64}
   figure.methods() (sync)                   methods text for every panel, for the SI
-  methods(): a methods paragraph for the SI describing the current view (sync)`,
+  methods(): a methods paragraph for the SI describing the current view (sync)
+  project.save() -> file | project.data() (sync) | project.open(jsonText | object | url)
+  video({motion:'spin'|'rock', degrees, seconds, fps, w, h, labels}) -> {name, type, bytes, base64}`,
   state: () => ({
     mode, loaded: { structure: st?.name || null, tiling: v.data?.name || null, signature: v.data?.signature || null, crystal: cry?.name || null },
     view: { ortho: v.camera.ortho, locked: !!v.lock, heightAngstrom: +v.visibleHeight().toFixed(2), kind: mode === 'crystal' ? viewKind : mode },
@@ -1355,3 +1363,189 @@ function methodsText() {
   if (mode === 'atoms' && st) return `The structure of ${st.name} is drawn with ${tool} from its CIF${st.history?.length ? ` after ${st.history.length} recorded clean-up edits (listed in the exported CIF)` : ''}, with ${proj}.`;
   return '';
 }
+
+
+// ------------------------------------------------------------ project files
+// One file with everything needed to reopen a figure later: the structure with its clean-up
+// history, the tiling, every setting in the panels and menus, the look, the camera, the crystal
+// rates, the surface being shown and the figure's panels.
+const PROJECT_FORMAT = 'mof-tiler-project/1';
+function uiState() {
+  const values = {}, radios = {};
+  document.querySelectorAll('#panel input[id], #panel select[id], .toolbar input[id], .toolbar select[id]').forEach(el => {
+    if (el.type === 'file' || el.type === 'radio') return;
+    values[el.id] = el.type === 'checkbox' ? el.checked : el.value;
+  });
+  document.querySelectorAll('#panel input[type=radio]:checked, .toolbar input[type=radio]:checked').forEach(el => (radios[el.name] = el.value));
+  return { values, radios };
+}
+function setUiState({ values = {}, radios = {} }) {
+  for (const [id, x] of Object.entries(values)) {
+    const el = $(id); if (!el) continue;
+    if (el.type === 'checkbox') el.checked = !!x;
+    else if (el.tagName === 'SELECT' && ![...el.options].some(o => o.value === String(x))) continue;
+    else el.value = x;
+  }
+  for (const [name, x] of Object.entries(radios)) {
+    const el = document.querySelector(`input[type=radio][name="${name}"][value="${x}"]`); if (el) el.checked = true;
+  }
+}
+function projectData() {
+  const c = v.camera, t = v.controls.target;
+  return {
+    format: PROJECT_FORMAT, saved: new Date().toISOString(), app: window.mofTilerAPI?.version,
+    mode, viewKind, ui: uiState(), look: { ...LOOK },
+    structure: st ? st.toData() : null, elementColors: { ...elementColors },
+    tiling: v.data ? { scene: v.data, opts: { ...v.opts } } : null,
+    net: { typeColors: { ...nTypeColors } },
+    crystal: cry ? { name: cry.name, labels: cry.families.map(f => f.label), mult: cry.mult, colors: cry.colors, view: cry.view || null } : null,
+    surface: surf && viewKind === 'surface' ? { fam: surf.fam, termIndex: surf.termIndex, view: surf.view } : null,
+    camera: { position: c.position.toArray(), target: t.toArray(), fov: c.fov, zoom: c.zoom, ortho: c.ortho,
+      lock: v.lock ? { dir: v.lock.dir.toArray(), height: v.lock.height } : null },
+    figure: { o: fig.o, panels: fig.panels },
+  };
+}
+async function openProject(p) {
+  if (typeof p === 'string') p = JSON.parse(p);
+  if (p.format !== PROJECT_FORMAT) throw new Error('not a mof-tiler project file');
+  busy('Opening the project');
+  // wait for the work this starts (our own busy badge stays up)
+  const settle = async () => { await nextFrame(); while (busyDepth > 1) await new Promise(r => setTimeout(r, 50)); await nextFrame(); };
+  try {
+    setLook(p.look || {}); syncLookUI();
+    setUiState(p.ui || {});
+    // structure (with its edit history, so undo still works)
+    st = p.structure ? Structure.fromData(p.structure) : null;
+    elementColors = p.elementColors || {}; sel = new Set();
+    // tiling: the scene, then its options (colours, hidden tiles, cluster)
+    if (p.tiling) {
+      showScene(p.tiling.scene, true);
+      Object.assign(v.opts, p.tiling.opts);
+      $('types').querySelectorAll('.type').forEach((row, i) => {
+        const [cb, col, ts] = row.querySelectorAll('input');
+        cb.checked = !v.opts.hidden.includes(i); col.value = v.opts.colors[i] || col.value;
+        ts.value = i in (v.opts.typeShells || {}) ? v.opts.typeShells[i] : '';
+      });
+      syncTiling(); tileRefresh();
+    } else v.data = null;
+    nTypeColors = p.net?.typeColors || {};
+    atomsAvailability?.();
+    // mode; Crystal recomputes the faces, then takes the saved rates and colours
+    setMode(p.mode || 'atoms');
+    await settle();
+    if (p.mode === 'crystal' && p.crystal) {
+      for (let k = 0; k < 600 && !cry?.shape; k++) await new Promise(r => setTimeout(r, 100));
+      if (cry) {
+        p.crystal.labels.forEach((lab, j) => {
+          const i = cry.families.findIndex(f => f.label === lab);
+          if (i >= 0) { cry.mult[i] = p.crystal.mult[j]; cry.colors[i] = p.crystal.colors[j]; }
+        });
+        cry.view = p.crystal.view || undefined;
+        $('families').dataset.key = ''; drawCrystal(false);
+        if (p.surface) {
+          openSurface(p.surface.fam); await settle();
+          surf.termIndex = p.surface.termIndex; $('sfTerm').value = p.surface.termIndex; surf.view = p.surface.view; drawSurface(false);
+        }
+      }
+    }
+    // camera, projection and lock
+    const cam = p.camera;
+    if (cam) {
+      $('vOrtho').checked = !!cam.ortho; v.camera.zoom = 1; v.setOrtho(!!cam.ortho);
+      v.camera.position.fromArray(cam.position); v.controls.target.fromArray(cam.target);
+      v.camera.fov = cam.fov; v.camera.zoom = cam.zoom || 1; v.camera.updateProjectionMatrix(); v.controls.update();
+      v.lock = cam.lock ? { dir: new THREE_V(...cam.lock.dir), height: cam.lock.height } : null; $('vLock').checked = !!cam.lock;
+      if (v.split) v.followCamera();
+      v.render();
+    }
+    // figure
+    if (p.figure) { Object.assign(fig.o, p.figure.o); fig.panels = p.figure.panels || []; figUI.refresh(); figCount(); }
+    saveLabels(); imgInfo(); updateEmpty();
+    toast(`Opened the project (saved ${new Date(p.saved).toLocaleString()})`, 4000);
+  } finally { done(); }
+}
+const projectName = () => (st?.name || v.data?.name || cry?.name || 'figure') + '.moftiler.json';
+$('mSaveProject').onclick = () => { $('fileMenu').open = false; download(JSON.stringify(projectData()), projectName(), 'application/json'); toast(`Saved ${projectName()}`); };
+$('mOpenProject').onclick = () => { $('fileMenu').open = false; $('projFile').click(); };
+$('projFile').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { await openProject(await f.text()); } catch (err) { toast('Could not open: ' + err.message, 6000); } e.target.value = ''; };
+window.mofTilerAPI.project = {
+  save: async () => fileOut({ name: projectName(), type: 'application/json', data: JSON.stringify(projectData()) }),
+  data: () => projectData(),
+  async open(p) { if (typeof p === 'string' && !p.trim().startsWith('{')) p = await (await fetch(p)).text(); await openProject(p); await idle(); return window.mofTilerAPI.state(); },
+};
+
+
+// ------------------------------------------------------------ turntable videos of any view
+// The camera turns about the view's own vertical axis through the orbit target: a full spin,
+// or rocking back and forth. Labels (legend, scale bar, axes, face indices) move with the view.
+const VIDEO_DEFAULTS = { motion: 'spin', degrees: 360, seconds: 8, fps: 30, w: 1920, h: 1080, labels: true, labelPt: 16 };
+let vidStop = false;
+function videoOptions() {
+  const [w, h] = $('vdRes').value.split('x').map(Number);
+  return { motion: document.querySelector('input[name=vdMotion]:checked').value, degrees: +$('vdDeg').value, seconds: +$('vdSec').value,
+    fps: 30, w, h, labels: $('vdLabels').checked, labelPt: +$('vdPt').value };
+}
+function turntable(o) {
+  o = { ...VIDEO_DEFAULTS, ...o };
+  const c = v.camera, t = v.controls.target.clone();
+  const start = { pos: c.position.clone(), up: c.up.clone() };
+  const axis = new THREE_V(0, 1, 0).applyQuaternion(c.quaternion).normalize();
+  const offset = c.position.clone().sub(t);
+  const n = Math.max(2, Math.round(o.seconds * o.fps));
+  const angleAt = k => {
+    const f = k / n;
+    return (o.motion === 'rock' ? (o.degrees / 2) * Math.sin(2 * Math.PI * f) : o.degrees * f) * Math.PI / 180;
+  };
+  const place = k => {
+    const q = new THREE_Q().setFromAxisAngle(axis, angleAt(k));
+    c.position.copy(t).add(offset.clone().applyQuaternion(q));
+    c.up.copy(axis); c.lookAt(t); c.updateMatrixWorld();
+    if (v.split) v.followCamera();
+  };
+  const restore = () => { c.position.copy(start.pos); c.up.copy(start.up); v.controls.update(); if (v.split) v.followCamera(); v.render(); };
+  const canvas = document.createElement('canvas');
+  const frame = k => {
+    place(k);
+    v.renderImage(o.w, o.h, canvas);
+    if (o.labels) {
+      const r = v.vectorize(o.w, o.h, (project, view) => labelContext(project, view), { prims: false });
+      const ctx = { W: r.W, H: r.H, ...r.extra };
+      const lo = labelOpts();
+      drawPrims(canvas.getContext('2d'), annotationPrims(ctx, { x: 0, y: 0, w: o.w, h: o.h },
+        { ...lo, fontPt: o.labelPt * o.w / 960, background: LOOK.transparent ? null : LOOK.background }));
+    }
+    return canvas;
+  };
+  return { n, o, frame, place, restore };
+}
+async function recordTurntable(o) {
+  if (!hasContent()) throw new Error('nothing to show yet');
+  const tt = turntable(o);
+  vidStop = false;
+  busy('Recording the turntable');
+  try {
+    return await encodeMP4(tt.n, tt.o.fps, tt.o.w, tt.o.h, async k => tt.frame(k), k => progress(`Recording: frame ${k + 1} of ${tt.n}`), () => vidStop);
+  } finally { tt.restore(); done(); }
+}
+async function previewTurntable(o) {
+  const tt = turntable(o);
+  vidStop = false;
+  try {
+    for (let k = 0; k < tt.n && !vidStop; k++) {
+      const t0 = performance.now();
+      tt.place(k); v.render();
+      await new Promise(r => setTimeout(r, Math.max(0, 1000 / tt.o.fps - (performance.now() - t0))));
+    }
+  } finally { tt.restore(); }
+}
+const vidName = o => `${exportBase()}-${o.motion === 'rock' ? 'rock' : 'turntable'}.mp4`;
+$('vdPlay').onclick = () => { $('videoMenu').open = false; previewTurntable(videoOptions()); };
+$('vdStop').onclick = () => (vidStop = true);
+$('vdRec').onclick = async () => {
+  $('videoMenu').open = false;
+  const o = videoOptions();
+  try { const blob = await recordTurntable(o); download(blob, vidName(o), 'video/mp4'); toast(`Saved ${vidName(o)}`); }
+  catch (err) { toast('Could not record: ' + err.message, 6000); }
+};
+document.querySelectorAll('input[name=vdMotion]').forEach(r => (r.onchange = () => { $('vdDeg').value = r.value === 'rock' ? 40 : 360; }));
+window.mofTilerAPI.video = async (o = {}) => { await idle(); const blob = await recordTurntable(o); return fileOut({ name: vidName({ ...VIDEO_DEFAULTS, ...o }), type: 'video/mp4', data: blob }); };

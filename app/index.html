@@ -211,6 +211,12 @@
           <label class="field"><span>Fill light</span><input id="lkFill" type="range" min="0" max="1.5" step="0.05"></label>
           <label class="field"><span>Light from</span><select id="lkDir"><option value="0.4,0.6,1">Upper left (default)</option><option value="-0.4,0.6,1">Upper right</option><option value="0,0.2,1">Front</option><option value="0,1,0.4">Above</option><option value="1,0.3,0.4">Side</option></select></label>
         </section>
+        <section class="card"><h3>Depth</h3>
+          <label class="field"><span>Fog (depth cueing)</span><input id="lkFog" type="range" min="0" max="1" step="0.05"></label>
+          <label class="field"><span>Ambient occlusion</span><input id="lkAO" type="range" min="0" max="1" step="0.05"></label>
+          <label class="field"><span>Shadows</span><input id="lkShadow" type="range" min="0" max="1" step="0.05"></label>
+          <div class="hint">Fog fades the far side towards the background; ambient occlusion darkens crevices and contacts; shadows come from the key light (try Light from: Above or Side). They help dense clusters and big structures read as 3D. Ambient occlusion is the slowest and is not drawn in vector files.</div>
+        </section>
         <section class="card"><h3>Background</h3>
           <div class="seg wrap" role="radiogroup">
             <input type="radio" name="bg" id="bgWhite" value="white"><label for="bgWhite">White</label>
@@ -368,6 +374,22 @@
         <button class="btn primary" id="png" style="justify-content:center">Save PNG</button>
       </div>
     </details>
+    <details class="viewmenu" id="videoMenu">
+      <summary class="btn" title="A turning video of this view, for talks">Video ▾</summary>
+      <div class="viewpanel" style="width:280px">
+        <div class="seg" role="radiogroup" aria-label="Motion">
+          <input type="radio" name="vdMotion" id="vdSpin" value="spin" checked><label for="vdSpin">Spin</label>
+          <input type="radio" name="vdMotion" id="vdRock" value="rock"><label for="vdRock">Rock</label>
+        </div>
+        <label class="field"><span>Turn (degrees)</span><input id="vdDeg" type="number" min="5" max="1080" step="5" value="360" style="width:72px"></label>
+        <label class="field"><span>Length (s)</span><input id="vdSec" type="number" min="1" max="120" value="8" style="width:72px"></label>
+        <label class="field"><span>Size</span><select id="vdRes"><option value="1280x720">1280 × 720</option><option value="1920x1080" selected>1920 × 1080</option><option value="3840x2160">3840 × 2160</option><option value="1080x1080">1080 × 1080</option></select></label>
+        <label class="check"><input type="checkbox" id="vdLabels" checked> Labels (as set in Image ▾)</label>
+        <label class="field"><span>Label size (slide pt)</span><input id="vdPt" type="number" min="6" max="60" value="16" style="width:72px"></label>
+        <div class="row" style="gap:6px"><button class="btn" id="vdPlay">Preview</button><button class="btn primary" id="vdRec">Record MP4</button><button class="btn" id="vdStop">Stop</button></div>
+        <div class="hint">Turns about the view's vertical axis, through the centre of the view. Spin loops seamlessly; Rock swings back and forth. Set up the view, look and labels first; a cluster cut away at the front shows its open side as it turns (Tiles → Cluster).</div>
+      </div>
+    </details>
     <button class="btn" id="addPanel" title="Add this view to the figure as the next panel"><svg class="ic" viewBox="0 0 24 24"><path d="M3 4h8v8H3z M13 4h8v8h-8z M3 14h8v6H3z M17 14v6 M14 17h6"/></svg>Add to figure</button>
     <button class="btn" id="openFigure" title="Arrange panels into a figure for a paper or a slide">Figure<span class="count" id="figCount"></span></button>
     <details class="viewmenu" id="fileMenu">
@@ -375,7 +397,10 @@
       <div class="viewpanel menu" role="menu">
         <button class="mitem" id="mOpenCif">Open CIF…<small>a crystal structure, any space group</small></button>
         <button class="mitem" id="mOpenScene">Open tiling…<small>a scene.json made by the engine</small></button>
+        <button class="mitem" id="mOpenProject">Open project…<small>a .moftiler.json saved here: everything as you left it</small></button>
+        <input type="file" id="projFile" accept=".json" hidden>
         <hr>
+        <button class="mitem" id="mSaveProject">Save project<small>structure, tiling, settings, look, view and figure in one file</small></button>
         <button class="mitem" id="mSaveCif" aria-disabled="true">Save cleaned CIF<small>P1, with your edits listed at the top</small></button>
       </div>
     </details>

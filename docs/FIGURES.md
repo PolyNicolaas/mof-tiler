@@ -111,6 +111,39 @@ Journal widths come from the publishers' guidelines:
 | Science | 5.7 cm | 12.1 / 18.4 cm |
 | Cell Press | 8.5 cm | 17.4 cm |
 
+### 6. Turntable videos (Video ▾)
+
+Any view can be recorded turning about its own vertical axis, through the centre of the view:
+
+- **Spin** turns 360° (or any angle) and loops seamlessly.
+- **Rock** swings back and forth.
+
+You set the length and size (720p up to 4K, or square). The labels turn with the view. The
+file is an MP4 of exactly the set length, ready for PowerPoint or Keynote. **Preview** plays
+it in the window first. For a cut-away cluster, untick **Tiles → Cluster → Cut away the front
+half**, or you will see its open side as it turns. Growth videos are separate (**Crystal →
+Grow**).
+
+### 7. Depth: fog, ambient occlusion, shadows (Look → Depth)
+
+- **Fog** fades the far side towards the background, so the front reads first.
+- **Ambient occlusion** darkens crevices and contacts, so packed cages and atoms look solid.
+- **Shadows** are cast by the key light. They are most visible with **Light from: Above** or
+  **Side**.
+
+All three apply to the view, PNGs, figure image panels and videos. Fog also tints vector
+files. Ambient occlusion and shadows need the rendered image, so use an image panel or a PNG
+to keep them.
+
+### 8. Projects (File ▾)
+
+**Save project** writes one `.moftiler.json` file. It holds the structure (with its clean-up
+history, so undo still works), the tiling, every panel and menu setting, the look, labels,
+camera, projection and lock, the crystal rates, the surface being shown, and the figure's
+panels and layout. **Open project** puts everything back as it was, so a figure can be
+changed months later or handed to a colleague. Licensed CIFs end up inside the project
+file, so share it under the same terms as the CIF.
+
 ### Tips
 
 - For a series (MOF A vs B, or rates before and after a modulator), set one view, turn on
@@ -195,6 +228,8 @@ with MofTiler() as app:
 | `figure.list()`, `figure.remove(i)`, `figure.clear()` | Manage panels |
 | `figure.export(fmt, {dpi})` | The composed figure: PDF, SVG or PNG |
 | `figure.methods()`, `methods()` | Methods paragraphs (per panel, or for the current view) |
+| `video({motion, degrees, seconds, fps, w, h, labels, labelPt})` | Turntable MP4 of the current view (`motion`: 'spin' or 'rock') |
+| `project.save()`, `project.data()`, `project.open(text │ object │ url)` | Save or reopen everything |
 
 Older objects still work: `mofTiler` (the viewer), `mofTilerCrystal`, `mofTilerSurface`,
 `mofTilerGrowth` (growth videos, see `engine/test/growth_video.py`) and `mofTilerUI`.
@@ -215,7 +250,8 @@ Older objects still work: `mofTiler` (the viewer), `mofTilerCrystal`, `mofTilerS
   shapes are drawn back to front. Overlapping see-through tiles or a surface plane cutting
   through atoms can be ordered slightly wrongly; use **Embedded image** for those panels.
 - **Vector shading is approximate.** One light, a gradient per sphere and stick, and no
-  reflections. For the glossy look, use PNG or an image panel.
+  reflections, ambient occlusion or shadows (fog is kept). For the glossy look, use PNG or an
+  image panel.
 - **Fonts.** PDFs use the standard Helvetica fonts without embedding them (every PDF reader
   has them). If a journal insists on embedded fonts, open the PDF in Illustrator or Inkscape
   and save it again, or submit the PNG.

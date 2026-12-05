@@ -14,6 +14,42 @@ import { RoomEnvironment } from './vendor/RoomEnvironment.js';
 import { buildStructure, ATOM_DEFAULTS } from './atomsView.js';
 import { buildNet, NET_DEFAULTS } from './netView.js';
 import { sceneToPrims } from './vector.js';
+import { EffectComposer } from './vendor/post/EffectComposer.js';
+import { RenderPass } from './vendor/post/RenderPass.js';
+import { GTAOPass } from './vendor/post/GTAOPass.js';
+import { OutputPass } from './vendor/post/OutputPass.js';
+
+// Khronos PBR Neutral tone mapping (as three.js applies it) of a grey level, and its inverse,
+// so a background seen through the post-processing keeps its exact colour.
+function neutral3([r, g, b]) {
+  const x = Math.min(r, g, b), off = x < 0.08 ? x - 6.25 * x * x : 0.04;
+  let c = [r - off, g - off, b - off];
+  const peak = Math.max(...c), start = 0.76, d = 0.24;
+  if (peak < start) return c;
+  const np = 1 - d * d / (peak + d - start);
+  c = c.map(v => v * np / peak);
+  const t = 1 - 1 / (0.15 * (peak - np) + 1);
+  return c.map(v => v + (np - v) * t);
+}
+function untonemapped(color) {
+  const want = [color.r, color.g, color.b];
+  let x = want.slice();
+  const err = z => { const y = neutral3(z); return Math.max(...y.map((v, i) => Math.abs(v - want[i]))); };
+  for (let it = 0; it < 400; it++) {
+    const y = neutral3(x);
+    x = x.map((v, i) => Math.min(1e4, Math.max(0, v + (want[i] - y[i]) * (0.5 + v))));
+  }
+  if (err(x) > 0.005) {
+    // bright tints cannot be reached exactly (the curve desaturates highlights): take the
+    // closest scaled copy of the colour instead
+    let best = want, be = err(want);
+    for (let k = 0; k <= 400; k++) { const sc = Math.pow(10, k / 100); const z = want.map(v => v * sc); const e = err(z); if (e < be) { be = e; best = z; } }
+    x = best;
+  }
+  // the clear value reaches the render target as its sRGB-encoded numbers, so give the
+  // colour whose sRGB encoding is the value that tone-maps to the wanted (linear) colour
+  return new THREE.Color().setRGB(x[0], x[1], x[2], THREE.SRGBColorSpace);
+}
 
 // A camera that can draw with or without perspective. In orthographic mode the visible
 // height at the orbit target is the same as in perspective, so switching keeps the framing;
@@ -579,11 +615,79 @@ export class Viewer {
     this.controls.update();
   }
 
+  // ---------------------------------------------------------------- depth cues (Look: fog, ambient occlusion, shadows)
+  bounds() {
+    const box = new THREE.Box3().setFromObject(this.group);
+    if (box.isEmpty()) return null;
+    return box.getBoundingSphere(new THREE.Sphere());
+  }
+  depthCues(scene, camera, sphere) {
+    const L = LOOK;
+    // fog: far parts fade towards the background (depth cueing)
+    if (L.fog > 0 && sphere) {
+      const d = camera.position.distanceTo(sphere.center), R = sphere.radius;
+      const near = d - R, far = near + 2 * R / (0.9 * L.fog);
+      if (!scene.fog) scene.fog = new THREE.Fog(L.background, near, far);
+      scene.fog.color.set(L.background); scene.fog.near = near; scene.fog.far = far;
+      scene.traverse(o => { if (o.material?.isLineMaterial && !o.material.fog) { o.material.fog = true; o.material.needsUpdate = true; } });
+    } else scene.fog = null;
+  }
+  shadows(sphere) {
+    const L = LOOK, r = this.renderer, on = L.shadows > 0 && !!sphere && !L.flat;
+    r.shadowMap.enabled = on; r.shadowMap.type = THREE.PCFSoftShadowMap;
+    const light = this.headlight;
+    light.castShadow = on;
+    if (!on) return;
+    if (!this.lightTarget) { this.lightTarget = new THREE.Object3D(); this.scene.add(this.lightTarget); light.target = this.lightTarget; }
+    this.lightTarget.position.copy(sphere.center); this.lightTarget.updateMatrixWorld();
+    this.camera.updateMatrixWorld(); light.updateMatrixWorld();
+    const lp = new THREE.Vector3().setFromMatrixPosition(light.matrixWorld);
+    const R = sphere.radius * 1.05, dist = lp.distanceTo(sphere.center);
+    const sc = light.shadow.camera;
+    sc.left = -R; sc.right = R; sc.top = R; sc.bottom = -R; sc.near = Math.max(0.01, dist - R * 1.5); sc.far = dist + R * 1.5; sc.updateProjectionMatrix();
+    light.shadow.intensity = L.shadows;
+    light.shadow.radius = 4; light.shadow.bias = -0.0004; light.shadow.normalBias = R * 0.004;
+    const size = this.exporting ? 4096 : 2048;
+    if (light.shadow.mapSize.x !== size) { light.shadow.mapSize.set(size, size); light.shadow.map?.dispose(); light.shadow.map = null; }
+    this.group.traverse(o => { if (o.isMesh) { const solid = !(o.material?.transparent) && !o.material?.isMeshBasicMaterial && !o.isLineSegments2; o.castShadow = solid; o.receiveShadow = solid; } });
+  }
+  renderMain() {
+    const r = this.renderer, L = LOOK;
+    if (!(L.ao > 0) || L.flat) { r.render(this.scene, this.camera); return; }
+    const size = r.getDrawingBufferSize(new THREE.Vector2());
+    if (!this.post) {
+      const c = new EffectComposer(r);
+      const gtao = new GTAOPass(this.scene, this.camera, size.x, size.y);
+      gtao.output = GTAOPass.OUTPUT.Default;
+      c.addPass(new RenderPass(this.scene, this.camera)); c.addPass(gtao); c.addPass(new OutputPass());
+      this.post = { c, gtao, w: 0, h: 0 };
+    }
+    const P = this.post;
+    if (P.w !== size.x || P.h !== size.y) { P.c.setPixelRatio(1); P.c.setSize(size.x, size.y); P.w = size.x; P.h = size.y; }
+    const persp = this.camera.isPerspectiveCamera ? 1 : 0;
+    for (const m of [P.gtao.gtaoMaterial, P.gtao.depthRenderMaterial].filter(Boolean)) if (m.defines.PERSPECTIVE_CAMERA !== persp) { m.defines.PERSPECTIVE_CAMERA = persp; m.needsUpdate = true; }
+    const R = this.lastSphere ? this.lastSphere.radius : 10;
+    P.gtao.updateGtaoMaterial({ radius: R * 0.15, distanceExponent: 1, thickness: R * 0.1, scale: 1.6, samples: 16 });
+    P.gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
+    P.gtao.blendIntensity = Math.min(1, L.ao);
+    // the composer tone-maps the background too: clear with the colour that maps back to it
+    const old = r.getClearColor(new THREE.Color()), oldA = r.getClearAlpha();
+    r.setClearColor(this.bgFix === false ? old : untonemapped(old), oldA);
+    P.c.render();
+    r.setClearColor(old, oldA);
+  }
+
   render() {
     const r = this.renderer;
     if (this.camera.ortho) this.camera.updateProjectionMatrix();
     if (this.onRender) try { this.onRender(); } catch (e) { console.warn(e); }
-    if (!this.split) { r.setScissorTest(false); r.render(this.scene, this.camera); return; }
+    const cues = LOOK.fog > 0 || LOOK.shadows > 0 || LOOK.ao > 0;
+    const sphere = cues ? this.bounds() : null;
+    this.lastSphere = sphere;
+    this.depthCues(this.scene, this.camera, sphere);
+    this.shadows(sphere);
+    if (!this.split) { r.setScissorTest(false); this.renderMain(); return; }
+    this.depthCues(this.scene2, this.camera2, sphere && new THREE.Box3().setFromObject(this.group2).getBoundingSphere(new THREE.Sphere()));
     const size = r.getDrawingBufferSize(new THREE.Vector2());
     const pr = r.getPixelRatio();
     const w = size.x / pr, h = size.y / pr, half = w / 2;
@@ -632,7 +736,7 @@ export class Viewer {
   }
 
   // render at an exact size in pixels (the view is framed the same, with the aspect of the output)
-  renderImage(width, height) {
+  renderImage(width, height, canvas = null) {
     const r = this.renderer, gl = r.getContext();
     const max = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), gl.getParameter(gl.MAX_TEXTURE_SIZE));
     if (width > max || height > max) throw new Error(`largest size this graphics card can draw is ${max} × ${max} pixels`);
@@ -640,6 +744,7 @@ export class Viewer {
     const w0 = this.container.clientWidth || 800, h0 = this.container.clientHeight || 800;
     const res = new THREE.Vector2(); 
     r.setPixelRatio(1); r.setSize(width, height, false);
+    this.exporting = true;
     this.camera.aspect = width / height;
     // keep what fits on screen in the picture: widen the field of view for taller outputs
     const oldFov = this.camera.fov;
@@ -653,9 +758,12 @@ export class Viewer {
     for (const m of this.lineMaterials) { m.resolution.set(width, height); m.linewidth = this.opts.edgeWidth * scale; }
     if (this.split) this.followCamera();
     this.render();
-    const url = r.domElement.toDataURL('image/png');
+    let url = null;
+    if (canvas) { canvas.width = width; canvas.height = height; const g = canvas.getContext('2d'); g.clearRect(0, 0, width, height); g.drawImage(r.domElement, 0, 0); }
+    else url = r.domElement.toDataURL('image/png');
     this.camera.fov = oldFov; this.camera.aspect = oldAspect; this.camera.updateProjectionMatrix();
     if (this.split) this.followCamera();
+    this.exporting = false;
     r.setPixelRatio(oldRatio); r.setSize(w0, h0, false);
     for (const m of this.lineMaterials) { m.resolution.set(w0, h0); m.linewidth = this.opts.edgeWidth; }
     this.render();

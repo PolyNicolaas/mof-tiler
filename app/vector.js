@@ -33,6 +33,7 @@ export function sceneToPrims(views, screenW) {
   const hl = 0.15 + 0.6 * (1 - Math.min(1, LOOK.roughness));
   for (const { scene, camera, rect } of views) {
     scene.updateMatrixWorld(true); camera.updateMatrixWorld(true);
+    const first = out.length;
     const V = camera.matrixWorldInverse, VP = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, V);
     const ortho = !!camera.isOrthographicCamera;
     const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).normalize();
@@ -169,6 +170,17 @@ export function sceneToPrims(views, screenW) {
         if (!inside(pp)) continue;
         const fill = lit(nrm, color, flat);
         out.push({ k: 'poly', pts: pp.map(p => [p.x, p.y]), fill, op, stroke: fill, sw: 0.35 * lineScale, sop: op, z: (pp[0].z + pp[1].z + pp[2].z) / 3 });
+      }
+    }
+    // fog (depth cueing): colours fade to the background with depth, as on screen
+    const F = scene.fog;
+    if (F) {
+      const fc = '#' + F.color.getHexString();
+      const t = z => Math.max(0, Math.min(1, (z - F.near) / (F.far - F.near)));
+      for (let i = first; i < out.length; i++) {
+        const p = out[i], f = t(p.z);
+        if (f <= 0) continue;
+        for (const k of ['fill', 'stroke', 'color']) if (p[k]) p[k] = mix(p[k], fc, f);
       }
     }
   }
@@ -475,4 +487,32 @@ export async function toPDF(prims, W, H, { background = null, title = 'mof-tiler
   const total = chunks.reduce((s, x) => s + x.length, 0), out = new Uint8Array(total);
   let p = 0; for (const x of chunks) { out.set(x, p); p += x.length; }
   return out;
+}
+
+// ------------------------------------------------------------ canvas (labels on video frames)
+// Draws flat shapes (no gradients, images or groups) onto a 2D canvas context.
+export function drawPrims(g, prims) {
+  for (const p of prims) {
+    g.save();
+    g.globalAlpha = p.op ?? 1;
+    switch (p.k) {
+      case 'poly': g.beginPath(); p.pts.forEach((q, i) => (i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]))); g.closePath(); g.fillStyle = p.fill; g.fill();
+        if (p.stroke) { g.strokeStyle = p.stroke; g.lineWidth = p.sw; g.stroke(); } break;
+      case 'circle': g.beginPath(); g.arc(p.x, p.y, p.r, 0, 2 * Math.PI); g.fillStyle = p.fill; g.fill(); break;
+      case 'line': g.beginPath(); g.moveTo(p.a[0], p.a[1]); g.lineTo(p.b[0], p.b[1]); g.strokeStyle = p.color; g.lineWidth = p.w; g.lineCap = 'round'; g.stroke(); break;
+      case 'rect': g.beginPath(); if (g.roundRect && p.rx) g.roundRect(p.x, p.y, p.w, p.h, p.rx); else g.rect(p.x, p.y, p.w, p.h);
+        if (p.fill) { g.fillStyle = p.fill; g.fill(); } if (p.stroke) { g.globalAlpha = 1; g.strokeStyle = p.stroke; g.lineWidth = p.sw || 1; g.stroke(); } break;
+      case 'text': {
+        const { pieces, bars } = layoutText(p);
+        for (const q of pieces) {
+          g.font = `${q.it ? 'italic ' : ''}${q.b ? 'bold ' : ''}${q.size}px ${FONT}`;
+          if (p.halo) { g.strokeStyle = p.halo; g.lineWidth = p.size * 0.28; g.lineJoin = 'round'; g.strokeText(q.t, q.x, q.y); }
+          g.fillStyle = p.color; g.fillText(q.t, q.x, q.y);
+        }
+        for (const b of bars) { g.beginPath(); g.moveTo(b.x1, b.y); g.lineTo(b.x2, b.y); g.strokeStyle = p.color; g.lineWidth = b.w; g.stroke(); }
+        break;
+      }
+    }
+    g.restore();
+  }
 }

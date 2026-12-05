@@ -43,6 +43,9 @@ export const LOOK_DEFAULTS = {
   outline: '#111111',   // outlines of tiles and crystals
   cellLines: '#666666', // unit-cell box
   palette: 'classic',
+  fog: 0,               // depth cueing: far parts fade to the background (0-1)
+  ao: 0,                // ambient occlusion: shade crevices and contacts (0-1)
+  shadows: 0,           // shadows cast by the key light (0-1)
 };
 
 export const LOOK = { ...LOOK_DEFAULTS };
