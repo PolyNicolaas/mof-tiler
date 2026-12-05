@@ -420,8 +420,15 @@ function showScene(data, stay = false) {
   data.types.forEach((ty, i) => {
     const row = document.createElement('label'); row.className = 'type';
     row.innerHTML = `<input type="checkbox" checked><input type="color" value="${v.opts.colors[i]}">` +
-      `<span><span class="mono">${ty.symbol}</span> <span class="hint">×${ty.count}</span></span>`;
-    const [cb, col] = row.querySelectorAll('input');
+      `<span><span class="mono">${ty.symbol}</span> <span class="hint">×${ty.count}</span></span>` +
+      `<input type="number" class="tshell" min="0" max="12" placeholder="all" title="With shells: draw this type only up to this shell (blank: all)">`;
+    const [cb, col, ts] = row.querySelectorAll('input');
+    ts.value = i in (v.opts.typeShells || {}) ? v.opts.typeShells[i] : '';
+    ts.onchange = () => withBusy('Building the cluster', () => {
+      const t = { ...(v.opts.typeShells || {}) };
+      if (ts.value === '') delete t[i]; else t[i] = +ts.value;
+      v.set({ typeShells: t });
+    });
     cb.onchange = () => v.set({ hidden: cb.checked ? v.opts.hidden.filter(x => x !== i) : [...v.opts.hidden, i] });
     col.oninput = () => { const c = [...v.opts.colors]; c[i] = col.value; v.set({ colors: c }); };
     $('types').appendChild(row);

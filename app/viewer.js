@@ -29,6 +29,7 @@ export const DEFAULTS = {
   transparent: false,
   colors: null,         // per-type colours (defaults to PALETTE)
   hidden: [],           // tile types not drawn
+  typeShells: {},       // {type: n}: with shells, draw this type only up to shell n
   hiddenTiles: [],
   tileOpacity: 1,       // below 1, tiles are see-through (useful with atoms shown)
   showAtoms: false,     // draw the structure's atoms inside the shown tiles (same crystal frame only)      // individual tiles not drawn, as keys "tile@i,j,k" (tile index and cell shift)
@@ -134,7 +135,8 @@ export class Viewer {
     const ci = (ofType.length ? ofType : [0]).reduce((a, b) =>
       new THREE.Vector3(...d.tiles[a].center).length() <= new THREE.Vector3(...d.tiles[b].center).length() ? a : b);
     const center = new THREE.Vector3(...d.tiles[ci].center);
-    const R = o.radius * maxSize * 2;
+    // with shells, reach far enough for them (neighbouring tile centres are < ~1.5 sizes apart)
+    const R = Math.max(o.radius * maxSize * 2, o.shells > 0 ? maxSize * (1.5 * o.shells + 1) : 0);
     const n = A.map(a => Math.ceil(R / a.length()) + 1);
     const out = [];
     for (let i = -n[0]; i <= n[0]; i++) for (let j = -n[1]; j <= n[1]; j++) for (let k = -n[2]; k <= n[2]; k++) {
@@ -167,7 +169,11 @@ export class Viewer {
             if (!shell.has(j)) { shell.set(j, d); next.push(j); }
         frontier = next;
       }
-      sel = [...shell.keys()].map(i => out[i]);
+      // typeShells: {type: last shell} keeps a tile type only up to that shell, for
+      // 'onion' figures (small cages near the centre, large cages further out)
+      const ts = o.typeShells || {};
+      sel = [...shell.entries()].filter(([i, d]) => !(out[i].tile.type in ts) || d <= ts[out[i].tile.type])
+        .map(([i, d]) => ({ ...out[i], shell: d }));
     }
     if (o.cutFront && this.viewDir) {
       sel = sel.filter(inst => inst.dist < 1e-6 ||
@@ -349,14 +355,36 @@ export class Viewer {
       for (const f of t.faces) if (f.length === big)
         cands.push(f.reduce((a, p) => a.add(new THREE.Vector3(...p)), new THREE.Vector3()).multiplyScalar(1 / f.length));
     } else {
-      const count = new Map();
-      for (const f of t.faces) if (f.length === big) for (const p of f) {
+      // a true rotation axis of the centre tile, through a vertex, face centre or edge
+      // midpoint: the tile must map onto itself under rotation by 360/k degrees.
+      // 3-fold axes are preferred (the classic view), then the highest order.
+      const verts = [];
+      const seen = new Set();
+      for (const f of t.faces) for (const p of f) {
         const k = p.map(x => Math.round(x * 1000)).join(',');
-        count.set(k, (count.get(k) || { n: 0, p }));
-        count.get(k).n++;
+        if (!seen.has(k)) { seen.add(k); verts.push(new THREE.Vector3(...p).sub(c)); }
       }
-      const m = Math.max(...[...count.values()].map(v => v.n));
-      cands = [...count.values()].filter(v => v.n === m).map(v => new THREE.Vector3(...v.p));
+      const scale = Math.max(...verts.map(v => v.length()));
+      const tol = 1e-3 * scale;
+      const maps = (axis, k) => {
+        const q = new THREE.Quaternion().setFromAxisAngle(axis, 2 * Math.PI / k);
+        return verts.every(v => { const w = v.clone().applyQuaternion(q); return verts.some(u => u.distanceToSquared(w) < tol * tol); });
+      };
+      const dirs = [...verts];
+      for (const f of t.faces) {
+        dirs.push(f.reduce((a, p) => a.add(new THREE.Vector3(...p)), new THREE.Vector3()).multiplyScalar(1 / f.length).sub(c));
+        for (let i = 0; i < f.length; i++)
+          dirs.push(new THREE.Vector3(...f[i]).add(new THREE.Vector3(...f[(i + 1) % f.length])).multiplyScalar(0.5).sub(c));
+      }
+      let best = null;
+      for (const d of dirs) {
+        if (d.length() < tol) continue;
+        const axis = d.clone().normalize();
+        const order = [6, 4, 3, 2].find(k => maps(axis, k)) || 1;
+        const rank = (order === 3 ? 10 : order) ;
+        if (!best || rank > best.rank) best = { rank, axis };
+      }
+      cands = best ? [best.axis.clone().multiplyScalar(scale).add(c)] : [c.clone().add(new THREE.Vector3(0, 0, 1))];
     }
     const v = cands[which % cands.length].clone().sub(c).normalize();
     if (kind === 'antiface') v.negate();
