@@ -1,5 +1,6 @@
 // Atom-and-bond drawing for the viewer (instanced, so 50k+ atoms stay interactive).
 import * as THREE from './vendor/three.module.js';
+import { surface, LOOK } from './look.js';
 import { element } from './elements.js';
 
 export const ATOM_DEFAULTS = {
@@ -14,10 +15,7 @@ export const ATOM_DEFAULTS = {
 };
 
 function material(opts, color) {
-  const fade = (opts.atomOpacity ?? 1) < 0.999;
-  return new THREE.MeshPhysicalMaterial({ color, roughness: opts.roughness ?? 0.45, metalness: 0,
-    clearcoat: opts.clearcoat ?? 0.7, clearcoatRoughness: 0.12, envMapIntensity: opts.envIntensity ?? 0.55,
-    transparent: fade, opacity: opts.atomOpacity ?? 1, depthWrite: !fade });
+  return surface(color, { opacity: opts.atomOpacity ?? 1 });
 }
 
 // Build a THREE.Group for structure `st`; returns { group, pickables, center, radius }
@@ -112,7 +110,7 @@ export function buildStructure(st, o, selection = new Set()) {
     const corners = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0], [1, 0, 1], [0, 1, 1], [1, 1, 1]].map(c => c.map((x, d) => x * R[d]));
     const E = [[0, 1], [0, 2], [0, 3], [1, 4], [1, 5], [2, 4], [2, 6], [3, 5], [3, 6], [4, 7], [5, 7], [6, 7]];
     for (const [a, b] of E) pts.push(cart(corners[a]), cart(corners[b]));
-    group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: '#666666' })));
+    group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: LOOK.cellLines })));
   }
 
   const center = cart(o.repeat.map((x, d) => org[d] + x / 2));

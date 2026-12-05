@@ -13,6 +13,7 @@
 //   polyhedron - the faceted crystal
 import * as THREE from './vendor/three.module.js';
 import { wulffShape, planeNormal } from './morphology.js';
+import { surface, applyLighting, LOOK } from './look.js';
 
 export const GROWTH_DEFAULTS = {
   startCells: 1,          // nucleus diameter, in unit cells
@@ -104,8 +105,7 @@ export class Growth {
       v.opts.clipShape = null;
     } else {
       v.group.clear(); v.lineMaterials = [];
-      v.renderer.setClearColor(v.opts.background, v.opts.transparent ? 0 : 1);
-      v.scene.environment = v.envMap;
+      applyLighting(v);
     }
     // the centre of the crystal: the centre tile if a tiling is shown, else the origin
     const centre = v.data ? this._centre || (this._centre = v.clusterInstances().center.clone()) : new THREE.Vector3();
@@ -146,8 +146,7 @@ export class Growth {
       const x = A[0].clone().multiplyScalar(f.x).add(A[1].clone().multiplyScalar(f.y)).add(A[2].clone().multiplyScalar(f.z)).sub(centre);
       if (P.every(p => p.n.dot(x) <= p.d)) offsets.push(x);
     }
-    const mat = new THREE.MeshPhysicalMaterial({ color: this.o.cellColor, roughness: 0.5, clearcoat: 0.4,
-      transparent: opacity < 0.999, opacity, depthWrite: opacity >= 0.999 });
+    const mat = surface(this.o.cellColor, { opacity });
     const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, offsets.length));
     const m = new THREE.Matrix4();
     offsets.forEach((x, idx) => { m.makeTranslation(x.x, x.y, x.z); mesh.setMatrixAt(idx, m); });
@@ -173,12 +172,10 @@ export class Growth {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       geo.computeVertexNormals();
-      g.add(new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({ color: colors[fam], flatShading: true, side: THREE.DoubleSide,
-        roughness: 0.35, clearcoat: 0.7, clearcoatRoughness: 0.12, envMapIntensity: 0.55,
-        transparent: opacity < 0.999, opacity, depthWrite: opacity >= 0.999 })));
+      g.add(new THREE.Mesh(geo, surface(colors[fam], { flatShading: true, side: THREE.DoubleSide, opacity })));
     }
     const lg = new THREE.BufferGeometry().setFromPoints(seg);
-    g.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: '#111111', transparent: true, opacity })));
+    g.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: LOOK.outline, transparent: true, opacity })));
     return g;
   }
 }

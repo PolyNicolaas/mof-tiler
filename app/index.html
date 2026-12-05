@@ -65,6 +65,8 @@
         <button class="step crystal-only" data-step="faces" title="Growth faces and their rates"><svg class="ic" viewBox="0 0 24 24"><path d="M12 2l8 6-3 12H7L4 8z M4 8h16 M12 2v6 M7 20l5-12 5 12"/></svg><span class="cap">Faces</span></button>
         <button class="step crystal-only" data-step="grow" title="A video of the crystal growing, from a nucleus to microns"><svg class="ic" viewBox="0 0 24 24"><path d="M4 5h12v14H4z M16 9l5-3v12l-5-3"/></svg><span class="cap">Grow</span></button>
         <button class="step crystal-only" data-step="cstyle" title="How the crystal is drawn"><svg class="ic" viewBox="0 0 24 24"><path d="M15.5 3.5l5 5L9 20H4v-5z M13 6l5 5"/></svg><span class="cap">Style</span></button>
+        <span class="step-sep"></span>
+        <button class="step" data-step="look" title="Colours, sheen, lighting and background, for every view"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1.5-1.6 0-1.2-1-1.4-1-2.4 0-.8.6-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4-4-7.5-9-7.5z M7.5 11.5h.01 M10 7.5h.01 M14.5 7.5h.01"/></svg><span class="cap">Look</span></button>
         <button class="step tiles-only" data-step="texport" title="Style file"><svg class="ic" viewBox="0 0 24 24"><path d="M12 4v11 M8 11l4 4 4-4 M5 19h14"/></svg><span class="cap">Export</span></button>
       </div>
     </nav>
@@ -178,18 +180,61 @@
 
       <div class="page" data-page="style">
         <section class="card"><h3>Tiles</h3>
-          <div class="seg" role="radiogroup">
-            <input type="radio" name="material" id="matG" value="gloss" checked><label for="matG">Glossy</label>
-            <input type="radio" name="material" id="matM" value="matte"><label for="matM">Matte</label>
-          </div>
           <label class="field"><span>Tile scale</span><input id="shrink" type="range" min="0.6" max="1" step="0.01"></label>
           <label class="field"><span>Face bulge</span><input id="bulge" type="range" min="0" max="0.4" step="0.01"></label>
           <label class="field"><span>Outline width</span><input id="edgeWidth" type="range" min="0" max="6" step="0.25"></label>
-          <label class="field"><span>Outline colour</span><input id="edgeColor" type="color"></label>
           <label class="field"><span>Opacity</span><input id="tileOpacity" type="range" min="0.1" max="1" step="0.05" value="1"></label>
+          <div class="hint">Finish, lighting, background and outline colour: Look.</div>
         </section>
       </div>
 
+      <div class="page" data-page="look">
+        <section class="card"><h3>Finish</h3>
+          <div class="seg wrap" role="radiogroup" id="finishSeg">
+            <input type="radio" name="finish" id="fGlossy" value="glossy"><label for="fGlossy">Glossy</label>
+            <input type="radio" name="finish" id="fSatin" value="satin"><label for="fSatin">Satin</label>
+            <input type="radio" name="finish" id="fMatte" value="matte"><label for="fMatte">Matte</label>
+            <input type="radio" name="finish" id="fPlastic" value="plastic"><label for="fPlastic">Plastic</label>
+            <input type="radio" name="finish" id="fMetallic" value="metallic"><label for="fMetallic">Metallic</label>
+            <input type="radio" name="finish" id="fFlat" value="flat"><label for="fFlat">Flat</label>
+          </div>
+          <label class="field"><span>Roughness</span><input id="lkRough" type="range" min="0.05" max="1" step="0.01"></label>
+          <label class="field"><span>Varnish (clearcoat)</span><input id="lkCoat" type="range" min="0" max="1" step="0.01"></label>
+          <label class="field"><span>Reflections</span><input id="lkEnv" type="range" min="0" max="1.5" step="0.01"></label>
+          <label class="field"><span>Metalness</span><input id="lkMetal" type="range" min="0" max="1" step="0.01"></label>
+          <div class="hint">Applies to atoms, nets, tiles and crystals. Flat: no shading, colours exactly as chosen (schematics, slides).</div>
+        </section>
+        <section class="card"><h3>Lighting</h3>
+          <label class="field"><span>Key light</span><input id="lkKey" type="range" min="0" max="3" step="0.05"></label>
+          <label class="field"><span>Fill light</span><input id="lkFill" type="range" min="0" max="1.5" step="0.05"></label>
+          <label class="field"><span>Light from</span><select id="lkDir"><option value="0.4,0.6,1">Upper left (default)</option><option value="-0.4,0.6,1">Upper right</option><option value="0,0.2,1">Front</option><option value="0,1,0.4">Above</option><option value="1,0.3,0.4">Side</option></select></label>
+        </section>
+        <section class="card"><h3>Background</h3>
+          <div class="seg wrap" role="radiogroup">
+            <input type="radio" name="bg" id="bgWhite" value="white"><label for="bgWhite">White</label>
+            <input type="radio" name="bg" id="bgTr" value="transparent"><label for="bgTr">Transparent</label>
+            <input type="radio" name="bg" id="bgLight" value="light"><label for="bgLight">Light grey</label>
+            <input type="radio" name="bg" id="bgSlide" value="slide"><label for="bgSlide">Slide (dark)</label>
+            <input type="radio" name="bg" id="bgBlack" value="black"><label for="bgBlack">Black</label>
+          </div>
+          <label class="field"><span>Background colour</span><input id="lkBg" type="color"></label>
+          <label class="field"><span>Text and scale bar</span><input id="lkText" type="color"></label>
+        </section>
+        <section class="card"><h3>Lines</h3>
+          <label class="field"><span>Outlines (tiles, crystal)</span><input id="lkOutline" type="color"></label>
+          <label class="field"><span>Unit-cell box</span><input id="lkCell" type="color"></label>
+        </section>
+        <section class="card"><h3>Palette</h3>
+          <label class="field"><span>Colours</span><select id="lkPalette"></select></label>
+          <div id="lkSwatches" class="swatches"></div>
+          <button class="btn" id="lkApply">Apply to this view</button>
+          <div class="hint">Recolours the tile types, net vertex types or crystal faces of the current view. Single colours can still be changed in each list.</div>
+        </section>
+        <section class="card"><h3>Saved looks</h3>
+          <div class="row" style="gap:6px"><button class="btn" id="lkSave">Save look…</button><label class="btn">Load look… <input id="lkLoad" type="file" accept=".json" hidden></label><button class="btn" id="lkReset">Reset</button></div>
+          <div class="hint">A look file keeps finish, lighting, background, lines and palette, so a set of figures or slides match.</div>
+        </section>
+      </div>
       <div class="page" data-page="faces">
         <section class="card"><h3>Source</h3><div id="crySource" class="hint">Open a CIF (Atoms) or a tiling scene (Tiles) first.</div></section>
         <section class="card"><h3>Default growth rates</h3>
@@ -207,6 +252,7 @@
       <div class="page" data-page="grow">
         <section class="card"><h3>Growth</h3>
           <label class="field"><span>Nucleus (unit cells across)</span><input id="grStart" type="number" min="0.5" max="10" step="0.5" value="1"></label>
+          <label class="field"><span>Unit-cell bricks</span><input id="grBrick" type="color" value="#9ab7d8"></label>
           <label class="field"><span>Final size</span><select id="grEnd"><option value="1000">100 nm</option><option value="10000">1 µm</option><option value="100000" selected>10 µm</option><option value="1000000">100 µm</option></select></label>
           <div class="hint">Every face starts at the same distance and moves out at its rate (Faces panel). The view zooms out as the crystal grows: cages of the tiling, then unit cells, then the faceted crystal.</div>
         </section>

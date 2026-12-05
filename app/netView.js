@@ -1,6 +1,7 @@
 // Drawing a net: vertices as balls, edges as sticks, over a chosen number of unit cells.
 // Vertex numbers are kept (userData.vertexIndex) so the same vertex can be found in two drawings.
 import * as THREE from './vendor/three.module.js';
+import { surface, LOOK } from './look.js';
 
 export const NET_PALETTE = ['#1f5fbf', '#e8590c', '#2e9e45', '#8e44ad', '#c8102e', '#00a6a6', '#b58900', '#5c5c5c'];
 
@@ -17,7 +18,7 @@ export const NET_DEFAULTS = {
 };
 
 function material(color, o) {
-  return new THREE.MeshPhysicalMaterial({ color, roughness: 0.45, metalness: 0, clearcoat: o.clearcoat ?? 0.7, clearcoatRoughness: 0.12, envMapIntensity: 0.55 });
+  return surface(color);
 }
 
 export function typeColor(net, o, type) {
@@ -97,7 +98,7 @@ export function buildNet(net, opts = {}) {
     const R = o.repeat, pts = [];
     const C = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0], [1, 0, 1], [0, 1, 1], [1, 1, 1]].map(c => c.map((x, d) => x * R[d]));
     for (const [a, b] of [[0, 1], [0, 2], [0, 3], [1, 4], [1, 5], [2, 4], [2, 6], [3, 5], [3, 6], [4, 7], [5, 7], [6, 7]]) pts.push(cart(C[a]), cart(C[b]));
-    group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: '#9aa0a8' })));
+    group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: LOOK.cellLines })));
   }
   const center = cart(o.repeat.map(x => x / 2));
   const radius = cart(o.repeat).length() / 2 + rv * 2;

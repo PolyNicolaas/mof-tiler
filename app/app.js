@@ -4,6 +4,8 @@ import { readCIF, Structure } from './structure.js';
 import { element } from './elements.js';
 import { faceFamilies, defaultRates, wulffShape } from './morphology.js';
 import { Growth, scaleBar } from './growth.js';
+import { LOOK, LOOK_DEFAULTS, setLook, onLook, restoreLook, PALETTES, PALETTE_NAMES, paletteColors } from './look.js';
+restoreLook();
 
 const v = new Viewer(document.getElementById('view'));
 window.mofTiler = v;            // headless rendering and the agent drive this object
@@ -56,7 +58,7 @@ const labelList = (l, n = 8) => l.slice(0, n).join(', ') + (l.length > n ? ` …
 const TITLES = {
   open: ['Open', 'a CIF'], clean: ['Clean up', 'you decide every change'], size: ['Size', 'unit cells'],
   atoms: ['Atoms', 'how they are drawn'], colors: ['Colours', 'by element'], export: ['Export', ''],
-  faces: ['Faces', 'growth rates'], cstyle: ['Style', 'crystal'], grow: ['Grow', 'a video'],
+  faces: ['Faces', 'growth rates'], cstyle: ['Style', 'crystal'], grow: ['Grow', 'a video'], look: ['Look', 'colours, sheen, light'],
   scene: ['Tiling', 'from the engine'], types: ['Tiles', 'kinds of tile'], cluster: ['Cluster', 'what is shown'],
   style: ['Style', 'tiles and outlines'], texport: ['Export', ''],
   nscene: ['Open', 'a scene made from a CIF'], ndraw: ['Net', 'how it is drawn'], ncompare: ['Compare', 'structure and reference'],
@@ -355,21 +357,22 @@ $('png').onclick = () => {
   const [w, h] = imgPixels(), dpi = +$('imgDpi').value;
   $('imageMenu').open = false;
   withBusy(`Rendering ${w} × ${h} px`, () => {
-    const name = (mode === 'atoms' ? (st?.source || 'structure').replace(/\.cif$/i, '') : (v.data?.name || 'tiling') + (mode === 'net' ? '-net' : '')) + `_${w}x${h}.png`;
-    const oldT = v.opts.transparent;
-    v.opts.transparent = $('imgTransparent').checked;
-    if (mode === 'atoms') v.showStructure(st, atomOpts(), new Set(), false); else if (mode === 'net') drawNets(false); else v.set({});
+    const base = mode === 'atoms' ? (st?.source || 'structure').replace(/\.cif$/i, '') : mode === 'crystal' ? (cry?.name || 'crystal') + '-shape' : (v.data?.name || 'tiling') + (mode === 'net' ? '-net' : '');
+    const name = base + `_${w}x${h}.png`;
+    const oldT = LOOK.transparent;
+    LOOK.transparent = $('imgTransparent').checked || oldT;
+    if (mode === 'atoms') v.showStructure(st, atomOpts(), new Set(), false); else redraw();
     try {
       const url = v.renderImage(w, h);
       const a = document.createElement('a'); a.href = URL.createObjectURL(withDpi(url, dpi)); a.download = name; a.click();
       toast(`Saved ${name}`);
     } catch (err) { toast('Could not render: ' + err.message, 6000); }
-    v.opts.transparent = oldT;
-    if (mode === 'atoms') draw(false); else if (mode === 'net') drawNets(false); else v.set({});
+    LOOK.transparent = oldT;
+    redraw();
   });
 };
 
-$('background').oninput = () => { v.set({ background: $('background').value }); if (mode === 'atoms') draw(false); if (mode === 'net') drawNets(false); };
+$('background').oninput = () => setLook({ background: $('background').value, transparent: false });
 $('theme').onchange = () => {
   const t = $('theme').value;
   if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
@@ -400,8 +403,6 @@ $('showAtoms').onchange = () => withBusy('Placing the atoms', () => {
 function syncTiling() {
   for (const k of sliders) $(k).value = v.opts[k];
   $('showAtoms').checked = v.opts.showAtoms;
-  $('edgeColor').value = v.opts.edgeColor;
-  document.querySelector(`input[name=material][value=${v.opts.material}]`).checked = true;
   $('shells').value = v.opts.shells; $('cutFront').checked = v.opts.cutFront;
 }
 function showTilingChip() {
@@ -445,8 +446,6 @@ function showScene(data, stay = false) {
   if (mode === 'net') { updateEmpty(); if (data.nets) drawNets(true); }
 }
 for (const k of sliders) $(k).oninput = () => v.set({ [k]: parseFloat($(k).value) });
-$('edgeColor').oninput = () => v.set({ edgeColor: $('edgeColor').value });
-document.querySelectorAll('input[name=material]').forEach(r => (r.onchange = () => v.set({ material: r.value })));
 $('shells').onchange = () => withBusy('Building the cluster', () => { v.opts.shells = +$('shells').value; v.build(true); });
 $('cutFront').onchange = () => withBusy('Building the cluster', () => { v.opts.cutFront = $('cutFront').checked; v.build(true); });
 $('centerType').onchange = () => withBusy('Building the cluster', () => { v.opts.centerType = +$('centerType').value; v.build(true); });
@@ -456,9 +455,10 @@ const loadExample = () => withBusy('Loading the NU-1301 tiling', async () => sho
 $('example').onclick = loadExample;
 $('exampleLink').onclick = e => { e.preventDefault(); loadExample(); };
 const cameraState = () => ({ position: v.camera.position.toArray(), target: v.controls.target.toArray(), fov: v.camera.fov });
-$('saveStyle').onclick = () => download(JSON.stringify({ ...v.opts, scene: v.data?.name, camera: cameraState() }, null, 2), (v.data?.name || 'tiling') + '-style.json', 'application/json');
+$('saveStyle').onclick = () => download(JSON.stringify({ ...v.opts, look: { ...LOOK }, scene: v.data?.name, camera: cameraState() }, null, 2), (v.data?.name || 'tiling') + '-style.json', 'application/json');
 $('loadStyle').onchange = async e => {
   const o = JSON.parse(await e.target.files[0].text()); delete o.scene;
+  if (o.look) { setLook(o.look); syncLookUI(); delete o.look; }
   const cam = o.camera; delete o.camera;
   hideHistory.push([...v.opts.hiddenTiles]);
   withBusy('Applying the style', () => {
@@ -733,7 +733,7 @@ async function growthFrameImage(k, width, height, canvas = null) {
   g.drawImage(img, 0, 0);
   const u = height / 1080;
   const bar = scaleBar(info.visibleHeight, height, width);
-  g.fillStyle = '#111'; g.strokeStyle = '#111';
+  g.fillStyle = LOOK.text; g.strokeStyle = LOOK.text;
   g.fillRect(60 * u, height - 90 * u, bar.px, 10 * u);
   g.font = `${30 * u}px "IBM Plex Sans", Helvetica, Arial, sans-serif`;
   g.fillText(bar.text, 60 * u, height - 105 * u);
@@ -859,3 +859,63 @@ async function runGrowth(record) {
 $('grPlay').onclick = () => runGrowth(false);
 $('grRec').onclick = () => runGrowth(true);
 $('grStop').onclick = () => (grStop = true);
+
+
+// ------------------------------------------------------------ look: colours, sheen, lighting
+function redraw() {
+  if (mode === 'atoms') { if (st) draw(false); }
+  else if (mode === 'net') { if (v.data?.nets) drawNets(false); }
+  else if (mode === 'crystal') { if (cry) drawCrystal(false); }
+  else if (v.data) v.build(false);
+}
+onLook(() => redraw());
+const LOOK_SLIDERS = { lkRough: 'roughness', lkCoat: 'clearcoat', lkEnv: 'env', lkMetal: 'metalness', lkKey: 'key', lkFill: 'fill' };
+function syncLookUI() {
+  document.querySelectorAll('input[name=finish]').forEach(r => (r.checked = r.value === LOOK.finish));
+  document.querySelectorAll('input[name=bg]').forEach(r => (r.checked = r.value === LOOK.bg));
+  for (const [id, k] of Object.entries(LOOK_SLIDERS)) $(id).value = LOOK[k];
+  $('lkDir').value = LOOK.lightDir.join(',');
+  $('lkBg').value = LOOK.background; $('background').value = LOOK.background;
+  $('lkText').value = LOOK.text; $('lkOutline').value = LOOK.outline; $('lkCell').value = LOOK.cellLines;
+  $('lkPalette').value = LOOK.palette; showSwatches();
+}
+function showSwatches() {
+  $('lkSwatches').innerHTML = (PALETTES[$('lkPalette').value] || []).map(c => `<span style="background:${c}"></span>`).join('');
+}
+for (const [k, name] of Object.entries(PALETTE_NAMES)) $('lkPalette').add(new Option(name, k));
+document.querySelectorAll('input[name=finish]').forEach(r => (r.onchange = () => { setLook({ finish: r.value }); syncLookUI(); }));
+document.querySelectorAll('input[name=bg]').forEach(r => (r.onchange = () => { setLook({ bg: r.value }); syncLookUI(); }));
+for (const [id, k] of Object.entries(LOOK_SLIDERS)) $(id).oninput = () => {
+  // moving a finish slider makes a custom finish
+  if (['roughness', 'clearcoat', 'env', 'metalness'].includes(k)) { document.querySelectorAll('input[name=finish]').forEach(r => (r.checked = false)); setLook({ [k]: +$(id).value, finish: 'custom', flat: false }); }
+  else setLook({ [k]: +$(id).value });
+};
+$('lkDir').onchange = () => setLook({ lightDir: $('lkDir').value.split(',').map(Number) });
+$('lkBg').oninput = () => { document.querySelectorAll('input[name=bg]').forEach(r => (r.checked = false)); setLook({ background: $('lkBg').value, transparent: false, bg: 'custom' }); };
+$('lkText').oninput = () => setLook({ text: $('lkText').value });
+$('lkOutline').oninput = () => setLook({ outline: $('lkOutline').value });
+$('lkCell').oninput = () => setLook({ cellLines: $('lkCell').value });
+$('lkPalette').onchange = () => { showSwatches(); setLook({ palette: $('lkPalette').value }); };
+$('lkApply').onclick = () => {
+  const name = $('lkPalette').value;
+  if (mode === 'tiles' && v.data) {
+    v.opts.colors = paletteColors(v.data.types.length, name);
+    $('types').querySelectorAll('input[type=color]').forEach((inp, i) => (inp.value = v.opts.colors[i]));
+    v.build(false);
+  } else if (mode === 'net' && v.data?.nets) {
+    const types = [...new Set(v.data.nets.crystal.types || [])];
+    const cols = paletteColors(types.length, name);
+    for (const k of Object.keys(nTypeColors)) delete nTypeColors[k];
+    types.forEach((t, i) => (nTypeColors[t] = cols[i]));
+    document.querySelectorAll('#ntypes input[type=color]').forEach((inp, i) => types[i] !== undefined && (inp.value = cols[i]));
+    drawNets(false);
+  } else if (mode === 'crystal' && cry) {
+    cry.colors = paletteColors(cry.families.length, name);
+    $('families').dataset.key = ''; drawCrystal(false);
+  } else toast('Atoms are coloured by element (Colours step); palettes recolour tiles, net vertex types and crystal faces.', 5000);
+};
+$('lkSave').onclick = () => download(JSON.stringify({ look: { ...LOOK } }, null, 2), 'look.json', 'application/json');
+$('lkLoad').onchange = async e => { const o = JSON.parse(await e.target.files[0].text()); setLook(o.look || o); syncLookUI(); };
+$('lkReset').onclick = () => { setLook({ ...LOOK_DEFAULTS }); syncLookUI(); };
+$('grBrick').oninput = () => { if (growth) growth.o.cellColor = $('grBrick').value; };
+syncLookUI();

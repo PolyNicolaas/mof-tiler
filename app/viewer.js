@@ -5,6 +5,7 @@
 // the agent:  window.mofTiler.load(scene), .set(options), .png(scale)
 
 import * as THREE from './vendor/three.module.js';
+import { surface, applyLighting, LOOK } from './look.js';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { LineSegments2 } from './vendor/LineSegments2.js';
 import { LineSegmentsGeometry } from './vendor/LineSegmentsGeometry.js';
@@ -67,8 +68,8 @@ export class Viewer {
     // right-hand panel of the split (net) view: its own scene and a camera that follows the main one
     this.scene2 = new THREE.Scene();
     this.camera2 = new THREE.PerspectiveCamera(30, 1, 0.01, 1e5);
-    this.scene2.add(new THREE.AmbientLight(0xffffff, 0.25));
-    const hl2 = new THREE.DirectionalLight(0xffffff, 1.4); hl2.position.set(0.4, 0.6, 1);
+    this.ambient2 = new THREE.AmbientLight(0xffffff, 0.25); this.scene2.add(this.ambient2);
+    const hl2 = this.hl2 = new THREE.DirectionalLight(0xffffff, 1.4); hl2.position.set(0.4, 0.6, 1);
     this.camera2.add(hl2); this.scene2.add(this.camera2);
     this.group2 = new THREE.Group(); this.scene2.add(this.group2);
     this.split = false;
@@ -251,21 +252,14 @@ export class Viewer {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(m.pos, 3));
       g.setAttribute('normal', new THREE.Float32BufferAttribute(m.nrm, 3));
-      const see = o.tileOpacity < 0.999;
-      const common = { color: o.colors[type] || '#cccccc', side: THREE.DoubleSide,
-        polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
-        transparent: see, opacity: o.tileOpacity, depthWrite: !see };
-      const mat = o.material === 'matte'
-        ? new THREE.MeshPhongMaterial({ ...common, shininess: o.shininess })
-        : new THREE.MeshPhysicalMaterial({ ...common, roughness: o.roughness, metalness: 0,
-            clearcoat: o.clearcoat, clearcoatRoughness: 0.12, envMapIntensity: o.envIntensity });
+      const mat = surface(o.colors[type] || '#cccccc', { side: THREE.DoubleSide, polygonOffset: true, opacity: o.tileOpacity });
       const mesh = new THREE.Mesh(g, mat);
       mesh.userData.tileKeys = m.keys;
       this.group.add(mesh); this.pickables.push(mesh);
       const lg = new LineSegmentsGeometry().setPositions(linesByType.get(type));
       // outlines fade faster than see-through tiles, or they dominate a fading cluster
       const see2 = o.tileOpacity < 0.999;
-      const lm = new LineMaterial({ color: o.edgeColor, linewidth: o.edgeWidth, resolution: new THREE.Vector2(w, h),
+      const lm = new LineMaterial({ color: LOOK.outline, linewidth: o.edgeWidth, resolution: new THREE.Vector2(w, h),
         transparent: see2, opacity: see2 ? Math.pow(o.tileOpacity, 2) : 1, depthWrite: !see2 });
       this.lineMaterials.push(lm);
       this.group.add(new LineSegments2(lg, lm));
@@ -293,9 +287,7 @@ export class Viewer {
       g.setAttribute('position', new THREE.Float32BufferAttribute(selPos, 3));
       this.group.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#ffb000', transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide })));
     }
-    this.renderer.setClearColor(o.background, o.transparent ? 0 : 1);
-    this.scene.environment = o.material === 'matte' ? null : this.envMap;
-    this.ambient.intensity = o.material === 'matte' ? 0.55 : 0.25;
+    applyLighting(this);
     if (resetCamera) {
       // frame the tiles actually shown
       let fit = 0;
@@ -323,9 +315,7 @@ export class Viewer {
     const { group, pickables, center, radius } = buildStructure(st, o, selection);
     this.group.add(group);
     this.pickables = pickables;
-    this.renderer.setClearColor(this.opts.background, this.opts.transparent ? 0 : 1);
-    this.scene.environment = this.envMap;
-    this.ambient.intensity = 0.25;
+    applyLighting(this);
     if (resetCamera) {
       this.controls.target.copy(center);
       const dist = radius / Math.tan((this.camera.fov / 2) * Math.PI / 180) * 1.1;
@@ -427,24 +417,16 @@ export class Viewer {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       g.computeVertexNormals();
-      const common = { color: colors[fam] || '#cccccc', side: THREE.DoubleSide, flatShading: true,
-        polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 };
-      const mat = o.material === 'matte'
-        ? new THREE.MeshPhongMaterial({ ...common, shininess: o.shininess })
-        : new THREE.MeshPhysicalMaterial({ ...common, roughness: o.roughness, metalness: 0,
-            clearcoat: o.clearcoat, clearcoatRoughness: 0.12, envMapIntensity: o.envIntensity });
-      this.group.add(new THREE.Mesh(g, mat));
+      this.group.add(new THREE.Mesh(g, surface(colors[fam] || '#cccccc', { side: THREE.DoubleSide, flatShading: true, polygonOffset: true })));
     }
     const w = this.container.clientWidth || 800, h = this.container.clientHeight || 800;
     if (seg.length) {
-      const lm = new LineMaterial({ color: o.edgeColor, linewidth: o.edgeWidth, resolution: new THREE.Vector2(w, h) });
+      const lm = new LineMaterial({ color: LOOK.outline, linewidth: o.edgeWidth, resolution: new THREE.Vector2(w, h) });
       this.lineMaterials.push(lm);
       this.group.add(new LineSegments2(new LineSegmentsGeometry().setPositions(seg), lm));
     }
     if (opts.extra) this.group.add(opts.extra);
-    this.renderer.setClearColor(o.background, o.transparent ? 0 : 1);
-    this.scene.environment = o.material === 'matte' ? null : this.envMap;
-    this.ambient.intensity = o.material === 'matte' ? 0.55 : 0.25;
+    applyLighting(this);
     if (resetCamera) {
       const R = Math.max(1e-9, ...shape.vertices.map(v => v.length()));
       const dir = (opts.view ? new THREE.Vector3(...opts.view) : new THREE.Vector3(1, 0.8, 1.6)).normalize();
@@ -473,8 +455,7 @@ export class Viewer {
       const st = this.structure;
       this.group.add(buildStructure(st, { ...ATOM_DEFAULTS, ...(this.atomOpts || {}), repeat: o.repeat, showCell: false, atomOpacity: o.atomOpacity ?? 0.3 }).group);
     }
-    this.renderer.setClearColor(this.opts.background, this.opts.transparent ? 0 : 1);
-    this.scene.environment = this.envMap; this.scene2.environment = this.envMap; this.ambient.intensity = 0.25;
+    applyLighting(this);
     this.splitFrames = { left, right };
     if (resetCamera) {
       this.controls.target.copy(left.center);

@@ -169,3 +169,7 @@ body[data-mode="net"] .chip { display: none; }
 .fam .lab { font-family: var(--mono, monospace); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fam .pct { text-align: right; color: var(--muted, #666); }
 .fam.absent .lab, .fam.absent .pct { opacity: 0.45; }
+
+.seg.wrap { grid-auto-flow: row; grid-template-columns: repeat(3, 1fr); }
+.swatches { display: flex; gap: 3px; margin: 4px 0 8px; }
+.swatches span { width: 18px; height: 18px; border-radius: 3px; border: 1px solid rgba(0,0,0,.15); }
