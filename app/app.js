@@ -621,10 +621,38 @@ function crystalSource() {
     return {
       key: 'st:' + st.name + ':' + st.atoms.length, name: st.name, what: `the atoms and bonds of ${st.name}`,
       cell, points: heavy.map(i => st.atoms[i].frac), types: heavy.map(i => st.atoms[i].el),
-      segments: st.bonds.map(b => [st.atoms[b.i].frac, st.atoms[b.j].frac.map((x, k) => x + b.shift[k])]),
+      segments: [...st.bonds.map(b => [st.atoms[b.i].frac, st.atoms[b.j].frac.map((x, k) => x + b.shift[k]), 1]), ...weakContacts(st)],
     };
   }
   return null;
+}
+// Close non-bonded contacts between heavy atoms of different molecules or layers (3.0-4.2 A),
+// e.g. the pi-stacking that holds 2D COF layers together: weak links, weight 0.1 each.
+function weakContacts(st) {
+  // pairs joined by three or fewer bonds are molecular geometry, not contacts
+  const n = st.atoms.length, adj = Array.from({ length: n }, () => []);
+  for (const b of st.bonds) { adj[b.i].push([b.j, b.shift]); adj[b.j].push([b.i, b.shift.map(x => -x)]); }
+  const near = i => {
+    const seen = new Set([`${i},0,0,0`]); let front = [[i, [0, 0, 0]]];
+    for (let d = 0; d < 3; d++) {
+      const next = [];
+      for (const [u, o] of front) for (const [v, sh] of adj[u]) {
+        const t = [o[0] + sh[0], o[1] + sh[1], o[2] + sh[2]], k = `${v},${t[0]},${t[1]},${t[2]}`;
+        if (!seen.has(k)) { seen.add(k); next.push([v, t]); }
+      }
+      front = next;
+    }
+    return seen;
+  };
+  const cache = new Map();
+  const out = [];
+  st.forPairs(4.2, (i, j, d, shift) => {
+    if (d < 3.0 || st.atoms[i].el === 'H' || st.atoms[j].el === 'H') return;
+    if (!cache.has(i)) cache.set(i, near(i));
+    if (cache.get(i).has(`${j},${shift[0]},${shift[1]},${shift[2]}`)) return;
+    out.push([st.atoms[i].frac, st.atoms[j].frac.map((x, k) => x + shift[k]), 0.1]);
+  });
+  return out;
 }
 function crystalSetup(force = false) {
   const src = crystalSource();

@@ -38,31 +38,54 @@ export const isMetal = el => !NONMETALS.has(el);
 // nothing else works.
 // (metal-metal contacts inside a cluster node are not cut either)
 export const bondCost = (a, b) => (isMetal(a) !== isMetal(b) ? 1 : 10);
+// (with building units the cost is not used: only bonds between units are ever cut)
 
 // Building units: remove metal-ligand bonds; components that contain carbon are linkers,
 // metal components are nodes, and small inorganic pieces (oxo, hydroxo, aqua) join the
 // metal node they are bound to. Returns per-atom unit id and the integer offset that puts
 // the atom next to the rest of its unit, plus unit centroids (fractional).
+// COF linkage bonds: the bonds made in the COF-forming reaction (boronate ester and
+// boroxine B-O, borazine B-N, imine C=N); splitting there gives back the monomers.
+// Boroxine B3O3 rings are the 3-connected nodes of boroxine COFs (COF-1, COF-102): there
+// the split is at the B-C bond to each monomer, and the ring stays whole.
+function isLinkage(st, i, j, d, boroxine) {
+  const A = st.atoms[i].el, B = st.atoms[j].el;
+  const pair = [A, B].sort().join('');
+  if (pair === 'BC') return boroxine.has(A === 'B' ? i : j);
+  if (pair === 'BO') return !(boroxine.has(i) || boroxine.has(j));
+  if (pair === 'BN') return true;
+  if (pair === 'CN' && d < 1.34) return true;               // imine C=N
+  return false;
+}
 export function buildingUnits(st) {
   const n = st.atoms.length;
   const adj = Array.from({ length: n }, () => []);
-  for (const b of st.bonds) { adj[b.i].push([b.j, b.shift]); adj[b.j].push([b.i, b.shift.map(x => -x)]); }
+  for (const b of st.bonds) { adj[b.i].push([b.j, b.shift, b.d]); adj[b.j].push([b.i, b.shift.map(x => -x), b.d]); }
   const metal = st.atoms.map(a => isMetal(a.el));
+  const cof = !metal.some(Boolean);
+  // boron atoms of boroxine rings: B whose O neighbour is bonded to another B
+  const boroxine = new Set();
+  if (cof) st.atoms.forEach((a, i) => {
+    if (a.el !== 'B') return;
+    if (adj[i].some(([o]) => st.atoms[o].el === 'O' && adj[o].some(([b2]) => b2 !== i && st.atoms[b2].el === 'B'))) boroxine.add(i);
+  });
+  // where to split: metal-ligand bonds (MOFs) or linkage bonds (COFs)
+  const split = (a, b, d) => (cof ? isLinkage(st, a, b, d, boroxine) : metal[a] !== metal[b]);
   const unit = new Array(n).fill(-1), off = new Array(n).fill(null);
   let nu = 0;
   const flood = (start, ok) => {
     const stack = [start]; unit[start] = nu; off[start] = [0, 0, 0];
     while (stack.length) {
       const i = stack.pop();
-      for (const [j, sh] of adj[i]) {
-        if (!ok(i, j) || unit[j] !== -1) continue;
+      for (const [j, sh, d] of adj[i]) {
+        if (!ok(i, j, d) || unit[j] !== -1) continue;
         unit[j] = nu; off[j] = off[i].map((x, k) => x + sh[k]); stack.push(j);
       }
     }
     nu++;
   };
   // pass 1: components without metal-ligand bonds
-  for (let i = 0; i < n; i++) if (unit[i] === -1) flood(i, (a, b) => metal[a] === metal[b]);
+  for (let i = 0; i < n; i++) if (unit[i] === -1) flood(i, (a, b, d) => !split(a, b, d));
   const hasC = new Array(nu).fill(false), hasM = new Array(nu).fill(false);
   st.atoms.forEach((a, i) => { if (a.el === 'C') hasC[unit[i]] = true; if (metal[i]) hasM[unit[i]] = true; });
   // pass 2: inorganic pieces without carbon or metal join a bonded metal unit
@@ -86,10 +109,21 @@ export function buildingUnits(st) {
     U[u].c = U[u].c.map((x, k) => x + f[k]);
     if (metal[i]) U[u].kind = 'node';
   });
+  // COFs: monomers with three or more linkages are nodes, the others linkers
+  // (counted as the number of neighbouring monomer copies, not of linkage bonds: a
+  // boronate ester makes two B-O bonds to the same neighbour)
+  if (cof) U.forEach((u, k) => {
+    const nbrs = new Set();
+    for (const i of u.atoms) for (const [j, sh, d] of adj[i]) if (split(i, j, d)) {
+      const t = off[i].map((x, q) => x + sh[q] - off[j][q]);
+      nbrs.add(`${unit[j]}@${t}`);
+    }
+    u.kind = nbrs.size >= 3 ? 'node' : 'linker';
+  });
   // atoms bonded to nothing (unresolved disorder, solvent) are 'loose' and left out
   U.forEach(u => { if (u.atoms.length === 1 && !adj[u.atoms[0]].length) u.kind = 'loose'; });
   U.forEach(u => (u.c = u.c.map(x => x / u.atoms.length)));
-  return { unit, off, units: U };
+  return { unit, off, units: U, cof };
 }
 
 // Bonds cut by the plane h.x = z (per unit-cell area of the surface), by element pair.
@@ -315,8 +349,10 @@ export function terminations(st, h, bu, steps = 240) {
     const key = `${t.cost}|${t.metalPerNm2.toFixed(2)}|${t.ligandPerNm2.toFixed(2)}`;
     if (seen.has(key) || t.width < 0.004) continue;
     seen.add(key);
-    t.label = t.metalPerNm2 > 0.01 && t.ligandPerNm2 < 0.01 ? 'nodes on top (open metal sites)'
-      : t.ligandPerNm2 > 0.01 && t.metalPerNm2 < 0.01 ? 'linkers on top (dangling linker ends)' : 'nodes and linkers exposed';
+    const site = bu.cof ? 'open node sites' : 'open metal sites';
+    t.label = t.metalPerNm2 > 0.01 && t.ligandPerNm2 < 0.01 ? `nodes on top (${site})`
+      : t.ligandPerNm2 > 0.01 && t.metalPerNm2 < 0.01 ? 'linkers on top (dangling linker ends)'
+      : t.metalPerNm2 < 0.01 && t.ligandPerNm2 < 0.01 ? 'between layers (no bonds broken)' : 'nodes and linkers exposed';
     uniq.push(t);
   }
   return uniq.slice(0, 6);
@@ -337,9 +373,9 @@ function exposedAt(st, h, z, bu) {
     const lo = Math.min(sa, sb), hi = Math.max(sa, sb);
     const n = Math.max(0, Math.floor(hi - z) - Math.ceil(lo - z) + 1);
     if (!n) continue;
-    // the atom of the lower unit is the one left on the surface
-    const lowAtom = sa < sb ? A : B;
-    if (isMetal(lowAtom.el)) metal += n; else ligand += n;
+    // the atom of the lower unit is the one left on the surface; count by its unit kind
+    const low = sa < sb ? b.i : b.j;
+    if (bu.units[bu.unit[low]].kind === 'node') metal += n; else ligand += n;
   }
   return { metal, ligand };
 }

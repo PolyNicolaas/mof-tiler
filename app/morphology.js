@@ -147,19 +147,20 @@ export function planeNormal(h, cell) {
   return n.map(x => x / m);
 }
 
-// Links (fractional segments) cut per unit area by the best-placed plane h.x = z.
+// Links (fractional segments [a, b, weight]) cut per unit area by the best-placed plane
+// h.x = z. Weak contacts (pi-stacking of 2D layers) enter with a small weight.
 export function cutDensity(h, cell, segments, steps = 240) {
   const V = Math.abs(dot3(cell[0], [cell[1][1] * cell[2][2] - cell[1][2] * cell[2][1],
     cell[1][2] * cell[2][0] - cell[1][0] * cell[2][2], cell[1][0] * cell[2][1] - cell[1][1] * cell[2][0]]));
   const area = V * Math.sqrt(dot3(h, matVec(inverse3(metric(cell)), h)));   // V / d
   const counts = new Array(steps).fill(0);
-  for (const [a, b] of segments) {
+  for (const [a, b, wgt = 1] of segments) {
     let za = dot3(h, a), zb = dot3(h, b);
     if (za > zb) [za, zb] = [zb, za];
     // the segment crosses every plane h.x = z + integer with za < z < zb
     for (let s = 0; s < steps; s++) {
       const z = (s + 0.5) / steps;
-      counts[s] += Math.max(0, Math.floor(zb - z) - Math.ceil(za - z) + 1);
+      counts[s] += wgt * Math.max(0, Math.floor(zb - z) - Math.ceil(za - z) + 1);
     }
   }
   return Math.min(...counts) / area;

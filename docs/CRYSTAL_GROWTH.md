@@ -51,6 +51,16 @@ which is the chemical meaning of a face's growth rate.
 
 UiO-66: {111} 6.4 and {100} 7.4 broken Zr-O bonds per nm^2 (either termination).
 
+COFs (no metals): units are the monomers, split at the linkage bonds made in COF synthesis
+(boronate ester B-O, B-N, imine C=N); boroxine B3O3 rings stay whole as 3-connected
+nodes (split at their B-C bonds). Monomers joined to three or more others are nodes.
+Checked: COF-5 -> HHTP nodes + diboronic acid linkers; COF-1 -> B3O3 nodes + phenylene;
+COF-102 -> B3O3 + TBPM nodes. Stacking faces of 2D COFs break no bonds.
+
+Weak contacts: for the attachment model, close non-bonded contacts (3.0-4.2 A between
+heavy atoms not joined by three or fewer bonds, e.g. pi-stacking of 2D layers) count as
+links with weight 0.1, so growth across stacked layers is slow but finite.
+
 ## Checks
 
 | structure | model | predicted | known habit |
@@ -59,6 +69,7 @@ UiO-66: {111} 6.4 and {100} 7.4 broken Zr-O bonds per nm^2 (either termination).
 | ZIF-8 (sod) | BFDH | {110} 100% (rhombic dodecahedron) | rhombic dodecahedra |
 | NU-1301 (nun) | BFDH | {111} 100% (octahedron) | |
 | NU-1000 (csq, P6/mmm) | BFDH | {100} 80% + {001} 20%: hexagonal rod, length/width ~2 | hexagonal rods with six rectangular {100}-type facets, ~75 nm to ~15 um |
+| ZIF-3 (dft, P4_2/mnm), random pick | both | prisms with four {110} sides (BFDH pointed {101} ends; attachment flat {001} ends) | "prism-shaped crystals", crystal 0.20 x 0.20 x 0.15 mm (Park et al., PNAS 2006) |
 | NU-1000 | attachment | {100} 84%, {101} 9%, {001} 7%: rod with bevelled ends, L/W ~3 | |
 
 NU-1000 was tested from its csq net placed in the published cell (a = 39.27 A,
