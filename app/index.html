@@ -63,6 +63,7 @@
         <span class="step-sep tiles-only"></span>
         <!-- crystal -->
         <button class="step crystal-only" data-step="faces" title="Growth faces and their rates"><svg class="ic" viewBox="0 0 24 24"><path d="M12 2l8 6-3 12H7L4 8z M4 8h16 M12 2v6 M7 20l5-12 5 12"/></svg><span class="cap">Faces</span></button>
+        <button class="step crystal-only" data-step="grow" title="A video of the crystal growing, from a nucleus to microns"><svg class="ic" viewBox="0 0 24 24"><path d="M4 5h12v14H4z M16 9l5-3v12l-5-3"/></svg><span class="cap">Grow</span></button>
         <button class="step crystal-only" data-step="cstyle" title="How the crystal is drawn"><svg class="ic" viewBox="0 0 24 24"><path d="M15.5 3.5l5 5L9 20H4v-5z M13 6l5 5"/></svg><span class="cap">Style</span></button>
         <button class="step tiles-only" data-step="texport" title="Style file"><svg class="ic" viewBox="0 0 24 24"><path d="M12 4v11 M8 11l4 4 4-4 M5 19h14"/></svg><span class="cap">Export</span></button>
       </div>
@@ -201,6 +202,25 @@
           <div class="hint">Rate relative to the default (log scale). Slower faces grow larger.</div>
           <div id="families" style="display:grid;gap:4px"></div>
           <label class="check"><input type="checkbox" id="cryAll"> List all families, not only the slowest 12</label>
+        </section>
+      </div>
+      <div class="page" data-page="grow">
+        <section class="card"><h3>Growth</h3>
+          <label class="field"><span>Nucleus (unit cells across)</span><input id="grStart" type="number" min="0.5" max="10" step="0.5" value="1"></label>
+          <label class="field"><span>Final size</span><select id="grEnd"><option value="1000">100 nm</option><option value="10000">1 µm</option><option value="100000" selected>10 µm</option><option value="1000000">100 µm</option></select></label>
+          <div class="hint">Every face starts at the same distance and moves out at its rate (Faces panel). The view zooms out as the crystal grows: cages of the tiling, then unit cells, then the faceted crystal.</div>
+        </section>
+        <section class="card"><h3>Change rates part-way</h3>
+          <label class="check"><input type="checkbox" id="grChange"> e.g. a modulator added during the synthesis</label>
+          <label class="field"><span>From size (nm)</span><input id="grAt" type="number" min="1" value="300"></label>
+          <label class="field"><span>Face family</span><select id="grFam"></select></label>
+          <label class="field"><span>New rate <span id="grMultV" class="hint">×0.50</span></span><input id="grMult" type="range" min="-1" max="1" step="0.02" value="-0.3"></label>
+        </section>
+        <section class="card"><h3>Video</h3>
+          <label class="field"><span>Length (s)</span><input id="grSec" type="number" min="2" max="60" value="12"></label>
+          <label class="field"><span>Size</span><select id="grRes"><option value="1280x720">1280 × 720</option><option value="1920x1080" selected>1920 × 1080</option><option value="3840x2160">3840 × 2160</option><option value="1080x1080">1080 × 1080</option></select></label>
+          <div class="row" style="gap:6px"><button class="btn" id="grPlay">Preview</button><button class="btn primary" id="grRec">Record video</button><button class="btn" id="grStop" disabled>Stop</button></div>
+          <div class="hint" id="grInfo">Recording draws every frame and saves an MP4 of exactly the set length.</div>
         </section>
       </div>
       <div class="page" data-page="cstyle">

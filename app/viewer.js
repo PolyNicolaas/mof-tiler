@@ -30,6 +30,7 @@ export const DEFAULTS = {
   colors: null,         // per-type colours (defaults to PALETTE)
   hidden: [],           // tile types not drawn
   typeShells: {},       // {type: n}: with shells, draw this type only up to shell n
+  clipShape: null,      // [{n:[x,y,z], d}]: draw only tiles whose centre is inside these planes
   hiddenTiles: [],
   tileOpacity: 1,       // below 1, tiles are see-through (useful with atoms shown)
   showAtoms: false,     // draw the structure's atoms inside the shown tiles (same crystal frame only)      // individual tiles not drawn, as keys "tile@i,j,k" (tile index and cell shift)
@@ -147,6 +148,14 @@ export class Viewer {
       });
     }
     let sel = out;
+    if (o.clipShape) {
+      // keep tiles whose centre lies inside a convex shape: planes n.(x - centre) <= d
+      const P = o.clipShape.map(p => ({ n: new THREE.Vector3(...p.n), d: p.d }));
+      sel = sel.filter(inst => {
+        const x = new THREE.Vector3(...inst.tile.center).add(inst.shift).sub(center);
+        return P.every(p => p.n.dot(x) <= p.d);
+      });
+    }
     if (o.shells > 0) {
       // face-sharing neighbours, found through matching face centroids
       const key = (face, s) => {
@@ -254,7 +263,10 @@ export class Viewer {
       mesh.userData.tileKeys = m.keys;
       this.group.add(mesh); this.pickables.push(mesh);
       const lg = new LineSegmentsGeometry().setPositions(linesByType.get(type));
-      const lm = new LineMaterial({ color: o.edgeColor, linewidth: o.edgeWidth, resolution: new THREE.Vector2(w, h) });
+      // outlines fade faster than see-through tiles, or they dominate a fading cluster
+      const see2 = o.tileOpacity < 0.999;
+      const lm = new LineMaterial({ color: o.edgeColor, linewidth: o.edgeWidth, resolution: new THREE.Vector2(w, h),
+        transparent: see2, opacity: see2 ? Math.pow(o.tileOpacity, 2) : 1, depthWrite: !see2 });
       this.lineMaterials.push(lm);
       this.group.add(new LineSegments2(lg, lm));
     }

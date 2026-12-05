@@ -3,6 +3,7 @@ import { Viewer } from './viewer.js';
 import { readCIF, Structure } from './structure.js';
 import { element } from './elements.js';
 import { faceFamilies, defaultRates, wulffShape } from './morphology.js';
+import { Growth, scaleBar } from './growth.js';
 
 const v = new Viewer(document.getElementById('view'));
 window.mofTiler = v;            // headless rendering and the agent drive this object
@@ -55,7 +56,7 @@ const labelList = (l, n = 8) => l.slice(0, n).join(', ') + (l.length > n ? ` …
 const TITLES = {
   open: ['Open', 'a CIF'], clean: ['Clean up', 'you decide every change'], size: ['Size', 'unit cells'],
   atoms: ['Atoms', 'how they are drawn'], colors: ['Colours', 'by element'], export: ['Export', ''],
-  faces: ['Faces', 'growth rates'], cstyle: ['Style', 'crystal'],
+  faces: ['Faces', 'growth rates'], cstyle: ['Style', 'crystal'], grow: ['Grow', 'a video'],
   scene: ['Tiling', 'from the engine'], types: ['Tiles', 'kinds of tile'], cluster: ['Cluster', 'what is shown'],
   style: ['Style', 'tiles and outlines'], texport: ['Export', ''],
   nscene: ['Open', 'a scene made from a CIF'], ndraw: ['Net', 'how it is drawn'], ncompare: ['Compare', 'structure and reference'],
@@ -78,6 +79,7 @@ function openPanel(step) {
   $('panel').hidden = !openStep;
   document.querySelectorAll('.page').forEach(p => (p.hidden = p.dataset.page !== openStep));
   if (openStep) { $('panelTitle').textContent = TITLES[openStep][0]; $('panelHint').textContent = TITLES[openStep][1]; }
+  if (openStep === 'grow' && typeof fillGrowFamilies === 'function') fillGrowFamilies();
 }
 document.querySelectorAll('.mode').forEach(b => (b.onclick = () => setMode(b.dataset.mode)));
 document.querySelectorAll('.step').forEach(b => (b.onclick = () => openPanel(b.dataset.step)));
@@ -705,3 +707,155 @@ window.mofTilerCrystal = {
   setRate: (label, mult) => { const i = cry.families.findIndex(f => f.label === label || f.hkl.join('') === label); if (i >= 0) { cry.mult[i] = mult; $('families').dataset.key = ''; drawCrystal(); } return i; },
   draw: reset => drawCrystal(reset),
 };
+
+
+// ------------------------------------------------------------ growth video
+// One frame of the growth: the 3D view plus a scale bar and the crystal size.
+let growth = null;
+function makeGrowth(options = {}) {
+  if (!cry) throw new Error('open the Crystal mode first');
+  const one = $('cryOneColor').checked;
+  growth = new Growth(v, cry, { colors: cry.families.map((_, i) => (one ? $('cryColor').value : cry.colors[i])), ...options });
+  return growth;
+}
+function fmtSize(A) {
+  const nm = A / 10;
+  return nm >= 1000 ? `${+(nm / 1000).toPrecision(3)} µm` : nm >= 1 ? `${+nm.toPrecision(3)} nm` : `${+A.toPrecision(3)} Å`;
+}
+async function growthFrameImage(k, width, height, canvas = null) {
+  const info = growth.renderFrame(k);
+  const img = new Image();
+  img.src = v.renderImage(width, height);
+  await img.decode();
+  const c = canvas || document.createElement('canvas');
+  c.width = width; c.height = height;
+  const g = c.getContext('2d');
+  g.drawImage(img, 0, 0);
+  const u = height / 1080;
+  const bar = scaleBar(info.visibleHeight, height, width);
+  g.fillStyle = '#111'; g.strokeStyle = '#111';
+  g.fillRect(60 * u, height - 90 * u, bar.px, 10 * u);
+  g.font = `${30 * u}px "IBM Plex Sans", Helvetica, Arial, sans-serif`;
+  g.fillText(bar.text, 60 * u, height - 105 * u);
+  g.font = `600 ${34 * u}px "IBM Plex Sans", Helvetica, Arial, sans-serif`;
+  g.fillText(`${cry.name}`, 60 * u, 80 * u);
+  g.font = `${28 * u}px "IBM Plex Sans", Helvetica, Arial, sans-serif`;
+  const w = info.weights;
+  const what = w.cages > 0.5 ? 'cages of the natural tiling' : w.cells > 0.5 ? 'unit cells' : 'crystal faces';
+  g.fillText(`size ${fmtSize(info.size)} · ${what}`, 60 * u, 122 * u);
+  return { url: canvas ? null : c.toDataURL('image/png'), info };
+}
+window.mofTilerGrowth = {
+  // o.changeAt (Angstrom) and o.changeRates ({label or hkl digits: multiplier}): new rates
+  // from that size on, e.g. a modulator added part-way through the synthesis
+  make: o => {
+    o = { ...o };
+    if (o.changeAt && o.changeRates) {
+      const mult = [...cry.mult];
+      for (const [lab, m] of Object.entries(o.changeRates)) {
+        const i = cry.families.findIndex(f => f.label === lab || f.hkl.join('') === lab);
+        if (i >= 0) mult[i] = m;
+      }
+      o.change = { atSize: o.changeAt, mult };
+    }
+    delete o.changeAt; delete o.changeRates;
+    const gr = makeGrowth(o); return { frames: gr.frames, a: gr.a };
+  },
+  frame: async (k, w, h) => (await growthFrameImage(k, w, h)).url,
+};
+
+function growthOptions() {
+  const [w, h] = $('grRes').value.split('x').map(Number);
+  const o = { startCells: +$('grStart').value, endSize: +$('grEnd').value, seconds: +$('grSec').value, fps: 30 };
+  if ($('grChange').checked && $('grFam').value !== '') {
+    o.changeAt = +$('grAt').value * 10;
+    o.changeRates = { [cry.families[+$('grFam').value].label]: Math.pow(10, +$('grMult').value) * cry.mult[+$('grFam').value] };
+  }
+  return { o, w, h };
+}
+function fillGrowFamilies() {
+  if (!cry) return;
+  const sel = $('grFam'), cur = sel.value;
+  sel.innerHTML = '';
+  for (const i of cry.order.slice(0, 12)) sel.add(new Option(cry.families[i].label, i));
+  if (cur) sel.value = cur;
+}
+$('grMult').oninput = () => ($('grMultV').textContent = '×' + Math.pow(10, +$('grMult').value).toFixed(2));
+let grStop = false;
+async function runGrowth(record) {
+  if (!cry) return;
+  const { o, w, h } = growthOptions();
+  window.mofTilerGrowth.make(o);
+  const n = growth.frames;
+  const canvas = document.createElement('canvas');
+  // preferred: encode frames with exact timestamps (WebCodecs + MP4), so the video has the
+  // set length however long each frame takes to draw; else the browser's recorder
+  if (record && window.VideoEncoder) {
+    grStop = false; $('grStop').disabled = false; $('grPlay').disabled = $('grRec').disabled = true;
+    try {
+      const { Muxer, ArrayBufferTarget } = await import('./vendor/mp4-muxer.mjs');
+      const fps = growth.o.fps;
+      const codec = 'avc1.640034';
+      const support = await VideoEncoder.isConfigSupported({ codec, width: w, height: h, bitrate: w * h * fps * 0.15, framerate: fps });
+      if (!support.supported) throw new Error('H.264 encoding not available');
+      const muxer = new Muxer({ target: new ArrayBufferTarget(), video: { codec: 'avc', width: w, height: h, frameRate: fps }, fastStart: 'in-memory' });
+      let fail = null;
+      const enc = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta), error: e => (fail = e) });
+      enc.configure({ codec, width: w, height: h, bitrate: w * h * fps * 0.15, framerate: fps });
+      for (let k = 0; k < n && !grStop && !fail; k++) {
+        await growthFrameImage(k, w, h, canvas);
+        const frame = new VideoFrame(canvas, { timestamp: Math.round(k * 1e6 / fps), duration: Math.round(1e6 / fps) });
+        enc.encode(frame, { keyFrame: k % (fps * 2) === 0 });
+        frame.close();
+        if (enc.encodeQueueSize > 8) await new Promise(r => setTimeout(r, 0));
+        busy(`Recording: frame ${k + 1} of ${n}`);
+      }
+      await enc.flush();
+      if (fail) throw fail;
+      muxer.finalize();
+      const blob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${cry.name}-growth.mp4`; a.click();
+    } catch (err) {
+      toast('Could not record: ' + err.message, 6000);
+    } finally {
+      done(); $('grStop').disabled = true; $('grPlay').disabled = $('grRec').disabled = false; drawCrystal(true);
+    }
+    return;
+  }
+  let rec = null, chunks = [], track = null;
+  if (record) {
+    const stream = canvas.captureStream(0);
+    track = stream.getVideoTracks()[0];
+    const type = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t));
+    if (!type) { toast('This browser cannot record video', 5000); return; }
+    rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: Math.round(w * h * 30 * 0.12) });
+    rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+    rec.start();
+  }
+  grStop = false; $('grStop').disabled = false; $('grPlay').disabled = $('grRec').disabled = true;
+  try {
+    for (let k = 0; k < n && !grStop; k++) {
+      const t0 = performance.now();
+      if (record) {
+        await growthFrameImage(k, w, h, canvas);
+        track.requestFrame();
+      } else growth.renderFrame(k);
+      busy(`${record ? 'Recording' : 'Playing'}: frame ${k + 1} of ${n}`);
+      const wait = 1000 / growth.o.fps - (performance.now() - t0);
+      await new Promise(r => setTimeout(r, Math.max(0, wait)));
+    }
+  } finally {
+    done();
+    $('grStop').disabled = true; $('grPlay').disabled = $('grRec').disabled = false;
+    if (rec) {
+      await new Promise(r => { rec.onstop = r; rec.stop(); });
+      const blob = new Blob(chunks, { type: rec.mimeType });
+      const ext = rec.mimeType.includes('mp4') ? 'mp4' : 'webm';
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${cry.name}-growth.${ext}`; a.click();
+    }
+    drawCrystal(true);
+  }
+}
+$('grPlay').onclick = () => runGrowth(false);
+$('grRec').onclick = () => runGrowth(true);
+$('grStop').onclick = () => (grStop = true);
