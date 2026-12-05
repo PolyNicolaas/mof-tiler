@@ -15,6 +15,7 @@ mof-tiler itself is released under the MIT License.
 | StaticArrays.jl | numerics | MIT | Yes | Keep notice |
 | Tauri | desktop app shell | MIT or Apache-2.0 (dual) | Yes | Keep notice |
 | three.js | 3D rendering in the app | MIT | Yes | Keep notice |
+| three.js post-processing (EffectComposer, GTAOPass and shaders, r170) | ambient occlusion in the app (`app/vendor/post/`) | MIT (three.js) | Yes | Same notice as three.js; GTAOPass patched to skip fat lines and overlays |
 | MCP SDKs | agent interface | Apache-2.0 / MIT (in transition) | Yes | Keep notice |
 | webGavrog | symmetric embedding + space group (called via Node, fetched at setup) | Apache-2.0 | Yes | Not redistributed in repo; keep LICENSE/NOTICE if bundled in the app |
 | Optim.jl | embedding relaxation | MIT | Yes | Keep notice |
