@@ -1,7 +1,7 @@
 // window.mofTilerAPI: every figure step as a call for agents and scripts (guide: docs/FIGURES.md).
 import { TARGETS } from '../figure.js';
 import { LOOK, setLook } from '../look.js';
-import { apiPores, draw, loadCifText } from './atoms.js';
+import { apiPores, draw, loadCifText, suggestedCleanup } from './atoms.js';
 import { $, S, fileOut, idle, nextFrame, v } from './core.js';
 import { apiCages, drawCrystal, drawSurface, growthVideoFile, openSurface, setCrystalModel } from './crystal.js';
 import { capturePanel, fig, figCount, figUI } from './figurePanel.js';
@@ -11,7 +11,7 @@ import { syncLookUI } from './lookPanel.js';
 import { methodsText } from './methods.js';
 import { setMode } from './modes.js';
 import { apiProject } from './project.js';
-import { showScene, syncTiling } from './tiles.js';
+import { computeTiling, showScene, syncTiling } from './tiles.js';
 import { apiSection, apiSee, apiVideo } from './viewTools.js';
 
 // ------------------------------------------------------------ one API for agents and scripts
@@ -25,6 +25,8 @@ window.mofTilerAPI = {
   help: () => `mof-tiler API (all calls async unless noted). Guide: docs/FIGURES.md
   state()                                   what is loaded and shown
   openCIF(text, name) | openCIFUrl(url)     a crystal structure (Atoms mode)
+  cleanup('suggested')                      the usual clean-up of a raw CIF (each edit listed, undoable)
+  tile()                                    the natural tiling of the open structure (needs tools/server.py with Julia)
   openTiling(sceneJson | url)               a tiling made by the engine (Tiles mode)
   mode('atoms'|'net'|'tiles'|'crystal')
   view({along:[u,v,w] | 'a'|'b'|'c', tileAxis:'vertex'|'face'|'antiface', ortho:bool, lock:bool, fit:true})
@@ -57,6 +59,8 @@ window.mofTilerAPI = {
   }),
   async openCIF(text, name = 'structure.cif') { setMode('atoms'); await loadCifText(text, name); await idle(); return this.state(); },
   async openCIFUrl(url) { return this.openCIF(await (await fetch(url)).text(), url.split('/').pop()); },
+  // find the natural tiling of the open structure with the local engine (tools/server.py)
+  async tile() { await computeTiling(); await idle(); return this.state(); },
   async openTiling(scene) { if (typeof scene === 'string') scene = await (await fetch(scene)).json(); showScene(scene); await idle(); return this.state(); },
   async mode(m) { setMode(m); await idle(); if (m === 'crystal') { for (let k = 0; k < 600 && !S.cry?.shape; k++) await new Promise(r => setTimeout(r, 100)); } return this.state(); },
   async view(o = {}) {
@@ -76,6 +80,12 @@ window.mofTilerAPI = {
     for (const [k, id] of Object.entries(ui)) if (o[k] != null) { if (k === 'cutFront') $(id).checked = o[k]; else $(id).value = o[k]; v.opts[k] = k === 'cutFront' ? !!o[k] : +o[k]; }
     const rest = Object.fromEntries(Object.entries(o).filter(([k]) => !(k in ui)));
     Object.assign(v.opts, rest); v.build(o.shells != null || o.centerType != null); syncTiling(); await idle(); return { types: v.data.types.map((t, i) => ({ i, symbol: t.symbol, color: v.opts.colors[i] })) };
+  },
+  // the suggested clean-up (or 'none'); returns the edits made and what is still unresolved
+  async cleanup(how = 'suggested') {
+    const did = how === 'suggested' ? await suggestedCleanup() : [];
+    await idle();
+    return { edits: did, unresolved: (S.st?.issues || []).filter(i => ['disorder', 'partial', 'clash'].includes(i.kind)).map(i => i.kind), atoms: S.st?.atoms.length };
   },
   async atoms(o = {}) {
     if (o.style) document.querySelector(`input[name=style][value=${o.style}]`).checked = true;

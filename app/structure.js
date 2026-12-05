@@ -327,6 +327,43 @@ export class Structure {
     this.history.push({ action, detail, removed: [], changed });
     this.analyse();
   }
+  // The usual clean-up, as ordinary edits (listed and undone one by one like a person's):
+  // disorder groups in order of occupancy, each kept unless it clashes with atoms kept already
+  // (then it is the minor alternative and removed); partial occupancy outside groups kept at
+  // >= 0.5 and removed below; then loose molecules (solvent, counter-ions) removed. Clashes
+  // that remain are left for a person to decide. Returns what was done.
+  suggestedCleanup({ removeLoose = true } = {}) {
+    const did = [];
+    const partner = new Map();
+    this.forPairs(2.0, (i, j, d) => {
+      const ri = element(this.atoms[i].el).radius, rj = element(this.atoms[j].el).radius;
+      if (d < 0.6 * (ri + rj)) { (partner.get(i) || partner.set(i, new Set()).get(i)).add(j); (partner.get(j) || partner.set(j, new Set()).get(j)).add(i); }
+    });
+    const groups = this.issues.filter(x => x.kind === 'disorder').sort((a, b) => b.occ - a.occ);
+    const kept = new Set(), keep = [], drop = [];
+    for (const g of groups) {
+      if (g.atoms.some(i => [...(partner.get(i) || [])].some(j => kept.has(j)))) drop.push(g);
+      else { keep.push(g); g.atoms.forEach(i => kept.add(i)); }
+    }
+    const name = g => `group ${g.group}${g.assembly !== '(no assembly)' ? ` (assembly ${g.assembly})` : ''}, occupancy ${g.occ}`;
+    const objs = g => g.atoms.map(i => this.atoms[i]);
+    const idx = atoms => atoms.map(a => this.atoms.indexOf(a)).filter(i => i >= 0);
+    const dropAtoms = drop.map(objs);
+    const partial = this.issues.find(x => x.kind === 'partial');
+    const pKeep = partial ? partial.atoms.filter(i => this.atoms[i].occ >= 0.5).map(i => this.atoms[i]) : [];
+    const pDrop = partial ? partial.atoms.filter(i => this.atoms[i].occ < 0.5).map(i => this.atoms[i]) : [];
+    for (const g of keep) { this.acceptAtoms(g.atoms, 'suggested', `kept ${name(g)}`); did.push(`kept ${name(g)}`); }
+    drop.forEach((g, k) => { this.removeAtoms(idx(dropAtoms[k]), 'suggested', `removed ${name(g)}: the minor alternative`); did.push(`removed ${name(g)}`); });
+    if (pKeep.length) { this.acceptAtoms(idx(pKeep), 'suggested', `set ${pKeep.length} partially occupied atoms (>= 0.5) to full occupancy`); did.push(`kept ${pKeep.length} partially occupied atoms`); }
+    if (pDrop.length) { this.removeAtoms(idx(pDrop), 'suggested', `removed ${pDrop.length} atoms with occupancy below 0.5`); did.push(`removed ${pDrop.length} low-occupancy atoms`); }
+    if (removeLoose) for (const f of this.issues.filter(x => x.kind === 'fragment')) {
+      const fr = this.issues.find(x => x.kind === 'fragment' && x.formula === f.formula);
+      if (!fr) continue;
+      this.removeAtoms(fr.atoms, 'suggested', `removed ${fr.count}× ${fr.formula} not bonded to the framework`);
+      did.push(`removed ${fr.count}× loose ${fr.formula}`);
+    }
+    return did;
+  }
   undo() {
     const h = this.history.pop();
     if (!h) return null;

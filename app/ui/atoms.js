@@ -106,6 +106,8 @@ function refresh() {
   $('summary').innerHTML = summaryHTML();
   const iss = S.st.issues || [], n = S.st.unresolved;
   $('cleanDot').hidden = false; $('cleanDot').classList.toggle('ok', !n);
+  $('suggestCard').hidden = !n && !iss.some(i => i.kind === 'fragment');
+  document.dispatchEvent(new Event('mof:empty'));      // the tiling button follows the clean-up
   $('banner').innerHTML = n
     ? `<div class="banner warn">${n} item${n > 1 ? 's need' : ' needs'} your decision before topology analysis.</div>`
     : `<div class="banner ok">Ready: no disorder, partial occupancy or clashes left.</div>`;
@@ -205,3 +207,15 @@ export const apiPores = async (o = {}) => {
   showPoreKinds(); draw(false); await idle();
   return d ? d.kinds.map(k => ({ diameter: +k.d.toFixed(2), perCell: k.count })) : [];
 };
+
+// the usual clean-up in one go (Structure.suggestedCleanup); every step is in the edit list
+export function suggestedCleanup() {
+  if (!S.st) return [];
+  let did = [];
+  return edit('Applying the suggested clean-up…', () => {
+    did = S.st.suggestedCleanup(); S.sel.clear(); draw(false);
+    toast(did.length ? `${did.length} edits: ${did.slice(0, 3).join('; ')}${did.length > 3 ? '…' : ''}` : 'Nothing to clean up.', 6000);
+    return did;
+  });
+}
+$('suggestBtn').onclick = () => suggestedCleanup();

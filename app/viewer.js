@@ -20,38 +20,6 @@ import { RenderPass } from './vendor/post/RenderPass.js';
 import { GTAOPass } from './vendor/post/GTAOPass.js';
 import { OutputPass } from './vendor/post/OutputPass.js';
 
-// Khronos PBR Neutral tone mapping (as three.js applies it) of a grey level, and its inverse,
-// so a background seen through the post-processing keeps its exact colour.
-function neutral3([r, g, b]) {
-  const x = Math.min(r, g, b), off = x < 0.08 ? x - 6.25 * x * x : 0.04;
-  let c = [r - off, g - off, b - off];
-  const peak = Math.max(...c), start = 0.76, d = 0.24;
-  if (peak < start) return c;
-  const np = 1 - d * d / (peak + d - start);
-  c = c.map(v => v * np / peak);
-  const t = 1 - 1 / (0.15 * (peak - np) + 1);
-  return c.map(v => v + (np - v) * t);
-}
-function untonemapped(color) {
-  const want = [color.r, color.g, color.b];
-  let x = want.slice();
-  const err = z => { const y = neutral3(z); return Math.max(...y.map((v, i) => Math.abs(v - want[i]))); };
-  for (let it = 0; it < 400; it++) {
-    const y = neutral3(x);
-    x = x.map((v, i) => Math.min(1e4, Math.max(0, v + (want[i] - y[i]) * (0.5 + v))));
-  }
-  if (err(x) > 0.005) {
-    // bright tints cannot be reached exactly (the curve desaturates highlights): take the
-    // closest scaled copy of the colour instead
-    let best = want, be = err(want);
-    for (let k = 0; k <= 400; k++) { const sc = Math.pow(10, k / 100); const z = want.map(v => v * sc); const e = err(z); if (e < be) { be = e; best = z; } }
-    x = best;
-  }
-  // the clear value reaches the render target as its sRGB-encoded numbers, so give the
-  // colour whose sRGB encoding is the value that tone-maps to the wanted (linear) colour
-  return new THREE.Color().setRGB(x[0], x[1], x[2], THREE.SRGBColorSpace);
-}
-
 // A camera that can draw with or without perspective. In orthographic mode the visible
 // height at the orbit target is the same as in perspective, so switching keeps the framing;
 // OrbitControls and the raycaster read the is*Camera flags and follow along.
@@ -633,11 +601,14 @@ export class Viewer {
     P.gtao.updateGtaoMaterial({ radius: R * 0.15, distanceExponent: 1, thickness: R * 0.1, scale: 1.6, samples: 16 });
     P.gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
     P.gtao.blendIntensity = Math.min(1, L.ao);
-    // the composer tone-maps the background too: clear with the colour that maps back to it
-    const old = r.getClearColor(new THREE.Color()), oldA = r.getClearAlpha();
-    r.setClearColor(this.bgFix === false ? old : untonemapped(old), oldA);
+    // Through the composer the background would be tone-mapped (and see-through surfaces blend
+    // with it), so this path renders without tone mapping and clears with the background's exact
+    // value: the clear colour reaches the render target as its sRGB-encoded numbers.
+    const old = r.getClearColor(new THREE.Color()), oldA = r.getClearAlpha(), tm = r.toneMapping;
+    r.toneMapping = THREE.NoToneMapping;
+    r.setClearColor(new THREE.Color().setRGB(old.r, old.g, old.b, THREE.SRGBColorSpace), oldA);
     P.c.render();
-    r.setClearColor(old, oldA);
+    r.setClearColor(old, oldA); r.toneMapping = tm;
   }
 
   render() {

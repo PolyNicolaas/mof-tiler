@@ -24,7 +24,8 @@
     <div class="empty" id="empty">
       <b>Start with a crystal structure</b>
       <div class="row"><label class="btn primary" title="Open a CIF file"><svg class="ic" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z M15 3v4h4 M9 14l3-3 3 3 M12 11v7"/></svg>Open CIF… <input type="file" id="cif2" accept=".cif" hidden></label></div>
-      <span>or look at the <a href="#" id="exampleLink">NU-1301 tiling example</a>.</span>
+      <button class="btn primary" id="emptyTile" hidden>Find the natural tiling</button>
+      <span id="emptyHint">or look at the <a href="#" id="exampleLink">NU-1301 tiling example</a>.</span>
     </div>
     <div class="chip" id="chip" hidden></div>
     <div class="splitlabel l" id="labL" hidden>From the structure</div>
@@ -88,6 +89,10 @@
 
       <div class="page" data-page="clean">
         <div id="banner"></div>
+        <section class="card" id="suggestCard"><h3>Suggested clean-up</h3>
+          <div class="hint">Keeps the major part of each disorder (a minor alternative that overlaps it is removed), keeps partly occupied atoms at ≥ 0.5 occupancy, and removes loose molecules (solvent, counter-ions). Each step is listed below and can be undone. Check charged frameworks: counter-ions may belong to the structure.</div>
+          <button class="btn primary" id="suggestBtn">Apply the suggested clean-up</button>
+        </section>
         <div id="issues" style="display:grid;gap:8px"></div>
         <section class="card"><h3>Your edits <span id="histN"></span></h3><ol class="hist mono" id="hist"></ol>
           <div class="hint">Every change is listed at the top of the cleaned CIF. Undo is in the toolbar.</div></section>
@@ -166,6 +171,10 @@
       </div>
 
       <div class="page" data-page="scene">
+        <section class="card"><h3>From the open structure</h3>
+          <button class="btn primary" id="computeTiling" disabled>Find the natural tiling</button>
+          <div class="hint" id="engineHint">Open a CIF in Atoms and clean it up first.</div>
+        </section>
         <section class="card"><h3>Tiling scene</h3>
           <label class="btn primary" style="justify-content:center">Open scene… <input id="file" type="file" accept=".json" hidden></label>
           <button class="btn" id="example">NU-1301 (nun) example</button>

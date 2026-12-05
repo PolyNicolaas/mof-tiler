@@ -208,3 +208,4 @@ body[data-see="tritan"] #view canvas, body[data-see="tritan"] .labels, body[data
 body[data-see="grey"] #view canvas, body[data-see="grey"] .labels, body[data-see="grey"] .fig-preview svg { filter: url(#cvd-grey); }
 .see-chip { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); z-index: 300; font: 600 12px/1 var(--font-body); background: var(--warn); color: #fff; padding: 6px 10px; border-radius: 12px; pointer-events: none; }
 .see-chip[hidden] { display: none; }
+.card[hidden] { display: none !important; }

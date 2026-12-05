@@ -40,8 +40,11 @@ class MofTiler:
 
     def __enter__(self):
         from playwright.sync_api import sync_playwright
-        handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=self.app_dir)
-        handler.log_message = lambda *a: None
+        # the app's own server (tools/server.py): files, and the tiling engine for tile()
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import server
+        server.APP = self.app_dir
+        handler = server.Handler
         self.srv = socketserver.ThreadingTCPServer(("127.0.0.1", 0), handler)
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         self.pw = sync_playwright().start()

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Open the app: serves app/ on http://localhost:${PORT:-8000} (any static server works).
+# Open the app: http://localhost:${PORT:-8000}. The local server also runs the tiling engine
+# for the page (Tiles > Find the tiling) when Julia is installed (scripts/setup.sh).
 set -euo pipefail
-cd "$(dirname "$0")/../app"
-echo "mof-tiler: http://localhost:${PORT:-8000}"
-exec python3 -m http.server "${PORT:-8000}" --bind 127.0.0.1
+cd "$(dirname "$0")/.."
+exec python3 tools/server.py --port "${PORT:-8000}"

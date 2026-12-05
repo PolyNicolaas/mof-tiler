@@ -38,7 +38,11 @@ $('panelClose').onclick = () => openPanel(null);
 export function updateEmpty() {
   const has = S.mode === 'atoms' ? !!S.st : S.mode === 'net' ? !!v.data?.nets : S.mode === 'crystal' ? !!S.cry : !!v.data;
   $('empty').hidden = has;
-  $('empty').querySelector('b').textContent = S.mode === 'net' ? 'Open a scene made from a CIF (File ▸ Open tiling…)' : 'Start with a crystal structure';
+  // without a tiling, Tiles and Net offer to find one for the open structure
+  const needsTiling = (S.mode === 'tiles' || S.mode === 'net') && !has && S.st;
+  $('empty').querySelector('b').textContent = needsTiling ? `No tiling yet for ${S.st.name}` : S.mode === 'net' ? 'Open a scene made from a CIF (File ▸ Open tiling…)' : 'Start with a crystal structure';
+  $('emptyTile').hidden = !needsTiling;
+  document.dispatchEvent(new Event('mof:empty'));
   $('view').style.visibility = has ? 'visible' : 'hidden';
 }
 document.querySelectorAll('details.viewmenu').forEach(d => d.addEventListener('toggle', () => {

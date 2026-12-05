@@ -1,7 +1,7 @@
 // Tiles and Net modes: tilings from the engine, the cluster, tile types, the net next to its reference, selecting and hiding tiles.
 import { LOOK, NET_TYPE_COLORS, setLook } from '../look.js';
 import { atomOpts } from './atoms.js';
-import { $, S, download, v, withBusy } from './core.js';
+import { $, S, busy, done, download, progress, toast, v, withBusy } from './core.js';
 import { syncLookUI } from './lookPanel.js';
 import { openPanel, updateEmpty } from './modes.js';
 import { applySection } from './viewTools.js';
@@ -208,3 +208,45 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Delete' || e.key === 'Backspace') hideSel();
   if ((e.metaKey || e.ctrlKey) && e.key === 'z') { e.preventDefault(); tileUndo(); }
 });
+
+
+// ------------------------------------------------------------ finding the tiling from the page
+// When the page is served by tools/server.py (scripts/serve.sh) with Julia installed, the
+// engine runs for the open structure (cleaned, as P1); results are cached by the engine.
+export const engine = { available: false, julia: null };
+fetch('api/engine').then(r => (r.ok ? r.json() : null)).then(j => { if (j?.julia) Object.assign(engine, { available: true, julia: j.julia }); engineUI(); }).catch(() => engineUI());
+function engineUI() {
+  const st = S.st, unresolved = st?.unresolved || 0;
+  const ready = engine.available && st && !unresolved;
+  $('computeTiling').disabled = !ready; $('emptyTile').disabled = !ready;
+  $('engineHint').textContent = !engine.available ? 'Finding tilings here needs the local server with Julia (scripts/serve.sh after scripts/setup.sh). Or run the engine yourself: julia --project=engine engine/bin/moftiler.jl cif FILE.cif, then Open scene.'
+    : !st ? 'Open a CIF in Atoms first.' : unresolved ? `${st.name}: ${unresolved} clean-up decision${unresolved > 1 ? 's' : ''} left (Atoms ▸ Clean up).`
+    : `${st.name}: the first time takes from seconds to many minutes for large cells; the result is kept.`;
+  $('emptyHint').textContent = $('emptyTile').hidden ? '' : $('engineHint').textContent;
+  if ($('emptyTile').hidden) $('emptyHint').innerHTML = 'or look at the <a href="#" id="exampleLink">NU-1301 tiling example</a>.';
+  const ex = $('exampleLink'); if (ex) ex.onclick = e => { e.preventDefault(); loadExample(); };
+}
+document.addEventListener('mof:empty', engineUI);
+export async function computeTiling() {
+  if (!engine.available) throw new Error('the tiling engine is not available here (run scripts/serve.sh with Julia installed)');
+  if (!S.st) throw new Error('open a CIF first');
+  if (S.st.unresolved) throw new Error('finish the clean-up first (Atoms ▸ Clean up)');
+  const name = S.st.name;
+  busy(`Finding the natural tiling of ${name}`);
+  try {
+    const r = await fetch('api/tile', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cif: S.st.toCIF(), name }) });
+    const { job, error } = await r.json();
+    if (error) throw new Error(error);
+    for (;;) {
+      await new Promise(res => setTimeout(res, 1500));
+      const j = await (await fetch(`api/job/${job}`)).json();
+      const last = (j.log || []).filter(l => l.trim()).at(-1) || '';
+      progress(j.waiting ? 'Waiting for another tiling to finish' : `Finding the tiling: ${Math.round(j.seconds)} s${last ? ' · ' + last.trim().slice(0, 80) : ''}`);
+      if (j.state === 'done') { j.result.name = name; showScene(j.result); toast(`${name}: ${j.result.signature}`, 6000); return j.result; }
+      if (j.state === 'failed') throw new Error((j.log || []).filter(l => l.trim()).slice(-2).join(' ') || 'the engine failed');
+    }
+  } finally { done(); }
+}
+const runTiling = () => computeTiling().catch(err => toast('No tiling: ' + err.message, 8000));
+$('computeTiling').onclick = runTiling;
+$('emptyTile').onclick = runTiling;
