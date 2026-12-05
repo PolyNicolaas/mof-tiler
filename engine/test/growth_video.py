@@ -1,6 +1,6 @@
 """Render the crystal-growth video headlessly with the app (same code as the interface).
 
-usage: python growth_video.py APP_DIR SCENE_REL_PATH OUT.mp4 [options-json] [WxH]
+usage: python growth_video.py APP_DIR SCENE_OR_CIF_REL_PATH OUT.mp4 [options-json] [WxH]
 options: growth options (see app/growth.js GROWTH_DEFAULTS) plus
          "rates": {"111": 1, "100": 0.6, ...} (multipliers by family) and "model": "bfdh"|"net"
 """
@@ -19,12 +19,18 @@ with sync_playwright() as p:
     b = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
     pg = b.new_page(viewport={"width": 1600, "height": 900})
     errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
-    pg.goto(f"http://127.0.0.1:{port}/index.html?scene={scene}")
-    pg.wait_for_function("window.mofTiler && window.mofTiler.data", timeout=60000)
+    if scene.lower().endswith(".cif"):
+        # a structure (no tiling): the video starts with unit cells
+        pg.goto(f"http://127.0.0.1:{port}/index.html")
+        pg.set_input_files('#cif', os.path.join(app, scene))
+        pg.wait_for_function("document.querySelector('#busy').hidden && !document.querySelector('#chip').hidden", timeout=180000)
+    else:
+        pg.goto(f"http://127.0.0.1:{port}/index.html?scene={scene}")
+        pg.wait_for_function("window.mofTiler && window.mofTiler.data", timeout=60000)
     pg.click('button.mode[data-mode="crystal"]')
     pg.wait_for_function("window.mofTilerCrystal.get() && window.mofTilerCrystal.get().areas", timeout=120000)
     if model != "bfdh":
-        pg.check(f'input[name=cryModel][value={model}]', force=True)
+        pg.evaluate("m => { const r = document.querySelector(`input[name=cryModel][value=${m}]`); r.checked = true; r.dispatchEvent(new Event('change')); }", model)
     for lab, m in rates.items():
         pg.evaluate("([l, m]) => window.mofTilerCrystal.setRate(l, m)", [lab, m])
     info = pg.evaluate("o => window.mofTilerGrowth.make(o)", opts)

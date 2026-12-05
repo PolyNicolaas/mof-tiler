@@ -36,8 +36,9 @@ export class Growth {
   constructor(viewer, cry, options = {}) {
     this.v = viewer; this.cry = cry;
     this.o = { ...GROWTH_DEFAULTS, ...options };
-    const a = Math.cbrt(Math.abs(new THREE.Matrix3().set(...cry.cell.flat()).determinant()));
-    this.a = a;                                         // cell edge (cube root of volume)
+    // cell size: the longest cell edge (plate- or needle-shaped cells too)
+    const a = Math.max(...cry.cell.map(r => Math.hypot(...r)));
+    this.a = a;
     this.h0 = this.o.startCells * a / 2;
     this.rates1 = cry.base.map((b, i) => b * cry.mult[i]);
     this.rates2 = this.o.change ? cry.base.map((b, i) => b * this.o.change.mult[i]) : null;
@@ -115,7 +116,9 @@ export class Growth {
     v.group.add(extra);
     // camera: fixed direction, distance so the crystal fills the frame
     const dir = new THREE.Vector3(...this.o.view).normalize();
-    const R = size / 2;
+    // frame the crystal, and while unit cells are drawn at least one whole cell
+    const cellR = 0.5 * Math.hypot(...[0, 1, 2].map(k => this.cry.cell[0][k] + this.cry.cell[1][k] + this.cry.cell[2][k]));
+    const R = w.cells > 0.003 ? Math.max(size / 2, cellR) : size / 2;
     const dist = R / Math.tan((v.camera.fov / 2) * Math.PI / 180) / this.o.fill;
     v.controls.target.copy(centre);
     v.camera.position.copy(centre).add(dir.multiplyScalar(dist));
@@ -145,6 +148,11 @@ export class Growth {
       const f = new THREE.Vector3(base[0] + i + 0.5, base[1] + j + 0.5, base[2] + k + 0.5);
       const x = A[0].clone().multiplyScalar(f.x).add(A[1].clone().multiplyScalar(f.y)).add(A[2].clone().multiplyScalar(f.z)).sub(centre);
       if (P.every(p => p.n.dot(x) <= p.d)) offsets.push(x);
+    }
+    // a nucleus smaller than one cell still shows the cell it sits in
+    if (!offsets.length) {
+      const f = new THREE.Vector3(base[0] + 0.5, base[1] + 0.5, base[2] + 0.5);
+      offsets.push(A[0].clone().multiplyScalar(f.x).add(A[1].clone().multiplyScalar(f.y)).add(A[2].clone().multiplyScalar(f.z)).sub(centre));
     }
     const mat = surface(this.o.cellColor, { opacity });
     const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, offsets.length));

@@ -6,9 +6,10 @@
 //   'bfdh' - Bravais-Friedel-Donnay-Harker: rate proportional to 1/d_hkl, using the
 //            effective spacing that respects the space group's systematic absences
 //            (Donnay & Harker, Am. Mineral. 1937, 22, 446).
-//   'net'  - framework links cut per unit area by the best-placed (hkl) plane, an
-//            attachment-energy proxy in the spirit of Hartman & Perdok (Acta Cryst.
-//            1955, 8, 49): planes cutting few links per area grow slowly.
+//   'net'  - attachment-energy proxy in the spirit of Hartman & Perdok (Acta Cryst.
+//            1955, 8, 49): the framework links a new growth slice (one d thick) forms
+//            with the crystal, per unit-cell content = links cut per area by the
+//            best-placed plane x (V / d). Rate proportional to it.
 // The user then scales each family's rate (a modulator or capping agent slows a face).
 //
 // Symmetry is found from the structure itself: lattice rotations that preserve the
@@ -210,7 +211,10 @@ const label = h => '{' + h.map(x => (x < 0 ? String(-x) + '\u0305' : String(x)))
 
 // Default rates for a model, normalised so the slowest face has rate 1.
 export function defaultRates(families, model = 'bfdh') {
-  const raw = families.map(f => (model === 'net' && f.cuts != null ? Math.max(f.cuts, 1e-9) : 1 / f.d));
+  // 'net': attachment energy per unit-cell content = links cut per area x area per cell
+  // (V / d), so the rate goes as cuts / d (thin high-index slices bind to the crystal
+  // with many links per formula unit and grow fast)
+  const raw = families.map(f => (model === 'net' && f.cuts != null ? Math.max(f.cuts, 1e-12) / f.d : 1 / f.d));
   const m = Math.min(...raw);
   return raw.map(r => r / m);
 }

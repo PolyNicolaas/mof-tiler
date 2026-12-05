@@ -239,9 +239,9 @@
         <section class="card"><h3>Source</h3><div id="crySource" class="hint">Open a CIF (Atoms) or a tiling scene (Tiles) first.</div></section>
         <section class="card"><h3>Default growth rates</h3>
           <label class="radio"><input type="radio" name="cryModel" value="bfdh" checked> Lattice spacing (BFDH)</label>
-          <label class="radio"><input type="radio" name="cryModel" value="net"> Framework links cut per area</label>
+          <label class="radio"><input type="radio" name="cryModel" value="net"> Framework links made per growth slice (attachment)</label>
           <label class="field"><span>Highest Miller index</span><select id="cryMax"><option>2</option><option selected>3</option><option>4</option></select></label>
-          <div class="hint">BFDH: a face grows at a rate proportional to 1/d (with the space group's absences). Links cut: planes that cut few framework links per area grow slowly. Both are geometric estimates; the sliders are where chemistry goes in.</div>
+          <div class="hint">BFDH: a face grows at a rate proportional to 1/d (with the space group's absences). Attachment: a new slice of the face that binds to the crystal with few framework links grows slowly (Hartman–Perdok). Both are geometric estimates; the sliders are where chemistry goes in.</div>
         </section>
         <section class="card"><h3>Face families <button class="btn mini" id="cryReset" style="float:right">Reset rates</button></h3>
           <div class="hint">Rate relative to the default (log scale). Slower faces grow larger.</div>

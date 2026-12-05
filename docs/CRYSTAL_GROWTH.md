@@ -17,10 +17,11 @@ the crystal growing from a nucleus to microns.
    the first multiple of (hkl) that is not absent.
 3. **Default growth rates.**
    - *BFDH*: rate proportional to 1/d_eff (Donnay & Harker 1937).
-   - *Framework links cut per area*: the number of framework links (net edges, or bonds)
-     cut by the best-placed plane of the family, per unit area of that plane. Planes
-     that cut few links per area grow slowly, the idea behind the Hartman-Perdok
-     attachment-energy picture (Hartman & Perdok 1955).
+   - *Attachment (framework links per growth slice)*: the framework links (net edges, or
+     bonds) that a new slice of the face, one d_eff thick, makes with the crystal, per
+     unit-cell content: links cut per area by the best-placed plane x V/d_eff. Rate
+     proportional to it, as in the Hartman-Perdok attachment-energy picture (Hartman &
+     Perdok 1955).
    Each family's rate can then be scaled (log slider, 0.1x to 10x): this is where a
    modulator, capping agent or solvent effect goes in.
 4. **Shape (Wulff construction).** The crystal is the intersection of half-spaces
@@ -39,6 +40,15 @@ the crystal growing from a nucleus to microns.
 | UiO-66 (fcu) | BFDH | {111} 78% + {100} 22% (truncated octahedron) | octahedra to truncated octahedra |
 | ZIF-8 (sod) | BFDH | {110} 100% (rhombic dodecahedron) | rhombic dodecahedra |
 | NU-1301 (nun) | BFDH | {111} 100% (octahedron) | |
+| NU-1000 (csq, P6/mmm) | BFDH | {100} 80% + {001} 20%: hexagonal rod, length/width ~2 | hexagonal rods with six rectangular {100}-type facets, ~75 nm to ~15 um |
+| NU-1000 | attachment | {100} 84%, {101} 9%, {001} 7%: rod with bevelled ends, L/W ~3 | |
+
+NU-1000 was tested from its csq net placed in the published cell (a = 39.27 A,
+c = 16.57 A, COD 7230579, CC0): `app/examples/NU-1000-csq-net.cif` (Zr = Zr6 node
+centres, C = linker centres, links listed in the bond table). Slowing {100} (x0.45) gives
+long rods (L/W ~4.6, the usual micron-long rods); slowing {001} (x0.35) gives short
+hexagonal prisms (L/W ~0.7), the direction in which c-axis growth control by a formic
+acid modulator has been reported for the related NU-1008.
 
 ## Limits
 
