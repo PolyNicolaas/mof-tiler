@@ -48,6 +48,7 @@
         <span class="step-sep atoms-only"></span>
         <button class="step atoms-only" data-step="size" title="How many unit cells to show"><svg class="ic" viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4z M4 8l8 4 8-4 M12 12v8"/></svg><span class="cap">Size</span></button>
         <button class="step atoms-only" data-step="atoms" title="How atoms and bonds are drawn"><svg class="ic" viewBox="0 0 24 24"><path d="M10 7a3 3 0 1 1-6 0a3 3 0 1 1 6 0 M20 17a3 3 0 1 1-6 0a3 3 0 1 1 6 0 M9.2 9.2l5.6 5.6"/></svg><span class="cap">Atoms</span></button>
+        <button class="step atoms-only" data-step="pores" title="The cavities: largest empty spheres"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8"/></svg><span class="cap">Pores</span></button>
         <button class="step atoms-only" data-step="colors" title="Element colours"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1.5-1.6 0-1.2-1-1.4-1-2.4 0-.8.6-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4-4-7.5-9-7.5z M7.5 11.5h.01 M10 7.5h.01 M14.5 7.5h.01"/></svg><span class="cap">Colours</span></button>
         <span class="step-sep atoms-only"></span>
         <button class="step atoms-only" data-step="export" title="Cleaned CIF and the list of your edits"><svg class="ic" viewBox="0 0 24 24"><path d="M12 4v11 M8 11l4 4 4-4 M5 19h14"/></svg><span class="cap">Export</span></button>
@@ -113,6 +114,15 @@
         </section>
       </div>
 
+      <div class="page" data-page="pores">
+        <section class="card"><h3>Pores</h3>
+          <label class="check"><input type="checkbox" id="poShow"> Show the pores</label>
+          <label class="field"><span>Opacity</span><input id="poOp" type="range" min="0.1" max="1" step="0.05" value="0.45"></label>
+          <div id="poInfo" class="hint">The largest empty sphere in each cavity, touching the atoms' van der Waals surfaces. Sizes are diameters (Di), within about 0.5 Å.</div>
+          <div id="poKinds" style="display:grid;gap:4px"></div>
+        </section>
+      </div>
+
       <div class="page" data-page="colors">
         <section class="card"><h3>Element colours <span>Jmol</span></h3><div id="els" class="els"></div>
           <button class="btn mini" id="resetColors">Reset to Jmol colours</button></section>
@@ -173,6 +183,7 @@
           <label class="field"><span>Shells of neighbours</span><input id="shells" type="number" min="0" max="8" value="2"></label>
           <label class="check"><input id="cutFront" type="checkbox" checked> Cut away the front half</label>
           <label class="field"><span>Radius</span><input id="radius" type="range" min="0.5" max="4" step="0.05"></label>
+          <button class="btn mini" id="clearShape" hidden>Clear shape (crystal of cages)</button>
         </section>
         <section class="card"><h3>Atoms</h3>
           <label class="check"><input id="showAtoms" type="checkbox" disabled> Show the structure's atoms inside the tiles</label>
@@ -250,6 +261,12 @@
           <label class="radio"><input type="radio" name="cryModel" value="net"> Framework links made per growth slice (attachment)</label>
           <label class="field"><span>Highest Miller index</span><select id="cryMax"><option>2</option><option selected>3</option><option>4</option></select></label>
           <div class="hint">BFDH: a face grows at a rate proportional to 1/d (with the space group's absences). Attachment: a new slice of the face that binds to the crystal with few framework links grows slowly (Hartman–Perdok). Both are geometric estimates; the sliders are where chemistry goes in.</div>
+        </section>
+        <section class="card"><h3>Built from cages</h3>
+          <label class="field"><span>Cages across</span><input id="cgAcross" type="number" min="2" max="16" value="6"></label>
+          <label class="check"><input type="checkbox" id="cgCut"> Cut away the front to show the inside</label>
+          <button class="btn" id="cgBuild">Show this crystal made of its cages</button>
+          <div class="hint">The tiling's cages inside the predicted shape (current rates), drawn in Tiles. Needs a tiling made from this structure's CIF (crystal frame). Back in Tiles, <b>Cluster → Clear shape</b> returns to the usual cluster.</div>
         </section>
         <section class="card"><h3>Face families <button class="btn mini" id="cryReset" style="float:right">Reset rates</button></h3>
           <div class="hint">Rate relative to the default (log scale). Slower faces grow larger.</div>
@@ -411,7 +428,13 @@
         <label class="check atoms-only"><input type="checkbox" id="vShowCell" checked> Cell edges</label>
         <label class="field"><span>Background</span><input id="background" type="color" value="#ffffff"></label>
         <hr>
+        <label class="field"><span>Check colours as</span><select id="vSee"><option value="">Normal vision</option><option value="deuter">Deuteranopia (green-blind)</option><option value="protan">Protanopia (red-blind)</option><option value="tritan">Tritanopia (blue-blind)</option><option value="grey">Greyscale (print)</option></select></label>
+        <hr>
         <label class="check"><input type="checkbox" id="vOrtho"> Orthographic (no perspective)</label>
+        <label class="check"><input type="checkbox" id="vSection"> Section (cut away part of the view)</label>
+        <label class="field"><span>Cut</span><select id="vSecDir"><option value="view">Facing me (front part)</option><option value="hkl">Along a plane (hkl)</option></select></label>
+        <label class="field" id="vSecHklRow" hidden><span>(h k l)</span><input id="vSecHkl" type="text" value="1 1 1" style="width:72px"></label>
+        <label class="field"><span>Depth</span><input id="vSecDepth" type="range" min="-1" max="1" step="0.02" value="0"></label>
         <label class="check"><input type="checkbox" id="vLock"> Lock direction and scale</label>
         <div class="hint">Orthographic: parallel lines stay parallel and scale bars are exact. Lock: the next structures, tilings or crystals are drawn from the same direction at the same scale, so panels compare directly.</div>
         <hr>
@@ -446,6 +469,14 @@
   </div>
 </div>
 
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <!-- colour-vision simulation (Machado, Oliveira and Fernandes 2009, full severity, linear RGB) -->
+  <filter id="cvd-protan"><feColorMatrix type="matrix" values="0.152286 1.052583 -0.204868 0 0  0.114503 0.786281 0.099216 0 0  -0.003882 -0.048116 1.051998 0 0  0 0 0 1 0"/></filter>
+  <filter id="cvd-deuter"><feColorMatrix type="matrix" values="0.367322 0.860646 -0.227968 0 0  0.280085 0.672501 0.047413 0 0  -0.011820 0.042940 0.968881 0 0  0 0 0 1 0"/></filter>
+  <filter id="cvd-tritan"><feColorMatrix type="matrix" values="1.255528 -0.076749 -0.178779 0 0  -0.078411 0.930809 0.147602 0 0  0.004733 0.691367 0.303900 0 0  0 0 0 1 0"/></filter>
+  <filter id="cvd-grey"><feColorMatrix type="matrix" values="0.2126 0.7152 0.0722 0 0  0.2126 0.7152 0.0722 0 0  0.2126 0.7152 0.0722 0 0  0 0 0 1 0"/></filter>
+</svg>
+<div class="see-chip" id="seeChip" hidden></div>
 <div class="figure" id="figure" hidden tabindex="-1" role="dialog" aria-label="Figure composer"></div>
 <script type="module" src="app.js"></script>
 </body>

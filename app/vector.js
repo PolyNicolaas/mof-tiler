@@ -31,7 +31,8 @@ export function sceneToPrims(views, screenW) {
   const flatAll = !!LOOK.flat;
   const L = new THREE.Vector3(...LOOK.lightDir).normalize();
   const hl = 0.15 + 0.6 * (1 - Math.min(1, LOOK.roughness));
-  for (const { scene, camera, rect } of views) {
+  for (const { scene, camera, rect, clip } of views) {
+    const kept = x => !clip || clip.every(pl => pl.distanceToPoint(x) >= 0);
     scene.updateMatrixWorld(true); camera.updateMatrixWorld(true);
     const first = out.length;
     const V = camera.matrixWorldInverse, VP = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, V);
@@ -74,11 +75,12 @@ export function sceneToPrims(views, screenW) {
       if (obj.isLineSegments2) {
         const s = obj.geometry.attributes.instanceStart, e = obj.geometry.attributes.instanceEnd;
         if (!s) return;
-        const w = m.linewidth * lineScale * (screenW ? 1 : 1);
+        const w = m.linewidth * lineScale;
         const color = '#' + m.color.getHexString(), op = opOf(m);
         for (let i = 0; i < s.count; i++) {
-          const a = proj(new THREE.Vector3(s.getX(i), s.getY(i), s.getZ(i)).applyMatrix4(W));
-          const b = proj(new THREE.Vector3(e.getX(i), e.getY(i), e.getZ(i)).applyMatrix4(W));
+          const A3 = new THREE.Vector3(s.getX(i), s.getY(i), s.getZ(i)).applyMatrix4(W), B3 = new THREE.Vector3(e.getX(i), e.getY(i), e.getZ(i)).applyMatrix4(W);
+          if (!kept(A3.clone().add(B3).multiplyScalar(0.5))) continue;
+          const a = proj(A3), b = proj(B3);
           if (!inside([a, b])) continue;
           out.push({ k: 'line', a: [a.x, a.y], b: [b.x, b.y], color, w, op, z: (a.z + b.z) / 2 });
         }
@@ -87,8 +89,9 @@ export function sceneToPrims(views, screenW) {
       if (obj.isLineSegments) {
         const P = obj.geometry.attributes.position, color = colOf(m), op = opOf(m);
         for (let i = 0; i + 1 < P.count; i += 2) {
-          const a = proj(new THREE.Vector3().fromBufferAttribute(P, i).applyMatrix4(W));
-          const b = proj(new THREE.Vector3().fromBufferAttribute(P, i + 1).applyMatrix4(W));
+          const A3 = new THREE.Vector3().fromBufferAttribute(P, i).applyMatrix4(W), B3 = new THREE.Vector3().fromBufferAttribute(P, i + 1).applyMatrix4(W);
+          if (!kept(A3.clone().add(B3).multiplyScalar(0.5))) continue;
+          const a = proj(A3), b = proj(B3);
           if (!inside([a, b])) continue;
           out.push({ k: 'line', a: [a.x, a.y], b: [b.x, b.y], color, w: 1 * lineScale, op, z: (a.z + b.z) / 2 });
         }
@@ -104,6 +107,7 @@ export function sceneToPrims(views, screenW) {
           for (let i = 0; i < obj.count; i++) {
             obj.getMatrixAt(i, M); T.multiplyMatrices(W, M); T.decompose(pos, q, sc);
             const r = r0 * sc.x;
+            if (!kept(pos)) continue;
             const c = proj(pos), edge = proj(pos.clone().addScaledVector(right, r));
             if (!c.ok) continue;
             const rp = Math.hypot(edge.x - c.x, edge.y - c.y);
@@ -119,6 +123,7 @@ export function sceneToPrims(views, screenW) {
           for (let i = 0; i < obj.count; i++) {
             obj.getMatrixAt(i, M); T.multiplyMatrices(W, M); T.decompose(pos, q, sc);
             const A = a0.clone().applyMatrix4(T), B = b0.clone().applyMatrix4(T);
+            if (!kept(A.clone().add(B).multiplyScalar(0.5))) continue;
             const a = proj(A), b = proj(B);
             if (!inside([a, b])) continue;
             const mid = A.clone().add(B).multiplyScalar(0.5), pm = proj(mid), pe = proj(mid.clone().addScaledVector(right, r0 * sc.x));
@@ -138,8 +143,9 @@ export function sceneToPrims(views, screenW) {
           const pts = P.pts.map(p => p.clone().applyMatrix4(W));
           const n = P.n.clone().transformDirection(W);
           const c = pts.reduce((s, p) => s.add(p), new THREE.Vector3()).multiplyScalar(1 / pts.length);
+          if (!kept(c)) continue;
           const f = facing(n, c);
-          if (op > 0.999 && f < -1e-6) continue;           // back of a closed solid
+          if (op > 0.999 && f < -1e-6 && !clip) continue;           // back of a closed solid (a cut one shows its inside)
           const pp = pts.map(proj);
           if (!inside(pp)) continue;
           const z = pp.reduce((s, p) => s + p.z, 0) / pp.length;
@@ -165,6 +171,7 @@ export function sceneToPrims(views, screenW) {
         if (nrm.lengthSq() < 1e-20) continue;
         nrm.normalize();
         const cen = A.clone().add(B).add(C).multiplyScalar(1 / 3);
+        if (!kept(cen)) continue;
         if (single && facing(nrm, cen) < 0) continue;
         const pp = [proj(A), proj(B), proj(C)];
         if (!inside(pp)) continue;

@@ -5,11 +5,12 @@ import { element } from './elements.js';
 import { faceFamilies, defaultRates, wulffShape } from './morphology.js';
 import { Growth, scaleBar } from './growth.js';
 import { buildingUnits, terminations, buildSlab, slabGroup } from './surface.js';
-import { LOOK, LOOK_DEFAULTS, setLook, onLook, restoreLook, PALETTES, PALETTE_NAMES, paletteColors } from './look.js';
+import { LOOK, LOOK_DEFAULTS, setLook, onLook, restoreLook, PALETTES, PALETTE_NAMES, paletteColors, FACE_COLORS, NET_TYPE_COLORS, PORE_COLORS } from './look.js';
 import { toSVG, toPDF, svgToPng, drawPrims } from './vector.js';
-import { annotationPrims, symbolRuns, familyRuns, LABEL_DEFAULTS } from './annotate.js';
+import { annotationPrims, symbolRuns, familyRuns, formatLength, LABEL_DEFAULTS } from './annotate.js';
 import { Figure, mountComposer, TARGETS } from './figure.js';
 import { isMetal } from './surface.js';
+import { findPores, poreKinds } from './pores.js';
 import { Vector3 as THREE_V, Quaternion as THREE_Q } from './vendor/three.module.js';
 restoreLook();
 
@@ -25,6 +26,7 @@ const download = (data, name, type) => {
   a.href = String(data).startsWith('data:') ? data : URL.createObjectURL(new Blob([data], { type }));
   a.download = name; a.click();
 };
+
 // ------------------------------------------------------------ working indicator and the background worker
 let busyDepth = 0, busyStart = 0, busyTimer = null;
 function busy(msg) {
@@ -64,7 +66,7 @@ const labelList = (l, n = 8) => l.slice(0, n).join(', ') + (l.length > n ? ` …
 const TITLES = {
   open: ['Open', 'a CIF'], clean: ['Clean up', 'you decide every change'], size: ['Size', 'unit cells'],
   atoms: ['Atoms', 'how they are drawn'], colors: ['Colours', 'by element'], export: ['Export', ''],
-  faces: ['Faces', 'growth rates'], cstyle: ['Style', 'crystal'], grow: ['Grow', 'a video'], look: ['Look', 'colours, sheen, light'], surface: ['Surface', 'chemistry of a face'],
+  faces: ['Faces', 'growth rates'], pores: ['Pores', 'largest empty spheres'], cstyle: ['Style', 'crystal'], grow: ['Grow', 'a video'], look: ['Look', 'colours, sheen, light'], surface: ['Surface', 'chemistry of a face'],
   scene: ['Tiling', 'from the engine'], types: ['Tiles', 'kinds of tile'], cluster: ['Cluster', 'what is shown'],
   style: ['Style', 'tiles and outlines'], texport: ['Export', ''],
   nscene: ['Open', 'a scene made from a CIF'], ndraw: ['Net', 'how it is drawn'], ncompare: ['Compare', 'structure and reference'],
@@ -112,10 +114,10 @@ const atomOpts = () => ({
   atomScale: +$('atomScale').value, bondRadius: +$('bondRadius').value,
   repeat: [+$('ra').value || 1, +$('rb').value || 1, +$('rc').value || 1],
   showCell: $('showCell').checked, elementColors,
+  pores: $('poShow').checked && poreData && poreData.key === poreKey() ? { list: poreData.pores, kinds: poreData.kinds, colors: PORE_COLORS, opacity: +$('poOp').value } : null,
 });
 function draw(reset) {
   if (!st) return;
-  v.opts.background = $('background').value;
   v.showStructure(st, atomOpts(), sel, reset);
   refresh();
 }
@@ -132,6 +134,9 @@ async function loadCifText(text, name) {
   progress(`Drawing ${st.atoms.length.toLocaleString()} atoms`); await nextFrame();
   updateEmpty(); draw(true);
   done();
+  // pores and a section belong to the structure: redo them for the new one
+  if ($('poShow').checked) { await computePores(); showPoreKinds(); draw(false); }
+  if (v.section) { sectionBase = null; applySection(); }
   if (st.unresolved) { openStep = null; openPanel('clean'); }
 }
 async function loadCifFile(f) {
@@ -213,8 +218,10 @@ function refresh() {
   $('undo').disabled = !st.history.length;
   $('saveCif').disabled = false; $('mSaveCif').setAttribute('aria-disabled', 'false');
   $('exportHint').textContent = n ? `${n} item${n > 1 ? 's are' : ' is'} still unresolved.` : 'All problems resolved.';
-  $('chip').hidden = false; $('chip').classList.toggle('warn', !!n);
-  $('chip').textContent = `${st.name} · ${st.atoms.length} atoms` + (n ? ` · ${n} to resolve` : '');
+  if (mode === 'atoms') {
+    $('chip').hidden = false; $('chip').classList.toggle('warn', !!n);
+    $('chip').textContent = `${st.name} · ${st.atoms.length} atoms` + (n ? ` · ${n} to resolve` : '');
+  }
   const any = sel.size > 0;
   ['selLabel', 'selEl', 'selFrag', 'selClear', 'selDelete', 'selFull'].forEach(id => ($(id).disabled = !any));
   $('selinfo').textContent = any
@@ -276,10 +283,40 @@ $('resetColors').onclick = () => { elementColors = {}; draw(false); };
 const saveCif = () => st && download(st.toCIF(), (st.source || 'structure').replace(/\.cif$/i, '') + '_cleaned.cif', 'chemical/x-cif');
 $('saveCif').onclick = saveCif; $('mSaveCif').onclick = saveCif;
 
+// ------------------------------------------------------------ pores
+let poreData = null;        // {key, pores, kinds}
+function poreKey() { return st ? `${st.name}:${st.atoms.length}:${st.history.length}` : ''; }
+async function computePores() {
+  if (!st) return null;
+  if (poreData?.key === poreKey()) return poreData;
+  return withBusy('Finding the pores', async () => {
+    await nextFrame();
+    const r = findPores(st, {}, progress);
+    poreData = { key: poreKey(), pores: r.pores, kinds: poreKinds(r.pores), spacing: r.spacing };
+    return poreData;
+  });
+}
+function showPoreKinds() {
+  const box = $('poKinds');
+  if (!poreData || poreData.key !== poreKey()) { box.innerHTML = ''; return; }
+  box.innerHTML = poreData.kinds.length ? poreData.kinds.map((k, i) => `<div class="row" style="gap:8px"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${PORE_COLORS[i % PORE_COLORS.length]}"></span>Ø ${k.d.toFixed(1)} Å <span class="hint">× ${k.count} per cell</span></div>`).join('') +
+    `<div class="hint">Grid spacing ${poreData.spacing.toFixed(2)} Å.</div>` : '<div class="hint">No cavity wider than 2.4 Å.</div>';
+}
+$('poShow').onchange = async () => { if ($('poShow').checked) await computePores(); showPoreKinds(); draw(false); };
+$('poOp').oninput = () => draw(false);
+const apiPores = async (o = {}) => {
+  if (o.show != null) $('poShow').checked = !!o.show;
+  if (o.opacity != null) $('poOp').value = o.opacity;
+  const d = $('poShow').checked || o.compute ? await computePores() : poreData;
+  showPoreKinds(); draw(false); await idle();
+  return d ? d.kinds.map(k => ({ diameter: +k.d.toFixed(2), perCell: k.count })) : [];
+};
+
 // ------------------------------------------------------------ toolbar
 document.querySelectorAll('[data-dir]').forEach(b => (b.onclick = () => v.viewAlong(b.dataset.dir.split(',').map(Number))));
 document.querySelectorAll('[data-axis]').forEach(b => (b.onclick = () => v.viewTileAxis(b.dataset.axis)));
 $('fit').onclick = () => (mode === 'atoms' ? draw(true) : mode === 'net' ? drawNets(true) : mode === 'crystal' ? drawCrystal(true) : v.build(true));
+
 // ------------------------------------------------------------ image size
 const PRESETS = {
   screen: () => ({ unit: 'px', w: $('view').clientWidth * 2, h: $('view').clientHeight * 2, dpi: 144, lock: true }),
@@ -308,7 +345,7 @@ function imgInfo() {
   $('imgInfo').textContent = `${w} × ${h} px · ${cm(w)} × ${cm(h)} cm at ${dpi} dpi`;
   try { localStorage.setItem('mofTiler.image', JSON.stringify({ preset: $('imgPreset').value, unit: unit(), w: $('imgW').value, h: $('imgH').value, dpi: $('imgDpi').value, lock: $('imgLock').checked, transparent: $('imgTransparent').checked })); } catch {}
 }
-var labelsReady = false;
+let labelsReady = false;   // the label settings are read (see below)
 const PRESET_PT = { screen: 12, slide: 18, slide4k: 18, col1: 7, col2: 7, toc: 8, poster: 24, square: 12 };
 function applyPreset(key) {
   if (key === 'custom') return imgInfo();
@@ -408,9 +445,12 @@ function showScene(data, stay = false) {
     openPanel(null);
   }
   v.opts.shells = +$('shells').value; v.opts.cutFront = $('cutFront').checked;
-  tsel = new Set(); hideHistory.length = 0; v.opts.hiddenTiles = data.hiddenTiles || [];
+  tsel = new Set(); hideHistory.length = 0;
   v.selectedTiles = tsel;
-  v.load(data);
+  $('clearShape').hidden = true;
+  if (v.section) sectionBase = null;           // a section is re-placed on the new content
+  v.load(data, { hiddenTiles: data.hiddenTiles || [] });
+  if (v.section) applySection();
   tileRefresh();
   updateEmpty();
   $('types').innerHTML = ''; $('centerType').innerHTML = '';
@@ -491,7 +531,7 @@ function netSetup() {
   $('ntypes').innerHTML = '';
   types.forEach((t, i) => {
     const row = document.createElement('label'); row.className = 'type';
-    row.innerHTML = `<span></span><input type="color" value="${['#1f5fbf', '#e8590c', '#2e9e45', '#8e44ad', '#c8102e', '#00a6a6', '#b58900', '#5c5c5c'][i % 8]}"><span class="mono">${t || 'vertex'} <span class="hint">×${n.crystal.types.filter(x => x === t).length}</span></span>`;
+    row.innerHTML = `<span></span><input type="color" value="${NET_TYPE_COLORS[i % NET_TYPE_COLORS.length]}"><span class="mono">${t || 'vertex'} <span class="hint">×${n.crystal.types.filter(x => x === t).length}</span></span>`;
     row.querySelector('input').oninput = e => { nTypeColors[t] = e.target.value; drawNets(false); };
     $('ntypes').appendChild(row);
   });
@@ -499,7 +539,6 @@ function netSetup() {
 function drawNets(reset) {
   const n = v.data?.nets; if (!n) return;
   v.structure = st; v.atomOpts = st ? atomOpts() : v.atomOpts;
-  v.opts.background = $('background').value;
   v.showNets(n, netOpts(), reset);
   const refName = (n.ideal.name || '').replace(/^.*:\s*/, '');
   $('labL').innerHTML = n.same_graph ? 'From the structure' : 'From the structure <b>(a different graph)</b>';
@@ -576,27 +615,9 @@ document.addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && e.key === 'z') { e.preventDefault(); tileUndo(); }
 });
 
-// ------------------------------------------------------------ start (address options used by tests and the agent)
-updateEmpty();
-const qs = new URLSearchParams(location.search);
-if (qs.get('scene')) fetch(qs.get('scene')).then(r => r.json()).then(showScene);
-if (qs.get('cif')) fetch(qs.get('cif')).then(r => r.text()).then(async t => {
-  await loadCifText(t, qs.get('cif').split('/').pop());
-  if (qs.get('panel')) { openStep = null; openPanel(qs.get('panel')); }
-});
-window.mofTilerUI = {
-  drawNets, pickVertex: (i, side = 'crystal') => v.onPickVertex(i, side),
-  selectTiles: keys => { tsel = new Set(keys); v.selectedTiles = tsel; v.build(false); tileRefresh(); },
-  get shownTiles() { return v.shownTiles.map(t => t.key); },
-  get structure() { return st; }, get busy() { return busyDepth > 0; }, draw, openPanel, setMode, showScene,
-  setSelection: s => { sel = new Set(s); draw(false); },
-};
-
-
 // ------------------------------------------------------------ crystal shape
 // Growth-face families and the Wulff shape for per-family growth rates.
 let cry = null;           // { key, cell, families, base, mult, colors, shape }
-const CRY_PALETTE = ['#4e8fd6', '#e0a526', '#4caf6e', '#d9534f', '#8e6cc2', '#3bb3b3', '#e377c2', '#8c6d4f', '#9aa83a', '#7f7f7f', '#ff8c3a', '#5a7bb5'];
 function crystalSource() {
   // the framework net of a tiling scene if there is one, else the open structure
   const net = v.data?.nets?.crystal;
@@ -653,7 +674,7 @@ function crystalSetup(force = false) {
   withBusy('Finding growth faces', async () => {
     await nextFrame();
     const { ops, families } = faceFamilies(src.cell, { points: src.points, types: src.types, segments: src.segments, maxIndex });
-    cry = { key, name: src.name, cell: src.cell, families, ops, mult: families.map(() => 1), colors: families.map((_, i) => CRY_PALETTE[i % CRY_PALETTE.length]) };
+    cry = { key, name: src.name, cell: src.cell, families, ops, mult: families.map(() => 1), colors: families.map((_, i) => FACE_COLORS[i % FACE_COLORS.length]) };
     setCrystalModel();
     $('crySource').textContent = `From ${src.what}. ${ops.length} symmetry operations, ${families.length} face families up to index ${maxIndex}.`;
     updateEmpty();
@@ -732,6 +753,102 @@ window.mofTilerCrystal = {
   draw: reset => drawCrystal(reset),
 };
 
+// ------------------------------------------------------------ a crystal made of its cages
+// The tiling's tiles whose centres lie inside the predicted Wulff shape, scaled to a given
+// number of cages across, optionally cut open at the front.
+async function cagesCrystal(across = 6, cut = false) {
+  if (!cry?.shape) throw new Error('predict the crystal shape first (Crystal mode)');
+  if (!v.data || v.data.frame !== 'crystal' || !cry.key.startsWith('net:')) throw new Error('needs a tiling made from this structure (crystal frame), open in Tiles');
+  const dists = cry.families.map((_, i) => cry.base[i] * cry.mult[i]);
+  const seen = new Set(), planes = [];
+  for (const f of cry.shape.faces) {
+    const n = f.normal.clone().normalize(), k = n.toArray().map(x => x.toFixed(4)).join(',');
+    if (seen.has(k)) continue; seen.add(k);
+    planes.push({ n: n.toArray(), d: dists[f.family] });
+  }
+  const A = v.data.cell.map(r => new THREE_V(...r));
+  const spacing = Math.cbrt(Math.abs(A[0].dot(A[1].clone().cross(A[2]))) / v.data.tiles.length);
+  const dmin = Math.min(...planes.map(p => p.d));
+  const s = (across / 2) * spacing / dmin;
+  planes.forEach(p => (p.d *= s));
+  const reach = Math.max(...cry.shape.vertices.map(x => x.length())) * s;
+  let maxSize = 0;
+  for (const t of v.data.tiles) { const c = new THREE_V(...t.center); for (const f of t.faces) for (const p of f) maxSize = Math.max(maxSize, c.distanceTo(new THREE_V(...p))); }
+  setMode('tiles');
+  await idle();
+  return withBusy(`Placing the cages of a ${across}-cage crystal`, async () => {
+    Object.assign(v.opts, { clipShape: planes, shells: 0, radius: reach / (2 * maxSize) + 0.6, cutFront: cut });
+    $('shells').value = 0; $('cutFront').checked = cut; $('clearShape').hidden = false;
+    if (cry.view) v.viewDir = new THREE_V(...cry.view).normalize();
+    v.build(true); syncTiling();
+    return v.shownTiles.length;
+  });
+}
+$('cgBuild').onclick = () => cagesCrystal(+$('cgAcross').value, $('cgCut').checked).then(n => n && toast(`${n} cages`)).catch(err => toast(err.message, 6000));
+$('clearShape').onclick = () => withBusy('Building the cluster', () => { v.opts.clipShape = null; v.opts.shells = 2; $('shells').value = 2; $('clearShape').hidden = true; v.build(true); syncTiling(); });
+const apiCages = async (o = {}) => { const n = await cagesCrystal(o.across ?? 6, !!o.cut); await idle(); return { tiles: n }; };
+
+// ------------------------------------------------------------ surface chemistry of a face
+let surf = null;            // { fam, h, terms, termIndex, bu, stKey, view }
+const setStep = step => { if (openStep !== step) openPanel(step); };
+function openSurface(fam) {
+  if (!st) { toast('The surface view needs the atoms: open the CIF in Atoms first.', 6000); return; }
+  setStep('surface');
+  fillSurfaceFamilies(fam);
+  surfaceFace(fam);
+}
+function fillSurfaceFamilies(fam) {
+  const sel = $('sfFam'); sel.innerHTML = '';
+  for (const i of cry.order.slice(0, 12)) sel.add(new Option(cry.families[i].label, i));
+  if (fam != null) sel.value = fam;
+}
+function surfaceFace(fam) {
+  withBusy('Cutting the surface', async () => {
+    await nextFrame();
+    const key = st.name + ':' + st.atoms.length + ':' + st.bonds.length;
+    if (!surf || surf.stKey !== key) surf = { stKey: key, bu: buildingUnits(st), view: 'tilt' };
+    const f = cry.families[fam];
+    // the structure's own cell (the atoms' frame); Miller indices are the same lattice
+    surf.fam = fam; surf.h = f.hkl;
+    surf.terms = terminations(st, surf.h, surf.bu);
+    surf.termIndex = 0;
+    $('sfFace').textContent = f.label;
+    const ts = $('sfTerm'); ts.innerHTML = '';
+    surf.terms.forEach((t, k) => ts.add(new Option(`${t.label} · ${(t.metalPerNm2 + t.ligandPerNm2).toFixed(1)} bonds/nm²`, k)));
+    drawSurface(true);
+  });
+}
+function drawSurface(resetCamera = false) {
+  if (!surf || !surf.terms?.length) return;
+  const t = surf.terms[surf.termIndex];
+  viewKind = 'surface';
+  const depth = +$('sfDepth').value, width = +$('sfWidth').value;
+  const slab = buildSlab(st, surf.h, t.z, { depth, width, showH: $('sfH').checked, bu: surf.bu });
+  surf.slab = slab;
+  const g = slabGroup(slab, { colors: elementColors, plane: $('sfPlane').checked, highlight: $('sfHalo').checked, cutColor: $('sfCut').value });
+  g.position.y = depth / 2;               // centre the slab on the view target
+  const dirs = { top: [0, 1, 0.0001], side: [0, 0.02, 1], tilt: [0.35, 0.75, 1] };
+  v.showGroup(g, { dir: dirs[surf.view], radius: Math.hypot(width / 2, depth / 2) * 0.95, resetCamera });
+  // chemistry summary
+  const rows = slab.cuts.map(c => `<tr><td>${c.pair}</td><td style="text-align:right">${c.perNm2.toFixed(2)}</td></tr>`).join('');
+  const ex = [...slab.exposed].map(([e, n]) => `${e} ${n}`).join(', ');
+  $('sfChem').innerHTML = `<b>${t.label}</b><br>Broken bonds per nm² of surface:` +
+    `<table style="width:100%;margin:4px 0">${rows}<tr><td><b>total</b></td><td style="text-align:right"><b>${slab.totalPerNm2.toFixed(2)}</b></td></tr></table>` +
+    `Exposed atoms in this slab (haloed): ${ex || 'none'}.<br>Open metal sites: ${t.metalPerNm2.toFixed(2)} bonds/nm²; dangling linker ends: ${t.ligandPerNm2.toFixed(2)} bonds/nm². ` +
+    `These are where solvent, modulators or capping agents bind.`;
+  $('chip').hidden = false;
+  $('chip').textContent = `${cry.name} · ${cry.families[surf.fam].label} surface · ${t.label}`;
+}
+$('sfFam').onchange = () => surfaceFace(+$('sfFam').value);
+$('sfTerm').onchange = () => { surf.termIndex = +$('sfTerm').value; drawSurface(); };
+['sfDepth', 'sfWidth'].forEach(id => ($(id).onchange = () => withBusy('Cutting the surface', async () => { await nextFrame(); drawSurface(true); })));
+['sfPlane', 'sfHalo', 'sfH'].forEach(id => ($(id).onchange = () => drawSurface()));
+$('sfCut').oninput = () => drawSurface();
+$('sfTop').onclick = () => { surf.view = 'top'; v.explicitView = true; drawSurface(true); };
+$('sfSide').onclick = () => { surf.view = 'side'; v.explicitView = true; drawSurface(true); };
+$('sfTilt').onclick = () => { surf.view = 'tilt'; v.explicitView = true; drawSurface(true); };
+$('sfBack').onclick = () => { setStep('faces'); drawCrystal(true); };
+window.mofTilerSurface = { open: fam => openSurface(fam), term: k => { surf.termIndex = k; $('sfTerm').value = k; drawSurface(); }, view: w => { surf.view = w; drawSurface(true); }, info: () => surf && { terms: surf.terms, cuts: surf.slab?.cuts, exposed: surf.slab && [...surf.slab.exposed] } };
 
 // ------------------------------------------------------------ growth video
 // One frame of the growth: the 3D view plus a scale bar and the crystal size.
@@ -741,10 +858,6 @@ function makeGrowth(options = {}) {
   const one = $('cryOneColor').checked;
   growth = new Growth(v, cry, { colors: cry.families.map((_, i) => (one ? $('cryColor').value : cry.colors[i])), ...options });
   return growth;
-}
-function fmtSize(A) {
-  const nm = A / 10;
-  return nm >= 1000 ? `${+(nm / 1000).toPrecision(3)} µm` : nm >= 1 ? `${+nm.toPrecision(3)} nm` : `${+A.toPrecision(3)} Å`;
 }
 async function growthFrameImage(k, width, height, canvas = null) {
   const info = growth.renderFrame(k);
@@ -766,12 +879,12 @@ async function growthFrameImage(k, width, height, canvas = null) {
   g.font = `${28 * u}px "IBM Plex Sans", Helvetica, Arial, sans-serif`;
   const w = info.weights;
   const what = w.cages > 0.5 ? 'cages of the natural tiling' : w.cells > 0.5 ? 'unit cells' : 'crystal faces';
-  g.fillText(`size ${fmtSize(info.size)} · ${what}`, 60 * u, 122 * u);
+  g.fillText(`size ${formatLength(info.size)} · ${what}`, 60 * u, 122 * u);
   const ch = growth.o.change;
   if (ch) {
     // name the rate change once the crystal has reached that size
     const changed = cry.families.map((f, i) => [f, ch.mult[i] / cry.mult[i]]).filter(([, r]) => Math.abs(r - 1) > 1e-6);
-    const text = `rates changed at ${fmtSize(ch.atSize)}: ` + changed.map(([f, r]) => `${f.label} ×${+r.toPrecision(2)}`).join(', ');
+    const text = `rates changed at ${formatLength(ch.atSize)}: ` + changed.map(([f, r]) => `${f.label} ×${+r.toPrecision(2)}`).join(', ');
     const fade = Math.min(1, Math.max(0, (Math.log10(info.size / ch.atSize)) / 0.08));
     if (fade > 0) { g.globalAlpha = fade; g.fillText(text, 60 * u, 160 * u); g.globalAlpha = 1; }
   }
@@ -895,10 +1008,20 @@ async function runGrowth(record) {
     drawCrystal(true);
   }
 }
+// the growth video as a file, for the API: o = mofTilerGrowth.make options plus {w, h}
+async function growthVideoFile(o = {}) {
+  const { w = 1920, h = 1080, ...rest } = o;
+  window.mofTilerGrowth.make(rest);
+  const canvas = document.createElement('canvas'), n = growth.frames;
+  busy('Recording the growth');
+  try {
+    const data = await encodeMP4(n, growth.o.fps, w, h, async k => { await growthFrameImage(k, w, h, canvas); return canvas; }, k => progress(`Recording: frame ${k + 1} of ${n}`));
+    return { name: `${cry.name}-growth.mp4`, type: 'video/mp4', data };
+  } finally { done(); drawCrystal(true); }
+}
 $('grPlay').onclick = () => runGrowth(false);
 $('grRec').onclick = () => runGrowth(true);
 $('grStop').onclick = () => (grStop = true);
-
 
 // ------------------------------------------------------------ look: colours, sheen, lighting
 function redraw() {
@@ -959,70 +1082,6 @@ $('lkReset').onclick = () => { setLook({ ...LOOK_DEFAULTS }); syncLookUI(); };
 $('grBrick').oninput = () => { if (growth) growth.o.cellColor = $('grBrick').value; };
 syncLookUI();
 
-
-// ------------------------------------------------------------ surface chemistry of a face
-let surf = null;            // { fam, h, terms, termIndex, bu, stKey, view }
-const setStep = step => { if (openStep !== step) openPanel(step); };
-function openSurface(fam) {
-  if (!st) { toast('The surface view needs the atoms: open the CIF in Atoms first.', 6000); return; }
-  setStep('surface');
-  fillSurfaceFamilies(fam);
-  surfaceFace(fam);
-}
-function fillSurfaceFamilies(fam) {
-  const sel = $('sfFam'); sel.innerHTML = '';
-  for (const i of cry.order.slice(0, 12)) sel.add(new Option(cry.families[i].label, i));
-  if (fam != null) sel.value = fam;
-}
-function surfaceFace(fam) {
-  withBusy('Cutting the surface', async () => {
-    await nextFrame();
-    const key = st.name + ':' + st.atoms.length + ':' + st.bonds.length;
-    if (!surf || surf.stKey !== key) surf = { stKey: key, bu: buildingUnits(st), view: 'tilt' };
-    const f = cry.families[fam];
-    // the structure's own cell (the atoms' frame); Miller indices are the same lattice
-    surf.fam = fam; surf.h = f.hkl;
-    surf.terms = terminations(st, surf.h, surf.bu);
-    surf.termIndex = 0;
-    $('sfFace').textContent = f.label;
-    const ts = $('sfTerm'); ts.innerHTML = '';
-    surf.terms.forEach((t, k) => ts.add(new Option(`${t.label} · ${(t.metalPerNm2 + t.ligandPerNm2).toFixed(1)} bonds/nm²`, k)));
-    drawSurface(true);
-  });
-}
-function drawSurface(resetCamera = false) {
-  if (!surf || !surf.terms?.length) return;
-  const t = surf.terms[surf.termIndex];
-  viewKind = 'surface';
-  const depth = +$('sfDepth').value, width = +$('sfWidth').value;
-  const slab = buildSlab(st, surf.h, t.z, { depth, width, showH: $('sfH').checked, bu: surf.bu });
-  surf.slab = slab;
-  const g = slabGroup(slab, { colors: elementColors, plane: $('sfPlane').checked, highlight: $('sfHalo').checked, cutColor: $('sfCut').value });
-  g.position.y = depth / 2;               // centre the slab on the view target
-  const dirs = { top: [0, 1, 0.0001], side: [0, 0.02, 1], tilt: [0.35, 0.75, 1] };
-  v.showGroup(g, { dir: dirs[surf.view], radius: Math.hypot(width / 2, depth / 2) * 0.95, resetCamera });
-  // chemistry summary
-  const rows = slab.cuts.map(c => `<tr><td>${c.pair}</td><td style="text-align:right">${c.perNm2.toFixed(2)}</td></tr>`).join('');
-  const ex = [...slab.exposed].map(([e, n]) => `${e} ${n}`).join(', ');
-  $('sfChem').innerHTML = `<b>${t.label}</b><br>Broken bonds per nm² of surface:` +
-    `<table style="width:100%;margin:4px 0">${rows}<tr><td><b>total</b></td><td style="text-align:right"><b>${slab.totalPerNm2.toFixed(2)}</b></td></tr></table>` +
-    `Exposed atoms in this slab (haloed): ${ex || 'none'}.<br>Open metal sites: ${t.metalPerNm2.toFixed(2)} bonds/nm²; dangling linker ends: ${t.ligandPerNm2.toFixed(2)} bonds/nm². ` +
-    `These are where solvent, modulators or capping agents bind.`;
-  $('chip').hidden = false;
-  $('chip').textContent = `${cry.name} · ${cry.families[surf.fam].label} surface · ${t.label}`;
-}
-$('sfFam').onchange = () => surfaceFace(+$('sfFam').value);
-$('sfTerm').onchange = () => { surf.termIndex = +$('sfTerm').value; drawSurface(); };
-['sfDepth', 'sfWidth'].forEach(id => ($(id).onchange = () => withBusy('Cutting the surface', async () => { await nextFrame(); drawSurface(true); })));
-['sfPlane', 'sfHalo', 'sfH'].forEach(id => ($(id).onchange = () => drawSurface()));
-$('sfCut').oninput = () => drawSurface();
-$('sfTop').onclick = () => { surf.view = 'top'; v.explicitView = true; drawSurface(true); };
-$('sfSide').onclick = () => { surf.view = 'side'; v.explicitView = true; drawSurface(true); };
-$('sfTilt').onclick = () => { surf.view = 'tilt'; v.explicitView = true; drawSurface(true); };
-$('sfBack').onclick = () => { setStep('faces'); drawCrystal(true); };
-window.mofTilerSurface = { open: fam => openSurface(fam), term: k => { surf.termIndex = k; $('sfTerm').value = k; drawSurface(); }, view: w => { surf.view = w; drawSurface(true); }, info: () => surf && { terms: surf.terms, cuts: surf.slab?.cuts, exposed: surf.slab && [...surf.slab.exposed] } };
-
-
 // ------------------------------------------------------------ labels, vector export, figures
 // What the labels of the current view show, measured with the camera of the picture being
 // made (project: world -> frame units; view: {rect, camera, visibleHeight}).
@@ -1046,6 +1105,8 @@ function labelContext(project, view) {
   if (mode === 'atoms' && st) {
     const showH = atomOpts().showHydrogens;
     ctx.legend = { items: elementLegend(st.atoms.filter(a => showH || a.el !== 'H').map(a => a.el)) };
+    const po = atomOpts().pores;
+    if (po) ctx.legend.items.push(...po.kinds.map((k, i) => ({ color: PORE_COLORS[i % PORE_COLORS.length], runs: `pore Ø ${k.d.toFixed(1)} Å`, shape: 'circle' })));
     ctx.len = perUnit;
     ctx.axes = cellAxes([0, 1, 2].map(k => st.cell.map(r => r[k])), cam);
   } else if (mode === 'tiles' && v.data) {
@@ -1086,6 +1147,7 @@ function labelContext(project, view) {
 const hasContent = () => (mode === 'atoms' ? !!st : mode === 'net' ? !!v.data?.nets : mode === 'crystal' ? !!cry : !!v.data);
 
 // ---- label settings (Image menu); they apply to saved pictures and show on the view
+let labelsQueued = false;   // a redraw of the live labels is pending
 const LBL_IDS = { legend: 'lbLegend', faces: 'lbFaces', scale: 'lbScale', axes: 'lbAxes' };
 function labelOpts() {
   const o = { fontPt: +$('lbPt').value || 7, legendPos: $('lbPos').value, text: LOOK.text };
@@ -1095,7 +1157,8 @@ function labelOpts() {
 function saveLabels() { try { localStorage.setItem('mofTiler.labels', JSON.stringify(labelOpts())); } catch {} scheduleLabels(); }
 (() => {
   let saved = null; try { saved = JSON.parse(localStorage.getItem('mofTiler.labels') || 'null'); } catch {}
-  const o = { ...LABEL_DEFAULTS, ...(saved || {}) };
+  // label size: saved, else what the image preset chose (set just before), else the default
+  const o = { ...LABEL_DEFAULTS, fontPt: +$('lbPt').value || LABEL_DEFAULTS.fontPt, ...(saved || {}) };
   for (const [k, id] of Object.entries(LBL_IDS)) $(id).checked = !!o[k];
   $('lbPt').value = o.fontPt; $('lbPos').value = o.legendPos || 'tr';
 })();
@@ -1109,7 +1172,6 @@ document.querySelectorAll('input[name=imgFmt]').forEach(r => (r.onchange = () =>
 }));
 
 // ---- the labels drawn live over the view, at the proportions of the picture to be saved
-var labelsQueued = false;
 function scheduleLabels() { if (!labelsQueued) { labelsQueued = true; requestAnimationFrame(drawLabels); } }
 function drawLabels() {
   labelsQueued = false;
@@ -1220,150 +1282,131 @@ $('addPanel').onclick = async () => {
 $('openFigure').onclick = () => { figUI.refresh(); $('figure').hidden = false; $('figure').focus(); };
 new MutationObserver(figCount).observe($('figure'), { attributes: true, attributeFilter: ['hidden'] });
 
-
-// ------------------------------------------------------------ one API for agents and scripts
-// Everything a person can do for a figure, as calls that return plain data. Files come back
-// as base64 (no download dialogs). window.mofTilerAPI.help() lists the calls; the guide is
-// docs/FIGURES.md. Older objects (mofTiler, mofTilerCrystal, mofTilerSurface, mofTilerGrowth,
-// mofTilerUI) still work.
-const b64 = async data => {
-  const blob = data instanceof Blob ? data : new Blob([data]);
-  const buf = new Uint8Array(await blob.arrayBuffer());
-  let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
-  return btoa(s);
-};
-const idle = async () => { await nextFrame(); while (busyDepth > 0) await new Promise(r => setTimeout(r, 50)); await nextFrame(); };
-const fileOut = async f => ({ name: f.name, type: f.type, bytes: (f.data.size ?? f.data.length), base64: await b64(f.data) });
-function setChecked(id, on) { $(id).checked = !!on; $(id).dispatchEvent(new Event('change')); }
-window.mofTilerAPI = {
-  version: '0.3',
-  help: () => `mof-tiler API (all calls async unless noted). Guide: docs/FIGURES.md
-  state()                                   what is loaded and shown
-  openCIF(text, name) | openCIFUrl(url)     a crystal structure (Atoms mode)
-  openTiling(sceneJson | url)               a tiling made by the engine (Tiles mode)
-  mode('atoms'|'net'|'tiles'|'crystal')
-  view({along:[u,v,w] | 'a'|'b'|'c', tileAxis:'vertex'|'face'|'antiface', ortho:bool, lock:bool, fit:true})
-  tiles({shells, cutFront, centerType, shrink, bulge, edgeWidth, tileOpacity, hidden:[types], colors:[..]})
-  atoms({style:'ballstick'|'stick'|'spacefill', hydrogens:bool, cells:[a,b,c], cellEdges:bool})
-  crystal({model:'bfdh'|'net', rates:{'{111}':0.5,...}, oneColor:'#hex'|false})
-  surface(familyLabel, {termination, view:'top'|'side'|'tilt'})
-  look({finish, bg, palette, background, text, outline, ...})       (look.js LOOK keys)
-  labels({legend, faces, scale, axes, fontPt, legendPos:'tr'|'tl'|'br'|'bl'})
-  picture(fmt='png'|'svg'|'pdf', {w, h, dpi, vector, transparent}) -> {name, type, bytes, base64}
-  figure.set({target, width, columns, gap, aspect, letters, letterPt, letterPos, fontPt, captions, title, background, labels})
-  figure.targets()                          (sync) journal and slide sizes
-  figure.add({caption, render:'vector'|'image'}) -> panel index
-  figure.list() (sync) | figure.remove(i) | figure.clear() | figure.open() | figure.close()
-  figure.export(fmt='pdf'|'svg'|'png', {dpi}) -> {name, type, bytes, base64}
-  figure.methods() (sync)                   methods text for every panel, for the SI
-  methods(): a methods paragraph for the SI describing the current view (sync)
-  project.save() -> file | project.data() (sync) | project.open(jsonText | object | url)
-  video({motion:'spin'|'rock', degrees, seconds, fps, w, h, labels}) -> {name, type, bytes, base64}`,
-  state: () => ({
-    mode, loaded: { structure: st?.name || null, tiling: v.data?.name || null, signature: v.data?.signature || null, crystal: cry?.name || null },
-    view: { ortho: v.camera.ortho, locked: !!v.lock, heightAngstrom: +v.visibleHeight().toFixed(2), kind: mode === 'crystal' ? viewKind : mode },
-    labels: labelOpts(), figure: { panels: fig.panels.length, size: fig.panels.length ? fig.sizeText() : null, target: fig.o.target },
-    busy: busyDepth > 0,
-  }),
-  async openCIF(text, name = 'structure.cif') { setMode('atoms'); await loadCifText(text, name); await idle(); return this.state(); },
-  async openCIFUrl(url) { return this.openCIF(await (await fetch(url)).text(), url.split('/').pop()); },
-  async openTiling(scene) { if (typeof scene === 'string') scene = await (await fetch(scene)).json(); showScene(scene); await idle(); return this.state(); },
-  async mode(m) { setMode(m); await idle(); if (m === 'crystal') { for (let k = 0; k < 600 && !cry?.shape; k++) await new Promise(r => setTimeout(r, 100)); } return this.state(); },
-  async view(o = {}) {
-    if (o.ortho != null) { $('vOrtho').checked = !!o.ortho; v.setOrtho(!!o.ortho); }
-    if (o.along) {
-      const d = typeof o.along === 'string' ? { a: [1, 0, 0], b: [0, 1, 0], c: [0, 0, 1] }[o.along] : o.along;
-      if (mode === 'crystal' && cry) { cry.view = [0, 1, 2].map(k => d[0] * cry.cell[0][k] + d[1] * cry.cell[1][k] + d[2] * cry.cell[2][k]); v.explicitView = true; drawCrystal(true); }
-      else v.viewAlong(d);
-    }
-    if (o.tileAxis && mode === 'tiles') v.viewTileAxis(o.tileAxis);
-    if (o.fit) $('fit').click();
-    if (o.lock != null) { $('vLock').checked = !!o.lock; v.lockView(!!o.lock); }
-    await idle(); return this.state().view;
-  },
-  async tiles(o = {}) {
-    const ui = { shells: 'shells', cutFront: 'cutFront', centerType: 'centerType' };
-    for (const [k, id] of Object.entries(ui)) if (o[k] != null) { if (k === 'cutFront') $(id).checked = o[k]; else $(id).value = o[k]; v.opts[k] = k === 'cutFront' ? !!o[k] : +o[k]; }
-    const rest = Object.fromEntries(Object.entries(o).filter(([k]) => !(k in ui)));
-    Object.assign(v.opts, rest); v.build(o.shells != null || o.centerType != null); syncTiling(); await idle(); return { types: v.data.types.map((t, i) => ({ i, symbol: t.symbol, color: v.opts.colors[i] })) };
-  },
-  async atoms(o = {}) {
-    if (o.style) document.querySelector(`input[name=style][value=${o.style}]`).checked = true;
-    if (o.hydrogens != null) $('showH').checked = o.hydrogens;
-    if (o.cells) ['ra', 'rb', 'rc'].forEach((id, k) => ($(id).value = o.cells[k]));
-    if (o.cellEdges != null) $('showCell').checked = o.cellEdges;
-    draw(true); await idle(); return this.state();
-  },
-  async crystal(o = {}) {
-    if (mode !== 'crystal') await this.mode('crystal');
-    if (o.model) { document.querySelector(`input[name=cryModel][value=${o.model}]`).checked = true; setCrystalModel(); $('families').dataset.key = ''; }
-    if (o.oneColor != null) { $('cryOneColor').checked = !!o.oneColor; if (o.oneColor) $('cryColor').value = o.oneColor; }
-    for (const [lab, m] of Object.entries(o.rates || {})) window.mofTilerCrystal.setRate(lab, m);
-    drawCrystal(true); await idle(); return window.mofTilerCrystal.get();
-  },
-  async surface(label, o = {}) {
-    const i = cry.families.findIndex(f => f.label === label || f.hkl.join('') === String(label));
-    if (i < 0) throw new Error('no face family ' + label);
-    openSurface(i); await idle();
-    if (o.termination != null) { surf.termIndex = o.termination; $('sfTerm').value = o.termination; drawSurface(); }
-    if (o.view) { surf.view = o.view; v.explicitView = true; drawSurface(true); }
-    await idle(); return window.mofTilerSurface.info();
-  },
-  async look(o) { setLook(o); syncLookUI(); await idle(); return { ...LOOK }; },
-  labels(o = {}) {
-    for (const [k, id] of Object.entries(LBL_IDS)) if (o[k] != null) $(id).checked = !!o[k];
-    if (o.fontPt) $('lbPt').value = o.fontPt; if (o.legendPos) $('lbPos').value = o.legendPos;
-    saveLabels(); return labelOpts();
-  },
-  async picture(fmt = 'png', o = {}) { await idle(); return fileOut(await viewFile(fmt, o)); },
-  figure: {
-    set(o = {}) { if (o.target) fig.setTarget(o.target); const { target, labels, ...rest } = o; Object.assign(fig.o, rest); if (labels) Object.assign(fig.o.labels, labels); figUI.refresh(); return { ...fig.o }; },
-    targets: () => Object.fromEntries(Object.entries(TARGETS).map(([k, t]) => [k, t.name])),
-    async add(o = {}) { await idle(); const p = await capturePanel(fig.panelAspect()); if (!p) return -1; Object.assign(p, o); fig.panels.push(p); figUI.refresh(); figCount(); return fig.panels.length - 1; },
-    list: () => fig.panels.map((p, i) => ({ i, name: p.name, caption: p.caption, render: p.render, aspect: +p.aspect.toFixed(3), across: p.across })),
-    remove(i) { fig.panels.splice(i, 1); figUI.refresh(); figCount(); return fig.panels.length; },
-    clear() { fig.panels.length = 0; figUI.refresh(); figCount(); },
-    methods: () => fig.methods(),
-    open() { $('openFigure').click(); }, close() { $('figure').hidden = true; },
-    async export(fmt = 'pdf', { dpi = 600 } = {}) {
-      if (fmt === 'svg') return fileOut({ name: 'figure.svg', type: 'image/svg+xml', data: fig.svg() });
-      if (fmt === 'pdf') return fileOut({ name: 'figure.pdf', type: 'application/pdf', data: await fig.pdf() });
-      const { url } = await fig.png(dpi); return fileOut({ name: 'figure.png', type: 'image/png', data: withDpi(url, dpi) });
-    },
-  },
-  methods: () => methodsText(),
-};
-
-// A draft methods paragraph for the supporting information, describing the current view.
-// References are named briefly; full entries are in docs/REFERENCES.md.
-function methodsText() {
-  const proj = v.camera.ortho ? 'an orthographic projection' : 'a perspective projection';
-  const tool = 'mof-tiler (https://github.com/PolyNicolaas/mof-tiler)';
-  if (mode === 'tiles' && v.data) {
-    const types = v.data.types.map(t => t.symbol).join(', ');
-    return `The underlying net of ${v.data.name} was identified with CrystalNets.jl (Zoubritzky and Coudert, 2022) and its natural tiling ` +
-      `(Blatov, Delgado-Friedrichs, O'Keeffe and Proserpio, 2007) was computed with ${tool}. The tiling has the signature ${v.data.signature} ` +
-      `and the tile types ${types}. Tiles are drawn shrunk to ${Math.round(v.opts.shrink * 100)}% about their centres, with ${proj}.`;
-  }
-  if (mode === 'crystal' && viewKind === 'surface' && surf?.slab) {
-    const f = cry.families[surf.fam], t = surf.terms[surf.termIndex];
-    return `The ${f.label} surface of ${cry.name} was cut with ${tool} keeping nodes and linkers whole (building units split at metal–ligand bonds). ` +
-      `The termination shown (${t.label}) breaks ${surf.slab.totalPerNm2.toFixed(2)} bonds per nm² of surface. Drawn with ${proj}.`;
-  }
-  if (mode === 'crystal' && cry?.shape) {
-    const model = document.querySelector('input[name=cryModel]:checked').value;
-    const tot = cry.shape.areaByFamily.reduce((a, b) => a + b, 0);
-    const faces = cry.order.filter(i => cry.shape.areaByFamily[i] / tot > 0.01).map(i => `${cry.families[i].label} (${(100 * cry.shape.areaByFamily[i] / tot).toFixed(0)}% of the surface)`).join(', ');
-    const changed = cry.families.filter((f, i) => Math.abs(cry.mult[i] - 1) > 1e-6).map(f => `${f.label} ×${+cry.mult[cry.families.indexOf(f)].toPrecision(2)}`);
-    return `The crystal shape of ${cry.name} was predicted with ${tool} as the Wulff construction (Wulff, 1901) of face families up to Miller index ${$('cryMax').value}, ` +
-      `with growth rates ${model === 'bfdh' ? 'proportional to 1/d_hkl, including systematic absences (Donnay and Harker, 1937)' : 'from the number of framework links made per growth slice (Hartman and Perdok, 1955)'}` +
-      `${changed.length ? `, adjusted for ${changed.join(', ')}` : ''}. The predicted crystal is bounded by ${faces}.`;
-  }
-  if (mode === 'net' && v.data?.nets) return `The underlying net of ${v.data.name} was identified with CrystalNets.jl (Zoubritzky and Coudert, 2022) and drawn with ${tool} next to its reference embedding, with ${proj}.`;
-  if (mode === 'atoms' && st) return `The structure of ${st.name} is drawn with ${tool} from its CIF${st.history?.length ? ` after ${st.history.length} recorded clean-up edits (listed in the exported CIF)` : ''}, with ${proj}.`;
-  return '';
+// ------------------------------------------------------------ section (cutaway) of any view
+function currentCell() {
+  // rows a, b, c (Cartesian) of the view's cell
+  if (mode === 'atoms' && st) return [0, 1, 2].map(k => st.cell.map(r => r[k]));
+  if (mode === 'tiles' && v.data) return v.data.cell;
+  if (mode === 'net' && v.data?.nets) return v.data.nets.crystal.cell;
+  if (mode === 'crystal' && cry) return cry.cell;
+  return null;
 }
+function planeNormalOf(hkl, cell) {
+  const [a, b, c] = cell.map(r => new THREE_V(...r));
+  const V = a.dot(b.clone().cross(c));
+  const as = b.clone().cross(c).divideScalar(V), bs = c.clone().cross(a).divideScalar(V), cs = a.clone().cross(b).divideScalar(V);
+  return as.multiplyScalar(hkl[0]).add(bs.multiplyScalar(hkl[1])).add(cs.multiplyScalar(hkl[2])).normalize();
+}
+let sectionBase = null;     // {c, R} of the content when the section was switched on
+function applySection() {
+  if (!$('vSection').checked || !hasContent()) { v.section = null; sectionBase = null; redraw(); return; }
+  if (!sectionBase) { v.section = null; redraw(); const s = v.bounds(); sectionBase = s ? { c: s.center.clone(), R: s.radius } : { c: v.controls.target.clone(), R: v.visibleHeight() / 2 }; }
+  let n;
+  if ($('vSecDir').value === 'hkl') {
+    const hkl = $('vSecHkl').value.trim().split(/[\s,]+/).map(Number);
+    const cell = currentCell();
+    if (hkl.length !== 3 || hkl.some(isNaN) || hkl.every(x => x === 0) || !cell) { toast('Give three Miller indices, e.g. 1 1 0'); return; }
+    n = planeNormalOf(hkl, cell);
+  } else n = v.camera.position.clone().sub(v.controls.target).normalize();
+  v.section = { n, p: sectionBase.c.clone().addScaledVector(n, +$('vSecDepth').value * sectionBase.R) };
+  redraw();
+}
+$('vSection').onchange = () => { sectionBase = null; withBusy('Cutting', applySection); };
+$('vSecDir').onchange = () => { $('vSecHklRow').hidden = $('vSecDir').value !== 'hkl'; if ($('vSection').checked) withBusy('Cutting', applySection); };
+$('vSecHkl').onchange = () => $('vSection').checked && withBusy('Cutting', applySection);
+$('vSecDepth').oninput = () => $('vSection').checked && applySection();
+const apiSection = async (o = {}) => {
+  // o: {on, along: 'view' | [h,k,l], depth: -1..1}
+  if (o.along) { $('vSecDir').value = Array.isArray(o.along) ? 'hkl' : 'view'; if (Array.isArray(o.along)) $('vSecHkl').value = o.along.join(' '); $('vSecHklRow').hidden = $('vSecDir').value !== 'hkl'; }
+  if (o.depth != null) $('vSecDepth').value = o.depth;
+  if (o.on != null) { $('vSection').checked = !!o.on; sectionBase = null; }
+  applySection(); await idle(); return { on: !!v.section };
+};
 
+// ------------------------------------------------------------ colour-vision preview
+// Only the screen is filtered; saved files keep their real colours.
+const SEE_NAMES = { deuter: 'Seeing as deuteranopia', protan: 'Seeing as protanopia', tritan: 'Seeing as tritanopia', grey: 'Seeing in greyscale' };
+function setSee(k) {
+  if (k) document.body.dataset.see = k; else delete document.body.dataset.see;
+  $('vSee').value = k || ''; $('seeChip').hidden = !k; $('seeChip').textContent = (SEE_NAMES[k] || '') + ' · preview only';
+}
+$('vSee').onchange = () => setSee($('vSee').value);
+const apiSee = k => { setSee(k); return k || 'normal'; };
+
+// ------------------------------------------------------------ turntable videos of any view
+// The camera turns about the view's own vertical axis through the orbit target: a full spin,
+// or rocking back and forth. Labels (legend, scale bar, axes, face indices) move with the view.
+const VIDEO_DEFAULTS = { motion: 'spin', degrees: 360, seconds: 8, fps: 30, w: 1920, h: 1080, labels: true, labelPt: 16 };
+let vidStop = false;
+function videoOptions() {
+  const [w, h] = $('vdRes').value.split('x').map(Number);
+  return { motion: document.querySelector('input[name=vdMotion]:checked').value, degrees: +$('vdDeg').value, seconds: +$('vdSec').value,
+    fps: 30, w, h, labels: $('vdLabels').checked, labelPt: +$('vdPt').value };
+}
+function turntable(o) {
+  o = { ...VIDEO_DEFAULTS, ...o };
+  const c = v.camera, t = v.controls.target.clone();
+  const start = { pos: c.position.clone(), up: c.up.clone() };
+  const axis = new THREE_V(0, 1, 0).applyQuaternion(c.quaternion).normalize();
+  const offset = c.position.clone().sub(t);
+  const n = Math.max(2, Math.round(o.seconds * o.fps));
+  const angleAt = k => {
+    const f = k / n;
+    return (o.motion === 'rock' ? (o.degrees / 2) * Math.sin(2 * Math.PI * f) : o.degrees * f) * Math.PI / 180;
+  };
+  const place = k => {
+    const q = new THREE_Q().setFromAxisAngle(axis, angleAt(k));
+    c.position.copy(t).add(offset.clone().applyQuaternion(q));
+    c.up.copy(axis); c.lookAt(t); c.updateMatrixWorld();
+    if (v.split) v.followCamera();
+  };
+  const restore = () => { c.position.copy(start.pos); c.up.copy(start.up); v.controls.update(); if (v.split) v.followCamera(); v.render(); };
+  const canvas = document.createElement('canvas');
+  const frame = k => {
+    place(k);
+    v.renderImage(o.w, o.h, canvas);
+    if (o.labels) {
+      const r = v.vectorize(o.w, o.h, (project, view) => labelContext(project, view), { prims: false });
+      const ctx = { W: r.W, H: r.H, ...r.extra };
+      const lo = labelOpts();
+      drawPrims(canvas.getContext('2d'), annotationPrims(ctx, { x: 0, y: 0, w: o.w, h: o.h },
+        { ...lo, fontPt: o.labelPt * o.w / 960, background: LOOK.transparent ? null : LOOK.background }));
+    }
+    return canvas;
+  };
+  return { n, o, frame, place, restore };
+}
+async function recordTurntable(o) {
+  if (!hasContent()) throw new Error('nothing to show yet');
+  const tt = turntable(o);
+  vidStop = false;
+  busy('Recording the turntable');
+  try {
+    return await encodeMP4(tt.n, tt.o.fps, tt.o.w, tt.o.h, async k => tt.frame(k), k => progress(`Recording: frame ${k + 1} of ${tt.n}`), () => vidStop);
+  } finally { tt.restore(); done(); }
+}
+async function previewTurntable(o) {
+  const tt = turntable(o);
+  vidStop = false;
+  try {
+    for (let k = 0; k < tt.n && !vidStop; k++) {
+      const t0 = performance.now();
+      tt.place(k); v.render();
+      await new Promise(r => setTimeout(r, Math.max(0, 1000 / tt.o.fps - (performance.now() - t0))));
+    }
+  } finally { tt.restore(); }
+}
+const vidName = o => `${exportBase()}-${o.motion === 'rock' ? 'rock' : 'turntable'}.mp4`;
+$('vdPlay').onclick = () => { $('videoMenu').open = false; previewTurntable(videoOptions()); };
+$('vdStop').onclick = () => (vidStop = true);
+$('vdRec').onclick = async () => {
+  $('videoMenu').open = false;
+  const o = videoOptions();
+  try { const blob = await recordTurntable(o); download(blob, vidName(o), 'video/mp4'); toast(`Saved ${vidName(o)}`); }
+  catch (err) { toast('Could not record: ' + err.message, 6000); }
+};
+document.querySelectorAll('input[name=vdMotion]').forEach(r => (r.onchange = () => { $('vdDeg').value = r.value === 'rock' ? 40 : 360; }));
+const apiVideo = async (o = {}) => { await idle(); const blob = await recordTurntable(o); return fileOut({ name: vidName({ ...VIDEO_DEFAULTS, ...o }), type: 'video/mp4', data: blob }); };
 
 // ------------------------------------------------------------ project files
 // One file with everything needed to reopen a figure later: the structure with its clean-up
@@ -1468,84 +1511,175 @@ const projectName = () => (st?.name || v.data?.name || cry?.name || 'figure') + 
 $('mSaveProject').onclick = () => { $('fileMenu').open = false; download(JSON.stringify(projectData()), projectName(), 'application/json'); toast(`Saved ${projectName()}`); };
 $('mOpenProject').onclick = () => { $('fileMenu').open = false; $('projFile').click(); };
 $('projFile').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { await openProject(await f.text()); } catch (err) { toast('Could not open: ' + err.message, 6000); } e.target.value = ''; };
-window.mofTilerAPI.project = {
+const apiProject = {
   save: async () => fileOut({ name: projectName(), type: 'application/json', data: JSON.stringify(projectData()) }),
   data: () => projectData(),
   async open(p) { if (typeof p === 'string' && !p.trim().startsWith('{')) p = await (await fetch(p)).text(); await openProject(p); await idle(); return window.mofTilerAPI.state(); },
 };
 
+// ------------------------------------------------------------ methods text for the supporting information
+// A draft methods paragraph for the supporting information, describing the current view.
+// References are named briefly; full entries are in docs/REFERENCES.md.
+function methodsText() {
+  const proj = v.camera.ortho ? 'an orthographic projection' : 'a perspective projection';
+  const tool = 'mof-tiler (https://github.com/PolyNicolaas/mof-tiler)';
+  if (mode === 'tiles' && v.data) {
+    const types = v.data.types.map(t => t.symbol).join(', ');
+    return `The underlying net of ${v.data.name} was identified with CrystalNets.jl (Zoubritzky and Coudert, 2022) and its natural tiling ` +
+      `(Blatov, Delgado-Friedrichs, O'Keeffe and Proserpio, 2007) was computed with ${tool}. The tiling has the signature ${v.data.signature} ` +
+      `and the tile types ${types}. Tiles are drawn shrunk to ${Math.round(v.opts.shrink * 100)}% about their centres, with ${proj}.`;
+  }
+  if (mode === 'crystal' && viewKind === 'surface' && surf?.slab) {
+    const f = cry.families[surf.fam], t = surf.terms[surf.termIndex];
+    return `The ${f.label} surface of ${cry.name} was cut with ${tool} keeping nodes and linkers whole (building units split at metal–ligand bonds). ` +
+      `The termination shown (${t.label}) breaks ${surf.slab.totalPerNm2.toFixed(2)} bonds per nm² of surface. Drawn with ${proj}.`;
+  }
+  if (mode === 'crystal' && cry?.shape) {
+    const model = document.querySelector('input[name=cryModel]:checked').value;
+    const tot = cry.shape.areaByFamily.reduce((a, b) => a + b, 0);
+    const faces = cry.order.filter(i => cry.shape.areaByFamily[i] / tot > 0.01).map(i => `${cry.families[i].label} (${(100 * cry.shape.areaByFamily[i] / tot).toFixed(0)}% of the surface)`).join(', ');
+    const changed = cry.families.filter((f, i) => Math.abs(cry.mult[i] - 1) > 1e-6).map(f => `${f.label} ×${+cry.mult[cry.families.indexOf(f)].toPrecision(2)}`);
+    return `The crystal shape of ${cry.name} was predicted with ${tool} as the Wulff construction (Wulff, 1901) of face families up to Miller index ${$('cryMax').value}, ` +
+      `with growth rates ${model === 'bfdh' ? 'proportional to 1/d_hkl, including systematic absences (Donnay and Harker, 1937)' : 'from the number of framework links made per growth slice (Hartman and Perdok, 1955)'}` +
+      `${changed.length ? `, adjusted for ${changed.join(', ')}` : ''}. The predicted crystal is bounded by ${faces}.`;
+  }
+  if (mode === 'net' && v.data?.nets) return `The underlying net of ${v.data.name} was identified with CrystalNets.jl (Zoubritzky and Coudert, 2022) and drawn with ${tool} next to its reference embedding, with ${proj}.`;
+  if (mode === 'atoms' && st) return `The structure of ${st.name} is drawn with ${tool} from its CIF${st.history?.length ? ` after ${st.history.length} recorded clean-up edits (listed in the exported CIF)` : ''}, with ${proj}.`;
+  return '';
+}
 
-// ------------------------------------------------------------ turntable videos of any view
-// The camera turns about the view's own vertical axis through the orbit target: a full spin,
-// or rocking back and forth. Labels (legend, scale bar, axes, face indices) move with the view.
-const VIDEO_DEFAULTS = { motion: 'spin', degrees: 360, seconds: 8, fps: 30, w: 1920, h: 1080, labels: true, labelPt: 16 };
-let vidStop = false;
-function videoOptions() {
-  const [w, h] = $('vdRes').value.split('x').map(Number);
-  return { motion: document.querySelector('input[name=vdMotion]:checked').value, degrees: +$('vdDeg').value, seconds: +$('vdSec').value,
-    fps: 30, w, h, labels: $('vdLabels').checked, labelPt: +$('vdPt').value };
-}
-function turntable(o) {
-  o = { ...VIDEO_DEFAULTS, ...o };
-  const c = v.camera, t = v.controls.target.clone();
-  const start = { pos: c.position.clone(), up: c.up.clone() };
-  const axis = new THREE_V(0, 1, 0).applyQuaternion(c.quaternion).normalize();
-  const offset = c.position.clone().sub(t);
-  const n = Math.max(2, Math.round(o.seconds * o.fps));
-  const angleAt = k => {
-    const f = k / n;
-    return (o.motion === 'rock' ? (o.degrees / 2) * Math.sin(2 * Math.PI * f) : o.degrees * f) * Math.PI / 180;
-  };
-  const place = k => {
-    const q = new THREE_Q().setFromAxisAngle(axis, angleAt(k));
-    c.position.copy(t).add(offset.clone().applyQuaternion(q));
-    c.up.copy(axis); c.lookAt(t); c.updateMatrixWorld();
-    if (v.split) v.followCamera();
-  };
-  const restore = () => { c.position.copy(start.pos); c.up.copy(start.up); v.controls.update(); if (v.split) v.followCamera(); v.render(); };
-  const canvas = document.createElement('canvas');
-  const frame = k => {
-    place(k);
-    v.renderImage(o.w, o.h, canvas);
-    if (o.labels) {
-      const r = v.vectorize(o.w, o.h, (project, view) => labelContext(project, view), { prims: false });
-      const ctx = { W: r.W, H: r.H, ...r.extra };
-      const lo = labelOpts();
-      drawPrims(canvas.getContext('2d'), annotationPrims(ctx, { x: 0, y: 0, w: o.w, h: o.h },
-        { ...lo, fontPt: o.labelPt * o.w / 960, background: LOOK.transparent ? null : LOOK.background }));
-    }
-    return canvas;
-  };
-  return { n, o, frame, place, restore };
-}
-async function recordTurntable(o) {
-  if (!hasContent()) throw new Error('nothing to show yet');
-  const tt = turntable(o);
-  vidStop = false;
-  busy('Recording the turntable');
-  try {
-    return await encodeMP4(tt.n, tt.o.fps, tt.o.w, tt.o.h, async k => tt.frame(k), k => progress(`Recording: frame ${k + 1} of ${tt.n}`), () => vidStop);
-  } finally { tt.restore(); done(); }
-}
-async function previewTurntable(o) {
-  const tt = turntable(o);
-  vidStop = false;
-  try {
-    for (let k = 0; k < tt.n && !vidStop; k++) {
-      const t0 = performance.now();
-      tt.place(k); v.render();
-      await new Promise(r => setTimeout(r, Math.max(0, 1000 / tt.o.fps - (performance.now() - t0))));
-    }
-  } finally { tt.restore(); }
-}
-const vidName = o => `${exportBase()}-${o.motion === 'rock' ? 'rock' : 'turntable'}.mp4`;
-$('vdPlay').onclick = () => { $('videoMenu').open = false; previewTurntable(videoOptions()); };
-$('vdStop').onclick = () => (vidStop = true);
-$('vdRec').onclick = async () => {
-  $('videoMenu').open = false;
-  const o = videoOptions();
-  try { const blob = await recordTurntable(o); download(blob, vidName(o), 'video/mp4'); toast(`Saved ${vidName(o)}`); }
-  catch (err) { toast('Could not record: ' + err.message, 6000); }
+// ------------------------------------------------------------ one API for agents and scripts
+// Everything a person can do for a figure, as calls that return plain data. Files come back
+// as base64 (no download dialogs). window.mofTilerAPI.help() lists the calls; the guide is
+// docs/FIGURES.md. Older objects (mofTiler, mofTilerCrystal, mofTilerSurface, mofTilerGrowth,
+// mofTilerUI) still work.
+const b64 = async data => {
+  const blob = data instanceof Blob ? data : new Blob([data]);
+  const buf = new Uint8Array(await blob.arrayBuffer());
+  let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+  return btoa(s);
 };
-document.querySelectorAll('input[name=vdMotion]').forEach(r => (r.onchange = () => { $('vdDeg').value = r.value === 'rock' ? 40 : 360; }));
-window.mofTilerAPI.video = async (o = {}) => { await idle(); const blob = await recordTurntable(o); return fileOut({ name: vidName({ ...VIDEO_DEFAULTS, ...o }), type: 'video/mp4', data: blob }); };
+const idle = async () => { await nextFrame(); while (busyDepth > 0) await new Promise(r => setTimeout(r, 50)); await nextFrame(); };
+const fileOut = async f => ({ name: f.name, type: f.type, bytes: (f.data.size ?? f.data.length), base64: await b64(f.data) });
+function setChecked(id, on) { $(id).checked = !!on; $(id).dispatchEvent(new Event('change')); }
+window.mofTilerAPI = {
+  version: '0.3',
+  help: () => `mof-tiler API (all calls async unless noted). Guide: docs/FIGURES.md
+  state()                                   what is loaded and shown
+  openCIF(text, name) | openCIFUrl(url)     a crystal structure (Atoms mode)
+  openTiling(sceneJson | url)               a tiling made by the engine (Tiles mode)
+  mode('atoms'|'net'|'tiles'|'crystal')
+  view({along:[u,v,w] | 'a'|'b'|'c', tileAxis:'vertex'|'face'|'antiface', ortho:bool, lock:bool, fit:true})
+  tiles({shells, cutFront, centerType, shrink, bulge, edgeWidth, tileOpacity, hidden:[types], colors:[..]})
+  atoms({style:'ballstick'|'stick'|'spacefill', hydrogens:bool, cells:[a,b,c], cellEdges:bool})
+  crystal({model:'bfdh'|'net', rates:{'{111}':0.5,...}, oneColor:'#hex'|false})
+  surface(familyLabel, {termination, view:'top'|'side'|'tilt'})
+  look({finish, bg, palette, background, text, outline, ...})       (look.js LOOK keys)
+  labels({legend, faces, scale, axes, fontPt, legendPos:'tr'|'tl'|'br'|'bl'})
+  picture(fmt='png'|'svg'|'pdf', {w, h, dpi, vector, transparent}) -> {name, type, bytes, base64}
+  figure.set({target, width, columns, gap, aspect, letters, letterPt, letterPos, fontPt, captions, title, background, labels})
+  figure.targets()                          (sync) journal and slide sizes
+  figure.add({caption, render:'vector'|'image'}) -> panel index
+  figure.list() (sync) | figure.remove(i) | figure.clear() | figure.open() | figure.close()
+  figure.export(fmt='pdf'|'svg'|'png', {dpi}) -> {name, type, bytes, base64}
+  figure.methods() (sync)                   methods text for every panel, for the SI
+  methods(): a methods paragraph for the SI describing the current view (sync)
+  project.save() -> file | project.data() (sync) | project.open(jsonText | object | url)
+  video({motion:'spin'|'rock', degrees, seconds, fps, w, h, labels}) -> {name, type, bytes, base64}
+  growthVideo({w, h, seconds, fps, startCells, endSize, orbit, bob, changeAt, changeRates}) -> MP4 file (Crystal)
+  see(''|'deuter'|'protan'|'tritan'|'grey')  colour-vision preview of the screen (sync)
+  section({on, along:'view'|[h,k,l], depth:-1..1})   cut away part of any view
+  cagesCrystal({across:6, cut:false})       the predicted crystal built from the tiling's cages (Tiles)
+  pores({show, opacity, compute}) -> [{diameter, perCell}]   largest empty spheres (Atoms)`,
+  state: () => ({
+    mode, loaded: { structure: st?.name || null, tiling: v.data?.name || null, signature: v.data?.signature || null, crystal: cry?.name || null },
+    view: { ortho: v.camera.ortho, locked: !!v.lock, heightAngstrom: +v.visibleHeight().toFixed(2), kind: mode === 'crystal' ? viewKind : mode },
+    labels: labelOpts(), figure: { panels: fig.panels.length, size: fig.panels.length ? fig.sizeText() : null, target: fig.o.target },
+    busy: busyDepth > 0,
+  }),
+  async openCIF(text, name = 'structure.cif') { setMode('atoms'); await loadCifText(text, name); await idle(); return this.state(); },
+  async openCIFUrl(url) { return this.openCIF(await (await fetch(url)).text(), url.split('/').pop()); },
+  async openTiling(scene) { if (typeof scene === 'string') scene = await (await fetch(scene)).json(); showScene(scene); await idle(); return this.state(); },
+  async mode(m) { setMode(m); await idle(); if (m === 'crystal') { for (let k = 0; k < 600 && !cry?.shape; k++) await new Promise(r => setTimeout(r, 100)); } return this.state(); },
+  async view(o = {}) {
+    if (o.ortho != null) { $('vOrtho').checked = !!o.ortho; v.setOrtho(!!o.ortho); }
+    if (o.along) {
+      const d = typeof o.along === 'string' ? { a: [1, 0, 0], b: [0, 1, 0], c: [0, 0, 1] }[o.along] : o.along;
+      if (mode === 'crystal' && cry) { cry.view = [0, 1, 2].map(k => d[0] * cry.cell[0][k] + d[1] * cry.cell[1][k] + d[2] * cry.cell[2][k]); v.explicitView = true; drawCrystal(true); }
+      else v.viewAlong(d);
+    }
+    if (o.tileAxis && mode === 'tiles') v.viewTileAxis(o.tileAxis);
+    if (o.fit) $('fit').click();
+    if (o.lock != null) { $('vLock').checked = !!o.lock; v.lockView(!!o.lock); }
+    await idle(); return this.state().view;
+  },
+  async tiles(o = {}) {
+    const ui = { shells: 'shells', cutFront: 'cutFront', centerType: 'centerType' };
+    for (const [k, id] of Object.entries(ui)) if (o[k] != null) { if (k === 'cutFront') $(id).checked = o[k]; else $(id).value = o[k]; v.opts[k] = k === 'cutFront' ? !!o[k] : +o[k]; }
+    const rest = Object.fromEntries(Object.entries(o).filter(([k]) => !(k in ui)));
+    Object.assign(v.opts, rest); v.build(o.shells != null || o.centerType != null); syncTiling(); await idle(); return { types: v.data.types.map((t, i) => ({ i, symbol: t.symbol, color: v.opts.colors[i] })) };
+  },
+  async atoms(o = {}) {
+    if (o.style) document.querySelector(`input[name=style][value=${o.style}]`).checked = true;
+    if (o.hydrogens != null) $('showH').checked = o.hydrogens;
+    if (o.cells) ['ra', 'rb', 'rc'].forEach((id, k) => ($(id).value = o.cells[k]));
+    if (o.cellEdges != null) $('showCell').checked = o.cellEdges;
+    draw(true); await idle(); return this.state();
+  },
+  async crystal(o = {}) {
+    if (mode !== 'crystal') await this.mode('crystal');
+    if (o.model) { document.querySelector(`input[name=cryModel][value=${o.model}]`).checked = true; setCrystalModel(); $('families').dataset.key = ''; }
+    if (o.oneColor != null) { $('cryOneColor').checked = !!o.oneColor; if (o.oneColor) $('cryColor').value = o.oneColor; }
+    for (const [lab, m] of Object.entries(o.rates || {})) window.mofTilerCrystal.setRate(lab, m);
+    drawCrystal(true); await idle(); return window.mofTilerCrystal.get();
+  },
+  async surface(label, o = {}) {
+    const i = cry.families.findIndex(f => f.label === label || f.hkl.join('') === String(label));
+    if (i < 0) throw new Error('no face family ' + label);
+    openSurface(i); await idle();
+    if (o.termination != null) { surf.termIndex = o.termination; $('sfTerm').value = o.termination; drawSurface(); }
+    if (o.view) { surf.view = o.view; v.explicitView = true; drawSurface(true); }
+    await idle(); return window.mofTilerSurface.info();
+  },
+  async look(o) { setLook(o); syncLookUI(); await idle(); return { ...LOOK }; },
+  labels(o = {}) {
+    for (const [k, id] of Object.entries(LBL_IDS)) if (o[k] != null) $(id).checked = !!o[k];
+    if (o.fontPt) $('lbPt').value = o.fontPt; if (o.legendPos) $('lbPos').value = o.legendPos;
+    saveLabels(); return labelOpts();
+  },
+  async picture(fmt = 'png', o = {}) { await idle(); return fileOut(await viewFile(fmt, o)); },
+  figure: {
+    set(o = {}) { if (o.target) fig.setTarget(o.target); const { target, labels, ...rest } = o; Object.assign(fig.o, rest); if (labels) Object.assign(fig.o.labels, labels); figUI.refresh(); return { ...fig.o }; },
+    targets: () => Object.fromEntries(Object.entries(TARGETS).map(([k, t]) => [k, t.name])),
+    async add(o = {}) { await idle(); const p = await capturePanel(fig.panelAspect()); if (!p) return -1; Object.assign(p, o); fig.panels.push(p); figUI.refresh(); figCount(); return fig.panels.length - 1; },
+    list: () => fig.panels.map((p, i) => ({ i, name: p.name, caption: p.caption, render: p.render, aspect: +p.aspect.toFixed(3), across: p.across })),
+    remove(i) { fig.panels.splice(i, 1); figUI.refresh(); figCount(); return fig.panels.length; },
+    clear() { fig.panels.length = 0; figUI.refresh(); figCount(); },
+    methods: () => fig.methods(),
+    open() { $('openFigure').click(); }, close() { $('figure').hidden = true; },
+    async export(fmt = 'pdf', { dpi = 600 } = {}) {
+      if (fmt === 'svg') return fileOut({ name: 'figure.svg', type: 'image/svg+xml', data: fig.svg() });
+      if (fmt === 'pdf') return fileOut({ name: 'figure.pdf', type: 'application/pdf', data: await fig.pdf() });
+      const { url } = await fig.png(dpi); return fileOut({ name: 'figure.png', type: 'image/png', data: withDpi(url, dpi) });
+    },
+  },
+  methods: () => methodsText(),
+  project: apiProject, video: apiVideo, growthVideo: async (o = {}) => { await idle(); return fileOut(await growthVideoFile(o)); },
+  see: apiSee, section: apiSection, cagesCrystal: apiCages, pores: apiPores,
+};
+
+// ------------------------------------------------------------ start (address options used by tests and the agent)
+updateEmpty();
+const qs = new URLSearchParams(location.search);
+if (qs.get('scene')) fetch(qs.get('scene')).then(r => r.json()).then(showScene);
+if (qs.get('cif')) fetch(qs.get('cif')).then(r => r.text()).then(async t => {
+  await loadCifText(t, qs.get('cif').split('/').pop());
+  if (qs.get('panel')) { openStep = null; openPanel(qs.get('panel')); }
+});
+window.mofTilerUI = {
+  drawNets, pickVertex: (i, side = 'crystal') => v.onPickVertex(i, side),
+  selectTiles: keys => { tsel = new Set(keys); v.selectedTiles = tsel; v.build(false); tileRefresh(); },
+  get shownTiles() { return v.shownTiles.map(t => t.key); },
+  get structure() { return st; }, get busy() { return busyDepth > 0; }, draw, openPanel, setMode, showScene,
+  setSelection: s => { sel = new Set(s); draw(false); },
+};

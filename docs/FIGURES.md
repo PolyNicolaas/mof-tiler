@@ -144,6 +144,32 @@ panels and layout. **Open project** puts everything back as it was, so a figure 
 changed months later or handed to a colleague. Licensed CIFs end up inside the project
 file, so share it under the same terms as the CIF.
 
+### 9. Pores (Atoms → Pores)
+
+**Show the pores** draws the largest empty sphere in each cavity. Each sphere touches the
+atoms' van der Waals surfaces; this is the "largest included sphere" (Di) usually quoted for
+MOF pores. Pores of the same size share a colour, and the legend lists their diameters, for
+example UiO-66: Ø 8.5 Å (octahedral cages, 4 per cell) and Ø 6.7 Å (tetrahedral, 8 per
+cell). The search uses a grid of about 0.5 Å, so sizes are good to about half an ångström.
+The exact value depends on the radii used: published UiO-66 values are 8.8 and 7.3 Å.
+
+### 10. Cutaways (View ▾ → Section) and a crystal built from cages
+
+- **Section** cuts away part of any view, either the front part (the plane faces you) or
+  everything beyond an (hkl) plane. **Depth** moves the plane. Tiles and atoms are removed
+  whole, so the cut stays clean; other views are cut through.
+- **Crystal → Faces → Built from cages** fills the predicted crystal shape (at the current
+  rates) with the tiling's real cages, a chosen number of cages across. Tick **Cut away the
+  front** to show the inside. This needs a tiling made from the same CIF. **Tiles → Cluster
+  → Clear shape** returns to the normal cluster.
+
+### 11. Check colours (View ▾ → Check colours as)
+
+The view, its labels and the figure preview can be shown as seen with deuteranopia,
+protanopia or tritanopia (Machado et al. 2009), or in greyscale for print. This changes only
+the screen; saved files keep their colours. If two tile types become hard to tell apart, try
+**Look → Palette → Colour-blind safe**.
+
 ### Tips
 
 - For a series (MOF A vs B, or rates before and after a modulator), set one view, turn on
@@ -163,6 +189,27 @@ file, so share it under the same terms as the CIF.
 Every feature above is a call on `window.mofTilerAPI` in the page. The calls return plain
 data, and files come back as base64 (no download dialogs). `mofTilerAPI.help()` lists the
 calls.
+
+### Batch: a whole series of CIFs
+
+```bash
+python tools/mof_tiler.py batch my_cifs/ steps.json --out figs/ --tile
+```
+
+`steps.json` has `before`, `each` and `after` lists of steps. In `each`, `{cif}`, `{name}` and
+`{tiles}` are filled in for every CIF. With `--tile`, the Julia engine computes each tiling
+first. Tilings are cached, so a second run is quick. A CIF that fails is reported and
+skipped. `figs/batch_report.tsv` lists every CIF with its tiling signature and the files
+made. For example, a pore picture of each MOF and one figure of all of them:
+
+```json
+{"before": [["figure.set", {"target": "acs2", "columns": 2}], ["labels", {"legend": true, "scale": true}]],
+ "each":   [["openCIF", "{cif}"], ["pores", {"show": true}], ["view", {"along": "c", "ortho": true}],
+            ["picture", "png", {"w": 1200, "h": 1200, "save": "{name}_pores.png"}],
+            ["figure.add", {"caption": "{name}"}],
+            ["openTiling", "{tiles}"], ["figure.add", {"caption": "{name} tiling"}]],
+ "after":  [["figure.export", "pdf", {"save": "series.pdf"}]]}
+```
 
 ### Headless driver
 
@@ -230,16 +277,25 @@ with MofTiler() as app:
 | `figure.methods()`, `methods()` | Methods paragraphs (per panel, or for the current view) |
 | `video({motion, degrees, seconds, fps, w, h, labels, labelPt})` | Turntable MP4 of the current view (`motion`: 'spin' or 'rock') |
 | `project.save()`, `project.data()`, `project.open(text │ object │ url)` | Save or reopen everything |
+| `growthVideo({w, h, seconds, fps, startCells, endSize, orbit, bob, changeAt, changeRates})` | Growth video of the crystal (Crystal mode) |
+| `pores({show, opacity})` → `[{diameter, perCell}]` | Largest empty spheres (Atoms) |
+| `section({on, along: 'view' │ [h,k,l], depth})` | Cut away part of the view |
+| `cagesCrystal({across, cut})` | The predicted crystal built from the tiling's cages |
+| `see('' │ 'deuter' │ 'protan' │ 'tritan' │ 'grey')` | Colour-vision preview of the screen |
+| `["screenshot", {"save": "ui.png"}]` | A driver step (not in the page): the whole interface |
 
 Older objects still work: `mofTiler` (the viewer), `mofTilerCrystal`, `mofTilerSurface`,
-`mofTilerGrowth` (growth videos, see `engine/test/growth_video.py`) and `mofTilerUI`.
+`mofTilerGrowth` and `mofTilerUI`.
 
 **Notes for agents**
 
 - Calls wait for slow work (bond finding, tiling, face finding) to finish before they
   return.
 - Large tilings are computed by the Julia engine beforehand
-  (`engine/bin/moftiler.jl cif …`). The app only draws them.
+  (`engine/bin/moftiler.jl cif …`, or `batch … --tile`). The app only draws them. The engine
+  caches finished tilings (in `~/.cache/mof-tiler`, or `$MOFTILER_CACHE`), keyed by the input
+  file, the options and the engine's code. A tiling that took minutes comes back in about a
+  second; `--refresh` recomputes and `--no-cache` skips the cache.
 - Check `state()` after loading. If `loaded.tiling` is null, there is no tiling to show.
 
 ---

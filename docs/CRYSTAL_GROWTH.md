@@ -94,7 +94,7 @@ up-and-down sweep.
 
 - In the app: Crystal mode -> Grow -> Record video (MP4 of exactly the set length, via
   WebCodecs; Chrome or Safari 16.4+).
-- Headless: `python engine/test/growth_video.py app SCENE OUT.mp4 '{"seconds":14,"changeAt":3000,"changeRates":{"100":0.45}}' 1920x1080`
+- Headless: a step `["growthVideo", {"seconds": 14, "changeAt": 3000, "changeRates": {"{100}": 0.45}, "w": 1920, "h": 1080, "save": "growth.mp4"}]` for `tools/mof_tiler.py` (after `["mode", "crystal"]`); see [FIGURES.md](FIGURES.md)
 
 ## References
 

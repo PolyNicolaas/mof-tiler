@@ -61,3 +61,15 @@ The first two groups are required by the methods the tool implements or calls.
   A. Dohnálková, N. D. Browning, M. O'Keeffe and O. K. Farha, "Bottom-up construction of a
   superstructure in a porous uranium-organic crystal", *Science* **356**, 624–627 (2017).
   doi:10.1126/science.aam7851 — NU-1301 and the **nun** net (example and test case).
+
+## Figure tools
+
+- G. M. Machado, M. M. Oliveira and L. A. F. Fernandes, "A physiologically-based model for
+  simulation of color vision deficiency", *IEEE Trans. Vis. Comput. Graph.* **15**, 1291–1298
+  (2009). doi:10.1109/TVCG.2009.113 — the colour-vision preview (View ▸ Check colours as).
+- T. F. Willems, C. H. Rycroft, M. Kazi, J. C. Meza and M. Haranczyk, "Algorithms and tools
+  for high-throughput geometry-based analysis of crystalline porous materials", *Microporous
+  Mesoporous Mater.* **149**, 134–141 (2012) — Zeo++; the "largest included sphere" (Di) that
+  the Pores step reports (computed here on a grid, not with Zeo++).
+- A. Bondi, "van der Waals volumes and radii", *J. Phys. Chem.* **68**, 441–451 (1964).
+  doi:10.1021/j100785a001 — van der Waals radii for the pore search.

@@ -1,11 +1,11 @@
-// mof-tiler viewer: draws natural tilings in the style of 3dt.
-// Scene files come from the engine (format "mof-tiler-scene/1").
-//
-// The same API is used by the interface, by headless batch rendering and by
-// the agent:  window.mofTiler.load(scene), .set(options), .png(scale)
+// mof-tiler viewer: one three.js view that draws every mode (structures, nets side by side,
+// natural tilings in the style of 3dt, crystal shapes and surface slabs), with its camera
+// (perspective or orthographic, view lock), section plane, depth cues and output framing.
+// Scene files come from the engine (format "mof-tiler-scene/1"). The page (app.js) drives it;
+// scripts and agents use window.mofTilerAPI, which is built on it.
 
 import * as THREE from './vendor/three.module.js';
-import { surface, applyLighting, LOOK } from './look.js';
+import { surface, applyLighting, LOOK, paletteColors } from './look.js';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { LineSegments2 } from './vendor/LineSegments2.js';
 import { LineSegmentsGeometry } from './vendor/LineSegmentsGeometry.js';
@@ -68,9 +68,6 @@ class ViewCamera extends THREE.PerspectiveCamera {
   }
 }
 
-export const PALETTE = ['#2e9e45', '#f2e400', '#4b4b4b', '#c8102e', '#1f5fbf',
-  '#ff8c00', '#8e44ad', '#00a6a6', '#e377c2', '#8c564b', '#bcbd22', '#7f7f7f'];
-
 export const DEFAULTS = {
   radius: 1.6,          // cluster radius, in units of the largest tile size
   shells: 0,            // if > 0: centre tile plus this many shells of face-sharing neighbours
@@ -78,23 +75,18 @@ export const DEFAULTS = {
   centerType: 0,        // tile type at the centre of the cluster
   shrink: 0.88,         // tile scale towards its centre (3dt-like gaps)
   bulge: 0.2,          // how much each face bows outwards
-  edgeWidth: 2.0,       // outline width in pixels
-  edgeColor: '#111111',
-  background: '#ffffff',
-  transparent: false,
-  colors: null,         // per-type colours (defaults to PALETTE)
+  edgeWidth: 2.0,       // outline width in pixels (colour, finish and lighting: look.js)
+  colors: null,         // per-type colours (default: the Look palette)
   hidden: [],           // tile types not drawn
   typeShells: {},       // {type: n}: with shells, draw this type only up to shell n
   clipShape: null,      // [{n:[x,y,z], d}]: draw only tiles whose centre is inside these planes
-  hiddenTiles: [],
+  hiddenTiles: [],      // individual tiles not drawn, as keys "tile@i,j,k" (tile index and cell shift)
   tileOpacity: 1,       // below 1, tiles are see-through (useful with atoms shown)
-  showAtoms: false,     // draw the structure's atoms inside the shown tiles (same crystal frame only)      // individual tiles not drawn, as keys "tile@i,j,k" (tile index and cell shift)
-  shininess: 35,
-  material: 'gloss',    // 'gloss' (clear-coated, environment reflections) or 'matte'
-  roughness: 0.45,
-  clearcoat: 0.7,
-  envIntensity: 0.55,
+  showAtoms: false,     // draw the structure's atoms inside the shown tiles (same crystal frame only)
 };
+
+// options that belong to one tiling (type indices, tile keys, a cage-crystal shape)
+export const PER_TILING = ['colors', 'hidden', 'typeShells', 'clipShape', 'hiddenTiles'];
 
 export class Viewer {
   constructor(container) {
@@ -164,10 +156,13 @@ export class Viewer {
     this.render();
   }
 
-  load(data) {
+  // a new tiling: its own colours, hidden types and tiles start fresh (overrides: e.g. saved hiddenTiles)
+  load(data, overrides = {}) {
     this.data = data;
     this.viewDir = new THREE.Vector3(0, 0, 1);
-    this.opts.colors = data.types.map((_, i) => PALETTE[i % PALETTE.length]);
+    for (const k of PER_TILING) this.opts[k] = structuredClone(DEFAULTS[k]);
+    this.opts.colors = paletteColors(data.types.length);
+    Object.assign(this.opts, overrides);
     this.build(true);
   }
 
@@ -240,6 +235,11 @@ export class Viewer {
       const ts = o.typeShells || {};
       sel = [...shell.entries()].filter(([i, d]) => !(out[i].tile.type in ts) || d <= ts[out[i].tile.type])
         .map(([i, d]) => ({ ...out[i], shell: d }));
+    }
+    if (this.section) {
+      // section: drop whole tiles whose centre is on the removed side of the plane
+      const { n, p } = this.section;
+      sel = sel.filter(inst => new THREE.Vector3(...inst.tile.center).add(inst.shift).sub(p).dot(n) <= 0);
     }
     if (o.cutFront && this.viewDir) {
       sel = sel.filter(inst => inst.dist < 1e-6 ||
@@ -340,7 +340,7 @@ export class Viewer {
       }
       const origin = lo.map(Math.floor), repeat = hi.map((x, d) => Math.ceil(x) - origin[d]);
       const dir = this.viewDir;
-      const clip = p => p.distanceTo(center) <= fit * o.shrink + 1 && (!o.cutFront || !dir || p.clone().sub(center).dot(dir) <= 1);
+      const clip = p => p.distanceTo(center) <= fit * o.shrink + 1 && (!o.cutFront || !dir || p.clone().sub(center).dot(dir) <= 1) && this.keeps(p);
       const ao = { ...ATOM_DEFAULTS, ...o, ...(this.atomOpts || {}), origin, repeat, showCell: false, clip };
       this.group.add(buildStructure(st, ao).group);
     }
@@ -375,6 +375,7 @@ export class Viewer {
     this.group.clear();
     this.lineMaterials = [];
     const o = { ...this.opts, ...this.atomOpts };
+    if (this.section) { const c0 = o.clip; o.clip = p => (!c0 || c0(p)) && this.keeps(p); }
     const { group, pickables, center, radius } = buildStructure(st, o, selection);
     this.group.add(group);
     this.pickables = pickables;
@@ -615,6 +616,16 @@ export class Viewer {
     this.controls.update();
   }
 
+  // ---------------------------------------------------------------- section (cutaway)
+  // section: {n, p}: everything on the +n side of the plane through p is cut away. Tiles and
+  // atoms are removed whole (a clean cut); other views are cut by the graphics card.
+  keeps(x) { return !this.section || x.clone().sub(this.section.p).dot(this.section.n) <= 0; }
+  clipPlanes() {
+    if (!this.section || this.mode === 'tiling' || this.mode === 'structure') return [];
+    const { n, p } = this.section;
+    return [new THREE.Plane(n.clone().negate(), n.dot(p))];
+  }
+
   // ---------------------------------------------------------------- depth cues (Look: fog, ambient occlusion, shadows)
   bounds() {
     const box = new THREE.Box3().setFromObject(this.group);
@@ -681,6 +692,7 @@ export class Viewer {
     const r = this.renderer;
     if (this.camera.ortho) this.camera.updateProjectionMatrix();
     if (this.onRender) try { this.onRender(); } catch (e) { console.warn(e); }
+    r.clippingPlanes = this.clipPlanes();
     const cues = LOOK.fog > 0 || LOOK.shadows > 0 || LOOK.ao > 0;
     const sphere = cues ? this.bounds() : null;
     this.lastSphere = sphere;
@@ -726,6 +738,8 @@ export class Viewer {
       const views = this.split
         ? [{ scene: this.scene, camera: this.camera, rect: { x: 0, y: 0, w: W / 2, h: H } }, { scene: this.scene2, camera: this.camera2, rect: { x: W / 2, y: 0, w: W / 2, h: H } }]
         : [{ scene: this.scene, camera: this.camera, rect: { x: 0, y: 0, w: W, h: H } }];
+      const clip = this.clipPlanes();
+      if (clip.length) views.forEach(vw => (vw.clip = clip));
       const prims = wantPrims ? sceneToPrims(views, W) : null;
       const rect = views[0].rect, cam = this.camera;
       cam.updateMatrixWorld(true);
@@ -766,18 +780,6 @@ export class Viewer {
     this.exporting = false;
     r.setPixelRatio(oldRatio); r.setSize(w0, h0, false);
     for (const m of this.lineMaterials) { m.resolution.set(w0, h0); m.linewidth = this.opts.edgeWidth; }
-    this.render();
-    return url;
-  }
-
-  png(scale = 1) {
-    const r = this.renderer, old = r.getPixelRatio();
-    r.setPixelRatio(old * scale);
-    const w = this.container.clientWidth || 800, h = this.container.clientHeight || 800;
-    r.setSize(w, h, false);
-    this.render();
-    const url = r.domElement.toDataURL('image/png');
-    r.setPixelRatio(old); r.setSize(w, h, false);
     this.render();
     return url;
   }

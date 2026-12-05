@@ -200,3 +200,11 @@ body[data-mode="net"] .chip { display: none; }
 .fg-panel img { width: 64px; height: 64px; object-fit: contain; background: #fff; border: 1px solid var(--rule); border-radius: 4px; }
 .fg-meta { display: grid; gap: 4px; min-width: 0; }
 .fg-meta input[type=text] { width: 100%; }
+
+/* ---- colour-vision preview (View menu): the view, its labels and the figure preview */
+body[data-see="protan"] #view canvas, body[data-see="protan"] .labels, body[data-see="protan"] .fig-preview svg { filter: url(#cvd-protan); }
+body[data-see="deuter"] #view canvas, body[data-see="deuter"] .labels, body[data-see="deuter"] .fig-preview svg { filter: url(#cvd-deuter); }
+body[data-see="tritan"] #view canvas, body[data-see="tritan"] .labels, body[data-see="tritan"] .fig-preview svg { filter: url(#cvd-tritan); }
+body[data-see="grey"] #view canvas, body[data-see="grey"] .labels, body[data-see="grey"] .fig-preview svg { filter: url(#cvd-grey); }
+.see-chip { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); z-index: 300; font: 600 12px/1 var(--font-body); background: var(--warn); color: #fff; padding: 6px 10px; border-radius: 12px; pointer-events: none; }
+.see-chip[hidden] { display: none; }

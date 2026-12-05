@@ -12,6 +12,7 @@
 //   cells     - unit cells (parallelepipeds) inside the crystal
 //   polyhedron - the faceted crystal
 import * as THREE from './vendor/three.module.js';
+import { niceLength } from './annotate.js';
 import { wulffShape, planeNormal } from './morphology.js';
 import { surface, applyLighting, LOOK } from './look.js';
 
@@ -199,13 +200,9 @@ export class Growth {
   }
 }
 
-// A scale bar: a 'nice' length (1, 2 or 5 x 10^n) about a fifth of the frame width.
+// A scale bar for a frame: a nice length about a fifth of the frame width, in pixels.
 export function scaleBar(visibleHeight, pxHeight, pxWidth) {
   const perPx = visibleHeight / pxHeight;                    // Angstrom per pixel
-  const target = perPx * pxWidth * 0.2;
-  const p = Math.pow(10, Math.floor(Math.log10(target)));
-  const len = [5, 2, 1].map(m => m * p).find(x => x <= target) || p;
-  const nm = len / 10;
-  const text = nm >= 1000 ? `${+(nm / 1000).toPrecision(3)} µm` : nm >= 1 ? `${+nm.toPrecision(3)} nm` : `${+(len).toPrecision(3)} Å`;
+  const { len, text } = niceLength(perPx * pxWidth * 0.2);
   return { px: len / perPx, text };
 }

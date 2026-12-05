@@ -41,13 +41,16 @@ export function symbolRuns(sym) {
 
 const AXIS_COLORS = { a: '#d62728', b: '#2ca02c', c: '#1f77b4' };
 
-// A 'nice' length (1, 2 or 5 x 10^n Angstrom) near the target, and its label.
+// A length in Angstrom as text: Å below 1 nm, then nm, then µm.
+export function formatLength(A) {
+  const nm = A / 10;
+  return nm >= 1000 ? `${+(nm / 1000).toPrecision(3)} µm` : A >= 10 ? `${+nm.toPrecision(3)} nm` : `${+A.toPrecision(3)} Å`;
+}
+// A 'nice' length (1, 2 or 5 x 10^n Angstrom) at or below the target, and its label.
 export function niceLength(target) {
   const p = Math.pow(10, Math.floor(Math.log10(target)));
   const len = [5, 2, 1].map(m => m * p).find(x => x <= target) || p;
-  const nm = len / 10;
-  const text = nm >= 1000 ? `${+(nm / 1000).toPrecision(3)} µm` : len >= 10 ? `${+nm.toPrecision(3)} nm` : `${+len.toPrecision(3)} Å`;
-  return { len, text };
+  return { len, text: formatLength(len) };
 }
 
 // Labels for a view placed at frame {x, y, w, h} (document units, e.g. points).

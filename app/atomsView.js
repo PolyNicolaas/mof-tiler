@@ -104,6 +104,28 @@ export function buildStructure(st, o, selection = new Set()) {
     group.add(mesh);
   }
 
+  // ---- pores: see-through spheres, one colour per pore size (o.pores from pores.js)
+  if (o.pores && o.pores.list.length) {
+    const kinds = o.pores.kinds;
+    const kindOf = r => kinds.findIndex(k => Math.abs(k.d - 2 * r) < 0.4);
+    const byKind = new Map();
+    for (const rep of reps) for (const pr of o.pores.list) {
+      const f = wrapF(pr.frac).map((x, d) => x + rep[d]);
+      const p = cart(f);
+      if (!keep(p)) continue;
+      const k = Math.max(0, kindOf(pr.r));
+      if (!byKind.has(k)) byKind.set(k, []);
+      byKind.get(k).push([p, pr.r]);
+    }
+    for (const [k, list] of byKind) {
+      const mat = new THREE.MeshPhysicalMaterial({ color: o.pores.colors[k % o.pores.colors.length], transparent: true, opacity: o.pores.opacity ?? 0.45, depthWrite: false, roughness: 0.4, clearcoat: 0.5 });
+      const mesh = new THREE.InstancedMesh(sphere, mat, list.length);
+      list.forEach(([p, r], i) => { m4.compose(p, q.identity(), sc.set(r, r, r)); mesh.setMatrixAt(i, m4); });
+      mesh.renderOrder = 2;
+      group.add(mesh);
+    }
+  }
+
   // ---- unit cell box
   if (o.showCell) {
     const R = o.repeat, pts = [];
