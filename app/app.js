@@ -743,6 +743,14 @@ async function growthFrameImage(k, width, height, canvas = null) {
   const w = info.weights;
   const what = w.cages > 0.5 ? 'cages of the natural tiling' : w.cells > 0.5 ? 'unit cells' : 'crystal faces';
   g.fillText(`size ${fmtSize(info.size)} · ${what}`, 60 * u, 122 * u);
+  const ch = growth.o.change;
+  if (ch) {
+    // name the rate change once the crystal has reached that size
+    const changed = cry.families.map((f, i) => [f, ch.mult[i] / cry.mult[i]]).filter(([, r]) => Math.abs(r - 1) > 1e-6);
+    const text = `rates changed at ${fmtSize(ch.atSize)}: ` + changed.map(([f, r]) => `${f.label} ×${+r.toPrecision(2)}`).join(', ');
+    const fade = Math.min(1, Math.max(0, (Math.log10(info.size / ch.atSize)) / 0.08));
+    if (fade > 0) { g.globalAlpha = fade; g.fillText(text, 60 * u, 160 * u); g.globalAlpha = 1; }
+  }
   return { url: canvas ? null : c.toDataURL('image/png'), info };
 }
 window.mofTilerGrowth = {
