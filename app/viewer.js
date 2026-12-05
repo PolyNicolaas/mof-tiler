@@ -57,6 +57,18 @@ export const DEFAULTS = {
 // options that belong to one tiling (type indices, tile keys, a cage-crystal shape)
 export const PER_TILING = ['colors', 'hidden', 'typeShells', 'clipShape', 'hiddenTiles'];
 
+
+// an instanced cylinder (a stick) as its two end points and radius, in world space; else null
+const _e = new THREE.Vector3();
+function stickOf(g, m) {
+  if (g.type !== 'CylinderGeometry') return null;
+  const P = g.parameters;
+  if (!g.boundingBox) g.computeBoundingBox();
+  const a = new THREE.Vector3(0, g.boundingBox.min.y, 0).applyMatrix4(m), b = new THREE.Vector3(0, g.boundingBox.max.y, 0).applyMatrix4(m);
+  const r = Math.max(P.radiusTop, P.radiusBottom) * _e.setFromMatrixColumn(m, 0).length();
+  return { a, b, r };
+}
+
 export class Viewer {
   constructor(container) {
     this.container = container;
@@ -352,7 +364,7 @@ export class Viewer {
     if (this.mode === 'structure') {
       const dist = this.camera.position.distanceTo(this.controls.target);
       this.camera.position.copy(this.controls.target).add(v.multiplyScalar(dist));
-      this.controls.update(); this.applyLock(); this.render();
+      this.controls.update(); this.applyLock(); this.fitTight(); this.render();
     } else this.build(true);
   }
 
@@ -511,6 +523,121 @@ export class Viewer {
     this.controls.update(); this.render();
   }
   // height of the view at the orbit target, in scene units (Angstrom for structures)
+  // every drawn point (world space), with a radius for instanced spheres and sticks
+  eachDrawnPoint(fn) {
+    const p = new THREE.Vector3(), m = new THREE.Matrix4(), s = new THREE.Sphere();
+    this.group.updateMatrixWorld(true);
+    this.group.traverse(o => {
+      if (!o.visible || !(o.isMesh || o.isLine || o.isLineSegments) || !o.geometry) return;
+      for (let a = o; a; a = a.parent) if (!a.visible) return;
+      if (o.material && !Array.isArray(o.material) && o.material.opacity === 0) return;
+      const g = o.geometry;
+      if (o.isInstancedMesh) {
+        if (!g.boundingSphere) g.computeBoundingSphere();
+        for (let i = 0; i < o.count; i++) {
+          o.getMatrixAt(i, m); m.premultiply(o.matrixWorld);
+          const st = stickOf(g, m);
+          if (st) { fn(st.a, st.r); fn(st.b, st.r); continue; }
+          s.copy(g.boundingSphere).applyMatrix4(m); fn(s.center, s.radius);
+        }
+        return;
+      }
+      for (const key of ['position', 'instanceStart', 'instanceEnd']) {
+        const pos = g.attributes?.[key]; if (!pos || (key === 'position' && g.attributes.instanceStart)) continue;
+        const step = Math.max(1, Math.floor(pos.count / 20000));
+        for (let i = 0; i < pos.count; i += step) fn(p.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld), 0);
+      }
+    });
+  }
+  // where the drawing covers a frame: {box: [x0, y0, x1, y1], n, cells} in the units of project
+  // (perUnit: Å per unit); cells is an n x n mask over box of the parts actually drawn
+  screenExtent(project, perUnit, n = 64) {
+    const circles = [], tris = [], segs = [];
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    const grow = (x, y, r = 0) => { x0 = Math.min(x0, x - r); x1 = Math.max(x1, x + r); y0 = Math.min(y0, y - r); y1 = Math.max(y1, y + r); };
+    const p = new THREE.Vector3(), m = new THREE.Matrix4(), s = new THREE.Sphere();
+    this.group.updateMatrixWorld(true);
+    this.group.traverse(o => {
+      if (!o.visible || !(o.isMesh || o.isLine || o.isLineSegments) || !o.geometry) return;
+      for (let a = o; a; a = a.parent) if (!a.visible) return;
+      if (o.material && !Array.isArray(o.material) && o.material.opacity === 0) return;
+      const g = o.geometry, P = (attr, i) => project(p.fromBufferAttribute(attr, i).applyMatrix4(o.matrixWorld));
+      if (o.isInstancedMesh) {
+        if (!g.boundingSphere) g.computeBoundingSphere();
+        for (let i = 0; i < o.count; i++) {
+          o.getMatrixAt(i, m); m.premultiply(o.matrixWorld);
+          const st = stickOf(g, m);
+          if (st) {
+            // a stick: circles along it
+            const a = project(st.a), b = project(st.b), r = st.r / perUnit, L = Math.hypot(b[0] - a[0], b[1] - a[1]), K = Math.max(1, Math.ceil(L / Math.max(r, 1e-9)));
+            for (let t = 0; t <= K; t++) { const x = a[0] + (b[0] - a[0]) * t / K, y = a[1] + (b[1] - a[1]) * t / K; circles.push(x, y, r); grow(x, y, r); }
+            continue;
+          }
+          s.copy(g.boundingSphere).applyMatrix4(m);
+          const [x, y] = project(s.center), r = s.radius / perUnit; circles.push(x, y, r); grow(x, y, r);
+        }
+      } else if (g.attributes.instanceStart) {
+        const A = g.attributes.instanceStart, B = g.attributes.instanceEnd;
+        for (let i = 0; i < A.count; i++) { const a = P(A, i), b = P(B, i); segs.push(...a, ...b); grow(...a); grow(...b); }
+      } else if (g.attributes.position) {
+        const pos = g.attributes.position, idx = g.index, cnt = idx ? idx.count : pos.count;
+        const pts = []; for (let i = 0; i < pos.count; i++) { const q = P(pos, i); pts.push(q); grow(...q); }
+        if (o.isMesh) for (let i = 0; i + 2 < cnt; i += 3) { const [u, v, w] = [0, 1, 2].map(k => pts[idx ? idx.getX(i + k) : i + k]); tris.push(...u, ...v, ...w); }
+        else for (let i = 0; i + 1 < pts.length; i += o.isLineSegments ? 2 : 1) segs.push(...pts[i], ...pts[i + 1]);
+      }
+    });
+    if (!(x0 < x1)) return null;
+    const cw = (x1 - x0) / n, ch = (y1 - y0) / n, cells = new Uint8Array(n * n);
+    const cx = x => Math.min(n - 1, Math.max(0, Math.floor((x - x0) / cw))), cy = y => Math.min(n - 1, Math.max(0, Math.floor((y - y0) / ch)));
+    const mark = (i, j) => (cells[j * n + i] = 1);
+    for (let k = 0; k < circles.length; k += 3) {
+      const [x, y, r] = [circles[k], circles[k + 1], circles[k + 2]];
+      for (let j = cy(y - r); j <= cy(y + r); j++) for (let i = cx(x - r); i <= cx(x + r); i++) {
+        const X = Math.max(x0 + i * cw, Math.min(x, x0 + (i + 1) * cw)), Y = Math.max(y0 + j * ch, Math.min(y, y0 + (j + 1) * ch));
+        if ((X - x) ** 2 + (Y - y) ** 2 <= r * r) mark(i, j);
+      }
+    }
+    for (let k = 0; k < segs.length; k += 4) {
+      const [ax, ay, bx, by] = segs.slice(k, k + 4), L = Math.ceil(Math.max(Math.abs(bx - ax) / cw, Math.abs(by - ay) / ch)) + 1;
+      for (let t = 0; t <= L; t++) mark(cx(ax + (bx - ax) * t / L), cy(ay + (by - ay) * t / L));
+    }
+    for (let k = 0; k < tris.length; k += 6) {
+      const [ax, ay, bx, by, qx, qy] = tris.slice(k, k + 6);
+      const d = (bx - ax) * (qy - ay) - (qx - ax) * (by - ay);
+      mark(cx(ax), cy(ay)); mark(cx(bx), cy(by)); mark(cx(qx), cy(qy));
+      if (Math.abs(d) < 1e-12) continue;
+      for (let j = cy(Math.min(ay, by, qy)); j <= cy(Math.max(ay, by, qy)); j++) for (let i = cx(Math.min(ax, bx, qx)); i <= cx(Math.max(ax, bx, qx)); i++) {
+        const X = x0 + (i + 0.5) * cw, Y = y0 + (j + 0.5) * ch;
+        const u = ((bx - X) * (qy - Y) - (qx - X) * (by - Y)) / d, v = ((qx - X) * (ay - Y) - (ax - X) * (qy - Y)) / d;
+        if (u >= 0 && v >= 0 && u + v <= 1) mark(i, j);
+      }
+    }
+    return { box: [x0, y0, x1, y1], n, cells };
+  }
+  // fit what is drawn to the view as seen from the current direction: the outline of the
+  // drawing on screen, not its bounding sphere (looking down a cube axis the sphere is ~1.7x too wide)
+  fitTight(margin = 1.08) {
+    if (this.lock || this.split) return;
+    const c = this.camera; c.updateMatrixWorld();
+    const right = new THREE.Vector3().setFromMatrixColumn(c.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(c.matrixWorld, 1);
+    const fwd = new THREE.Vector3().setFromMatrixColumn(c.matrixWorld, 2);
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    this.eachDrawnPoint((q, r) => {
+      const x = q.dot(right), y = q.dot(up);
+      x0 = Math.min(x0, x - r); x1 = Math.max(x1, x + r); y0 = Math.min(y0, y - r); y1 = Math.max(y1, y + r);
+    });
+    if (!(x0 < x1)) return;
+    const t = this.controls.target, depth = t.dot(fwd);
+    const center = right.clone().multiplyScalar((x0 + x1) / 2).addScaledVector(up, (y0 + y1) / 2).addScaledVector(fwd, depth);
+    const w = (this.container.clientWidth || 800), h = this.container.clientHeight || 800;
+    // pictures narrower than the screen keep its width, wider ones its height, so fitting the screen fits both
+    const halfH = Math.max((y1 - y0) / 2, (x1 - x0) / 2 * h / w) * margin;
+    const dist = halfH / Math.tan(c.fov * Math.PI / 360);
+    const dir = c.position.clone().sub(t).normalize();
+    t.copy(center); c.position.copy(center).addScaledVector(dir, dist);
+    c.zoom = 1; c.near = dist / 200; c.far = dist * 100; c.updateProjectionMatrix();
+    this.controls.update(); this.render();
+  }
   visibleHeight() {
     const c = this.camera;
     return 2 * c.position.distanceTo(this.controls.target) * Math.tan(c.fov * Math.PI / 360) / c.zoom;
@@ -639,12 +766,29 @@ export class Viewer {
   // ---------------------------------------------------------------- output framing
   // The camera as it is for a picture of width x height: the same view, with the aspect of the
   // output; a taller output widens the field of view so what fits on screen stays in the picture.
+  // the field of view of a picture of w x h (one panel): narrower than the screen, it keeps the
+  // screen's width, or with fitContent only as much of it as the drawing takes up (so a square
+  // picture of a wide view is not mostly empty); wider, it keeps the screen's height
+  outputFov(w, h, fov) {
+    const half = this.split ? 0.5 : 1, w0 = (this.container.clientWidth || 800) * half, h0 = this.container.clientHeight || 800;
+    if (w / h >= w0 / h0) return fov;
+    const c = this.camera, T = Math.tan(fov * Math.PI / 360);
+    let hw = w0 / 2;
+    if (this.fitContent && !this.split) {
+      c.updateMatrixWorld();
+      let m = 0;
+      const perPx = this.visibleHeight() / h0;
+      this.eachDrawnPoint((q, r) => { const p = q.clone().project(c); m = Math.max(m, Math.abs(p.x) * w0 / 2 + r / perPx); });
+      if (m > 0) hw = Math.min(hw, m * 1.04);
+    }
+    return Math.atan(Math.max(T, hw / (h0 / 2) * T / (w / h))) * 360 / Math.PI;
+  }
   withOutputCamera(width, height, fn) {
     const c = this.camera, w0 = this.container.clientWidth || 800, h0 = this.container.clientHeight || 800;
     const half = this.split ? 0.5 : 1;
     const old = { aspect: c.aspect, fov: c.fov };
     c.aspect = width * half / height;
-    if (width / height < w0 / h0) c.fov = Math.atan(Math.tan(old.fov * Math.PI / 360) * (w0 / h0) / (width / height)) * 360 / Math.PI;
+    c.fov = this.outputFov(width * half, height, old.fov);
     c.updateProjectionMatrix();
     if (this.split) { this.followCamera(); this.camera2.aspect = c.aspect; this.camera2.updateProjectionMatrix(); }
     try { return fn(); } finally {
@@ -682,13 +826,9 @@ export class Viewer {
     const res = new THREE.Vector2(); 
     r.setPixelRatio(1); r.setSize(width, height, false);
     this.exporting = true;
-    this.camera.aspect = width / height;
-    // keep what fits on screen in the picture: widen the field of view for taller outputs
     const oldFov = this.camera.fov;
-    if (width / height < w0 / h0) {
-      const t = Math.tan(oldFov * Math.PI / 360) * (w0 / h0) / (width / height);
-      this.camera.fov = Math.atan(t) * 360 / Math.PI;
-    }
+    this.camera.fov = this.outputFov(width * (this.split ? 0.5 : 1), height, oldFov);
+    this.camera.aspect = width * (this.split ? 0.5 : 1) / height;
     this.camera.updateProjectionMatrix();
     // outlines keep their width relative to the picture (as on screen)
     const scale = width / w0;

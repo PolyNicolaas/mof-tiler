@@ -86,6 +86,20 @@ function turntable(o) {
     c.up.copy(axis); c.lookAt(t); c.updateMatrixWorld();
     if (v.split) v.followCamera();
   };
+  // keep the drawing in the frame the whole way round: sample the turn, then step back as needed
+  {
+    let m = 0;
+    for (let k = 0; k < n; k += Math.max(1, Math.floor(n / 36))) {
+      place(k);
+      v.withOutputCamera(o.w, o.h, () => {
+        c.updateProjectionMatrix(); c.updateMatrixWorld();
+        const halfH = v.visibleHeight() / 2, asp = c.aspect;
+        v.eachDrawnPoint((q, r) => { const p = q.clone().project(c); m = Math.max(m, Math.abs(p.x) + r / (halfH * asp), Math.abs(p.y) + r / halfH); });
+      });
+    }
+    if (m > 0.96) offset.multiplyScalar(m / 0.96);
+    place(0);
+  }
   const restore = () => { c.position.copy(start.pos); c.up.copy(start.up); v.controls.update(); if (v.split) v.followCamera(); v.render(); };
   const canvas = document.createElement('canvas');
   const frame = k => {

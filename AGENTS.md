@@ -95,7 +95,8 @@ python3 tools/mof_tiler.py batch my_cifs/ steps.json --out figs/ --tile
 Open every picture (or a frame of a video) before you report it. Check that:
 
 - the subject fills the frame and nothing is cut off at the edges;
-- the legend and scale bar do not cover the structure (move with `labels({legendPos})`);
+- the legend and scale bar do not cover the structure. Pictures make room for them by shrinking
+  the drawing; if that leaves it too small, move the legend (`labels({legendPos})`) or drop it;
 - labels are readable at the final size: `fontPt` 7–8 for journal figures, 14–18 for slides;
 - face labels sit inside their faces and the colours are told apart; `see("deuter")` and
   `see("grey")` preview colour-blind and greyscale versions;
@@ -124,7 +125,7 @@ State limits plainly in what you hand over:
 
 | Problem | What to do |
 |---|---|
-| `tile()` fails with no engine | Julia is missing or `scripts/setup.sh` was not run. Use a ready `*.tiles.json` with `openTiling`, or ask for the engine to be set up. |
+| `tile()` fails with no engine | Julia must be on `PATH`, or set `JULIA=/path/to/julia`. If it is missing or `scripts/setup.sh` was not run, use a ready `*.tiles.json` with `openTiling`, or ask for the engine to be set up. |
 | A step times out | Large cells are slow. Tile first with `engine/bin/moftiler.jl cif file.cif` (cached), then `openTiling`. |
 | Page errors in the driver output | Run `scripts/check.sh`; report the error with the step that caused it. |
 | `no face family …` | Use one of the families the message lists. |

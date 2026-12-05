@@ -1,5 +1,5 @@
 // Labels on views (legend, face indices, scale bar, axes) and saving a view as PNG, SVG or PDF.
-import { LABEL_DEFAULTS, annotationPrims, familyRuns, symbolRuns } from '../annotate.js';
+import { LABEL_DEFAULTS, annotationPrims, familyRuns, labelledView, symbolRuns } from '../annotate.js';
 import { element } from '../elements.js';
 import { LOOK, PORE_COLORS } from '../look.js';
 import { isMetal } from '../surface.js';
@@ -130,14 +130,15 @@ export function viewPicture(w, h, { vector, transparent }) {
   LOOK.transparent = transparent || oldT;
   if (S.mode === 'atoms') v.showStructure(S.st, atomOpts(), new Set(), false); else redraw();
   try {
-    const r = v.vectorize(w, h, (project, view) => labelContext(project, view), { prims: vector });
+    v.fitContent = true;
+    const r = v.vectorize(w, h, (project, view) => ({ ...labelContext(project, view), content: v.split ? null : v.screenExtent(project, view.visibleHeight / view.rect.h) }), { prims: vector });
     const ctx = { W: r.W, H: r.H, ...r.extra };
-    let content, url = null;
-    if (vector) content = [{ k: 'group', items: r.prims, s: docW / r.W, tx: 0, ty: 0, clip: [0, 0, docW, docH] }];
-    else { url = v.renderImage(w, h); content = [{ k: 'image', x: 0, y: 0, w: docW, h: docH, url }]; }
-    const labels = annotationPrims(ctx, { x: 0, y: 0, w: docW, h: docH }, { ...labelOpts(), background: transparent ? null : LOOK.background });
-    return { prims: [...content, ...labels], labels, url, W: docW, H: docH, ctx, raw: r };
-  } finally { LOOK.transparent = oldT; redraw(); }
+    const url = vector ? null : v.renderImage(w, h);
+    v.fitContent = false;
+    const bg = transparent ? null : LOOK.background;
+    const { prims, labels } = labelledView(ctx, { x: 0, y: 0, w: docW, h: docH }, { ...labelOpts(), background: bg }, { prims: vector ? r.prims : null, url, background: bg });
+    return { prims, labels, url, W: docW, H: docH, ctx, raw: r };
+  } finally { v.fitContent = false; LOOK.transparent = oldT; redraw(); }
 }
 // the view as a file: {name, data (Blob | string | bytes), type}
 export async function viewFile(fmt = 'png', { w, h, dpi, vector, transparent } = {}) {

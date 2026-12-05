@@ -9,7 +9,7 @@ import { drawNets } from './tiles.js';
 // ------------------------------------------------------------ toolbar
 document.querySelectorAll('[data-dir]').forEach(b => (b.onclick = () => v.viewAlong(b.dataset.dir.split(',').map(Number))));
 document.querySelectorAll('[data-axis]').forEach(b => (b.onclick = () => v.viewTileAxis(b.dataset.axis)));
-$('fit').onclick = () => (S.mode === 'atoms' ? draw(true) : S.mode === 'net' ? drawNets(true) : S.mode === 'crystal' ? drawCrystal(true) : v.build(true));
+$('fit').onclick = () => { S.mode === 'atoms' ? draw(true) : S.mode === 'net' ? drawNets(true) : S.mode === 'crystal' ? drawCrystal(true) : v.build(true); v.fitTight(); };
 // ------------------------------------------------------------ image size
 const PRESETS = {
   screen: () => ({ unit: 'px', w: $('view').clientWidth * 2, h: $('view').clientHeight * 2, dpi: 144, lock: true }),

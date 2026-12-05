@@ -27,7 +27,7 @@ export async function capturePanel(aspect) {
     const pic = viewPicture(w, h, { vector: true, transparent: true });
     // the image version, with a transparent background so it sits on the figure's
     const oldT = LOOK.transparent; LOOK.transparent = true; redraw();
-    const clear = v.renderImage(w, h); LOOK.transparent = oldT; redraw();
+    v.fitContent = true; const clear = v.renderImage(w, h); v.fitContent = false; LOOK.transparent = oldT; redraw();
     const thumbC = document.createElement('canvas'); thumbC.width = 128; thumbC.height = Math.round(128 / aspect);
     const im = new Image(); im.src = clear; await im.decode(); thumbC.getContext('2d').drawImage(im, 0, 0, thumbC.width, thumbC.height);
     const across = pic.ctx.len ? `${(pic.ctx.len * pic.ctx.W / 10).toFixed(1)} nm across` : '';

@@ -77,19 +77,16 @@ export function annotationPrims(ctx, frame, o) {
       out.push({ k: 'text', x: frame.x + f.x * s, y: frame.y + f.y * s + fs * 0.36, runs, size: fs, anchor: 'middle', color: dark ? '#111111' : '#ffffff' });
     }
   }
+  const B = labelBoxes(ctx, frame, o);
   // ---- scale bar
-  if (o.scale && ctx.len) {
-    const perUnit = ctx.len / s;                         // Angstrom per document unit
-    const { len, text: lab } = niceLength(frame.w * 0.22 * perUnit);
-    const L = len / perUnit, th = Math.max(0.6, fs * 0.22);
-    const x1 = frame.x + frame.w - m, y = frame.y + frame.h - m;
-    out.push({ k: 'rect', x: x1 - L, y: y - th, w: L, h: th, fill: text });
-    out.push({ k: 'text', x: x1 - L / 2, y: y - th - fs * 0.4, runs: lab, size: fs, anchor: 'middle', color: text });
+  if (B.scale) {
+    const { x, y, w: L, th, text: lab } = B.scale;
+    out.push({ k: 'rect', x, y: y + B.scale.h - th, w: L, h: th, fill: text });
+    out.push({ k: 'text', x: x + L / 2, y: y + B.scale.h - th - fs * 0.4, runs: lab, size: fs, anchor: 'middle', color: text });
   }
   // ---- cell axes
-  if (o.axes && ctx.axes) {
-    const Lx = fs * 2.6;
-    const ox = frame.x + m + Lx * 0.9, oy = frame.y + frame.h - m - Lx * 0.9;
+  if (B.axes) {
+    const Lx = fs * 2.6, ox = B.axes.ox, oy = B.axes.oy;
     const lw = Math.max(0.4, fs * 0.1);
     for (const ax of ctx.axes) {
       const col = AXIS_COLORS[ax.label] || text;
@@ -108,13 +105,9 @@ export function annotationPrims(ctx, frame, o) {
     }
   }
   // ---- legend
-  if (o.legend && ctx.legend && ctx.legend.items.length) {
+  if (B.legend) {
     const L = ctx.legend, row = fs * 1.4, sw = fs * 0.85, gap = fs * 0.45;
-    const tw = Math.max(...L.items.map(it => textWidth(it.runs, fs)), L.title ? textWidth(L.title, fs, true) : 0);
-    const w = sw + gap + tw, h = L.items.length * row + (L.title ? row : 0);
-    const pos = o.legendPos || 'tr';
-    const x = pos.includes('r') ? frame.x + frame.w - m - w : frame.x + m + (o.insetLeft || 0);
-    const y = pos.includes('t') ? top + m : frame.y + frame.h - m - h - (o.scale && ctx.len && pos === 'br' ? fs * 2.4 : 0);
+    const { x, y, w, h } = B.legend;
     if (o.background) out.push({ k: 'rect', x: x - fs * 0.4, y: y - fs * 0.3, w: w + fs * 0.8, h: h + fs * 0.4, fill: o.background, op: 0.8, rx: fs * 0.3 });
     let yy = y;
     if (L.title) { out.push({ k: 'text', x, y: yy + fs * 0.95, runs: L.title, size: fs, bold: true, color: text }); yy += row; }
@@ -128,6 +121,93 @@ export function annotationPrims(ctx, frame, o) {
     }
   }
   return out;
+}
+
+// Where the labels go in a frame: {legend, scale, axes} boxes {x, y, w, h} (null when not drawn)
+export function labelBoxes(ctx, frame, o) {
+  const fs = o.fontPt, m = fs * 1.1, s = frame.w / ctx.W, top = frame.y + (o.insetTop || 0), B = { legend: null, scale: null, axes: null };
+  if (o.scale && ctx.len) {
+    const perUnit = ctx.len / s;                         // Angstrom per document unit
+    const { len, text } = niceLength(frame.w * 0.22 * perUnit);
+    const L = len / perUnit, th = Math.max(0.6, fs * 0.22), h = th + fs * 1.4;
+    B.scale = { x: frame.x + frame.w - m - L, y: frame.y + frame.h - m - h, w: L, h, th, text };
+  }
+  if (o.axes && ctx.axes) {
+    const Lx = fs * 2.6, ox = frame.x + m + Lx * 0.9, oy = frame.y + frame.h - m - Lx * 0.9, r = Lx * 1.1 + fs;
+    B.axes = { x: ox - r, y: oy - r, w: 2 * r, h: 2 * r, ox, oy };
+  }
+  if (o.legend && ctx.legend && ctx.legend.items.length) {
+    const L = ctx.legend, row = fs * 1.4, sw = fs * 0.85, gap = fs * 0.45;
+    const tw = Math.max(...L.items.map(it => textWidth(it.runs, fs)), L.title ? textWidth(L.title, fs, true) : 0);
+    const w = sw + gap + tw, h = L.items.length * row + (L.title ? row : 0);
+    const pos = o.legendPos || 'tr';
+    const x = pos.includes('r') ? frame.x + frame.w - m - w : frame.x + m + (o.insetLeft || 0);
+    const y = pos.includes('t') ? top + m : frame.y + frame.h - m - h - (B.scale && pos === 'br' ? fs * 2.4 : 0);
+    B.legend = { x, y, w, h };
+  }
+  return B;
+}
+
+// Make room for the labels: when the drawing (ctx.content, in ctx units) runs under the legend,
+// scale bar or axes, shrink it and slide it into the free part of the frame. Returns the move
+// {s, dx, dy} in ctx units (q -> (q - C) s + C + d, C the frame centre), or null when not needed.
+export function makeRoom(ctx, frame, o) {
+  if (!ctx?.content || o.makeRoom === false) return null;
+  const k = frame.w / ctx.W, pad = o.fontPt * 0.5;
+  const boxes = Object.values(labelBoxes(ctx, frame, o)).filter(Boolean)
+    .map(b => [b.x - pad, b.y - pad, b.x + b.w + pad, b.y + b.h + pad]);
+  const { box: [c0, c1, c2, c3], n, cells } = ctx.content;
+  const R = [frame.x + c0 * k, frame.y + c1 * k, frame.x + c2 * k, frame.y + c3 * k];
+  // a label box hits the drawing where it covers a drawn cell of the mask (drawing at rect r)
+  const hits = r => {
+    const sx = (r[2] - r[0]) / n, sy = (r[3] - r[1]) / n;
+    return boxes.some(b => {
+      if (!(r[0] < b[2] && r[2] > b[0] && r[1] < b[3] && r[3] > b[1])) return false;
+      if (!cells) return true;
+      const i0 = Math.max(0, Math.floor((b[0] - r[0]) / sx)), i1 = Math.min(n - 1, Math.floor((b[2] - r[0]) / sx));
+      const j0 = Math.max(0, Math.floor((b[1] - r[1]) / sy)), j1 = Math.min(n - 1, Math.floor((b[3] - r[1]) / sy));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (cells[j * n + i]) return true;
+      return false;
+    });
+  };
+  if (!hits(R)) return null;
+  const Cx = frame.x + frame.w / 2, Cy = frame.y + frame.h / 2, rw = R[2] - R[0], rh = R[3] - R[1];
+  // stay inside the frame (or inside the drawing's own extent, if it already ran past the edges)
+  const bx0 = Math.min(frame.x + pad, R[0]), by0 = Math.min(frame.y + pad, R[1]);
+  const bx1 = Math.max(frame.x + frame.w - pad, R[2]), by1 = Math.max(frame.y + frame.h - pad, R[3]);
+  for (let s = 0.98; s >= 0.45; s -= 0.02) {
+    const w = rw * s, h = rh * s, cx0 = Cx + ((R[0] + R[2]) / 2 - Cx) * s, cy0 = Cy + ((R[1] + R[3]) / 2 - Cy) * s;
+    let best = null;
+    const N = 16;
+    for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) {
+      const x = bx0 + (bx1 - bx0 - w) * i / N, y = by0 + (by1 - by0 - h) * j / N;
+      if (bx1 - bx0 < w || by1 - by0 < h || hits([x, y, x + w, y + h])) continue;
+      const d = Math.hypot(x + w / 2 - cx0, y + h / 2 - cy0);
+      if (!best || d < best.d) best = { d, cx: x + w / 2, cy: y + h / 2 };
+    }
+    if (best) return { s, dx: (best.cx - cx0) / k, dy: (best.cy - cy0) / k };
+  }
+  return null;
+}
+// the label context after the drawing moved by t (makeRoom)
+export function movedCtx(ctx, t) {
+  if (!t) return ctx;
+  const Cx = ctx.W / 2, Cy = ctx.H / 2, X = x => (x - Cx) * t.s + Cx + t.dx, Y = y => (y - Cy) * t.s + Cy + t.dy;
+  return { ...ctx, len: ctx.len && ctx.len / t.s,
+    content: ctx.content && { ...ctx.content, box: [X(ctx.content.box[0]), Y(ctx.content.box[1]), X(ctx.content.box[2]), Y(ctx.content.box[3])] },
+    faces: ctx.faces && ctx.faces.map(f => ({ ...f, x: X(f.x), y: Y(f.y), pts: f.pts && f.pts.map(([x, y]) => [X(x), Y(y)]), area: f.area * t.s * t.s })) };
+}
+// A view in a frame with its labels: the drawing (vector prims in ctx units, or an image),
+// moved clear of the labels when they would cover it.
+export function labelledView(ctx, frame, o, { prims = null, url = null, background = null } = {}) {
+  const t = makeRoom(ctx, frame, o), k = frame.w / ctx.W, s = t ? t.s : 1;
+  const tx = frame.x + k * (t ? ctx.W / 2 * (1 - s) + t.dx : 0), ty = frame.y + k * (t ? ctx.H / 2 * (1 - s) + t.dy : 0);
+  const clip = [frame.x, frame.y, frame.w, frame.h], out = [];
+  if (background && t) out.push({ k: 'rect', x: frame.x, y: frame.y, w: frame.w, h: frame.h, fill: background });
+  if (prims) out.push({ k: 'group', items: prims, s: k * s, tx, ty, clip });
+  else if (url) out.push(t ? { k: 'group', items: [{ k: 'image', x: 0, y: 0, w: ctx.W, h: ctx.H, url }], s: k * s, tx, ty, clip } : { k: 'image', ...{ x: frame.x, y: frame.y, w: frame.w, h: frame.h }, url });
+  const labels = annotationPrims(movedCtx(ctx, t), frame, o);
+  return { prims: [...out, ...labels], labels, move: t };
 }
 
 // point in polygon (even-odd rule)

@@ -1,7 +1,7 @@
 // Figure composer: views captured as panels, laid out at a journal's column width or on a
 // slide, with panel letters, captions and labels; written as SVG, PDF or PNG.
 import { toSVG, toPDF, svgToPng, textWidth } from './vector.js';
-import { annotationPrims, LABEL_DEFAULTS } from './annotate.js';
+import { annotationPrims, labelledView, LABEL_DEFAULTS } from './annotate.js';
 import { LOOK } from './look.js';
 
 const CM = 72 / 2.54;   // points per cm
@@ -99,10 +99,9 @@ export class Figure {
     const out = [];
     if (this.target.slide && o.title) out.push({ k: 'text', x: L.margin, y: L.margin + o.fontPt * 1.6, runs: o.title, size: o.fontPt * 1.6, bold: true, color: text });
     L.placed.forEach(({ p, x, y, w, h, rowTop, capY }, i) => {
-      if (p.render === 'vector' && p.prims) out.push({ k: 'group', items: p.prims, s: w / p.W, tx: x, ty: y, clip: [x, y, w, h] });
-      else out.push({ k: 'image', x, y, w, h, url: p.raster });
-      out.push(...annotationPrims(p.ctx, { x, y, w, h }, { ...LABEL_DEFAULTS, ...o.labels, fontPt: o.fontPt, text, background: this.colors().bg || (LOOK.transparent ? null : LOOK.background),
-        insetLeft: o.letterPos === 'inside' && o.letters !== 'none' ? o.letterPt * 1.6 : 0 }));
+      const vec = p.render === 'vector' && p.prims;
+      out.push(...labelledView(p.ctx, { x, y, w, h }, { ...LABEL_DEFAULTS, ...o.labels, fontPt: o.fontPt, text, background: this.colors().bg || (LOOK.transparent ? null : LOOK.background),
+        insetLeft: o.letterPos === 'inside' && o.letters !== 'none' ? o.letterPt * 1.6 : 0 }, { prims: vec ? p.prims : null, url: vec ? null : p.raster }).prims);
       const lt = letterText(i, o.letters);
       if (lt) {
         const ly = o.letterPos === 'outside' ? rowTop + o.letterPt * 0.95 : y + o.letterPt * 1.05;

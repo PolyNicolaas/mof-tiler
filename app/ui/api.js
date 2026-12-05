@@ -72,6 +72,7 @@ window.mofTilerAPI = {
       else v.viewAlong(d);
     }
     if (o.tileAxis && S.mode === 'tiles') v.viewTileAxis(o.tileAxis);
+    if (o.along || o.tileAxis) { await idle(); v.fitTight(); }
     if (o.fit) $('fit').click();
     if (o.lock != null) { $('vLock').checked = !!o.lock; v.lockView(!!o.lock); }
     await idle(); return this.state().view;

@@ -74,6 +74,12 @@ The labels appear on the view straight away, at the size they will have in the s
 **Label size** is in points at the output size, so 7 pt stays 7 pt on a journal page. Choosing
 an output size (for example *Journal, one column*) sets a sensible label size.
 
+Saved pictures and figure panels make room for their labels. If the legend, scale bar or axes
+would cover the drawing, the drawing is shrunk and moved into the free part of the frame (the
+view on screen does not change). A picture narrower than the screen (a square picture of a wide
+window) keeps only as much of the screen's width as the drawing needs. **Fit**, and choosing a
+direction, frame the drawing by its outline as seen, so the drawing fills the view.
+
 ### 3. Save one picture: PNG, SVG or PDF
 
 In **Export ▾ → Picture**, choose the size (journal column, slide, poster, or any size in px, cm or
