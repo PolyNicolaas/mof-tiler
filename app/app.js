@@ -2,6 +2,7 @@
 import { Viewer } from './viewer.js';
 import { readCIF, Structure } from './structure.js';
 import { element } from './elements.js';
+import { faceFamilies, defaultRates, wulffShape } from './morphology.js';
 
 const v = new Viewer(document.getElementById('view'));
 window.mofTiler = v;            // headless rendering and the agent drive this object
@@ -54,6 +55,7 @@ const labelList = (l, n = 8) => l.slice(0, n).join(', ') + (l.length > n ? ` …
 const TITLES = {
   open: ['Open', 'a CIF'], clean: ['Clean up', 'you decide every change'], size: ['Size', 'unit cells'],
   atoms: ['Atoms', 'how they are drawn'], colors: ['Colours', 'by element'], export: ['Export', ''],
+  faces: ['Faces', 'growth rates'], cstyle: ['Style', 'crystal'],
   scene: ['Tiling', 'from the engine'], types: ['Tiles', 'kinds of tile'], cluster: ['Cluster', 'what is shown'],
   style: ['Style', 'tiles and outlines'], texport: ['Export', ''],
   nscene: ['Open', 'a scene made from a CIF'], ndraw: ['Net', 'how it is drawn'], ncompare: ['Compare', 'structure and reference'],
@@ -66,6 +68,7 @@ function setMode(m) {
   ['labL', 'labR', 'splitLine'].forEach(id => ($(id).hidden = true));
   if (m === 'atoms') { if (st) draw(true); else $('chip').hidden = true; }
   else if (m === 'net') { if (v.data?.nets) drawNets(true); }
+  else if (m === 'crystal') { crystalSetup(); }
   else if (v.data) { atomsAvailability(); v.build(true); showTilingChip(); } else $('chip').hidden = true;
   updateEmpty();
 }
@@ -80,7 +83,7 @@ document.querySelectorAll('.mode').forEach(b => (b.onclick = () => setMode(b.dat
 document.querySelectorAll('.step').forEach(b => (b.onclick = () => openPanel(b.dataset.step)));
 $('panelClose').onclick = () => openPanel(null);
 function updateEmpty() {
-  const has = mode === 'atoms' ? !!st : mode === 'net' ? !!v.data?.nets : !!v.data;
+  const has = mode === 'atoms' ? !!st : mode === 'net' ? !!v.data?.nets : mode === 'crystal' ? !!cry : !!v.data;
   $('empty').hidden = has;
   $('empty').querySelector('b').textContent = mode === 'net' ? 'Open a scene made from a CIF (File ▸ Open tiling…)' : 'Start with a crystal structure';
   $('view').style.visibility = has ? 'visible' : 'hidden';
@@ -266,7 +269,7 @@ $('saveCif').onclick = saveCif; $('mSaveCif').onclick = saveCif;
 // ------------------------------------------------------------ toolbar
 document.querySelectorAll('[data-dir]').forEach(b => (b.onclick = () => v.viewAlong(b.dataset.dir.split(',').map(Number))));
 document.querySelectorAll('[data-axis]').forEach(b => (b.onclick = () => v.viewTileAxis(b.dataset.axis)));
-$('fit').onclick = () => (mode === 'atoms' ? draw(true) : mode === 'net' ? drawNets(true) : v.build(true));
+$('fit').onclick = () => (mode === 'atoms' ? draw(true) : mode === 'net' ? drawNets(true) : mode === 'crystal' ? drawCrystal(true) : v.build(true));
 // ------------------------------------------------------------ image size
 const PRESETS = {
   screen: () => ({ unit: 'px', w: $('view').clientWidth * 2, h: $('view').clientHeight * 2, dpi: 144, lock: true }),
@@ -594,4 +597,111 @@ window.mofTilerUI = {
   get shownTiles() { return v.shownTiles.map(t => t.key); },
   get structure() { return st; }, get busy() { return busyDepth > 0; }, draw, openPanel, setMode, showScene,
   setSelection: s => { sel = new Set(s); draw(false); },
+};
+
+
+// ------------------------------------------------------------ crystal shape
+// Growth-face families and the Wulff shape for per-family growth rates.
+let cry = null;           // { key, cell, families, base, mult, colors, shape }
+const CRY_PALETTE = ['#4e8fd6', '#e0a526', '#4caf6e', '#d9534f', '#8e6cc2', '#3bb3b3', '#e377c2', '#8c6d4f', '#9aa83a', '#7f7f7f', '#ff8c3a', '#5a7bb5'];
+function crystalSource() {
+  // the framework net of a tiling scene if there is one, else the open structure
+  const net = v.data?.nets?.crystal;
+  if (net) return {
+    key: 'net:' + (v.data.name || ''), name: v.data.name, what: `the net of ${v.data.name} (${net.frac.length} vertices per cell)`,
+    cell: net.cell, points: net.frac, types: net.types || null,
+    segments: net.edges.map(([i, j, o]) => [net.frac[i], net.frac[j].map((x, k) => x + o[k])]),
+  };
+  if (st) {
+    const heavy = st.atoms.map((a, i) => i).filter(i => st.atoms[i].el !== 'H');
+    const cell = [0, 1, 2].map(k => st.cell.map(r => r[k]));
+    return {
+      key: 'st:' + st.name + ':' + st.atoms.length, name: st.name, what: `the atoms and bonds of ${st.name}`,
+      cell, points: heavy.map(i => st.atoms[i].frac), types: heavy.map(i => st.atoms[i].el),
+      segments: st.bonds.map(b => [st.atoms[b.i].frac, st.atoms[b.j].frac.map((x, k) => x + b.shift[k])]),
+    };
+  }
+  return null;
+}
+function crystalSetup(force = false) {
+  const src = crystalSource();
+  if (!src) { cry = null; updateEmpty(); $('crySource').textContent = 'Open a CIF (Atoms) or a tiling scene (Tiles) first.'; return; }
+  const maxIndex = +$('cryMax').value;
+  const key = src.key + ':' + maxIndex;
+  if (cry && cry.key === key && !force) { drawCrystal(true); return; }
+  withBusy('Finding growth faces', async () => {
+    await nextFrame();
+    const { ops, families } = faceFamilies(src.cell, { points: src.points, types: src.types, segments: src.segments, maxIndex });
+    cry = { key, name: src.name, cell: src.cell, families, ops, mult: families.map(() => 1), colors: families.map((_, i) => CRY_PALETTE[i % CRY_PALETTE.length]) };
+    setCrystalModel();
+    $('crySource').textContent = `From ${src.what}. ${ops.length} symmetry operations, ${families.length} face families up to index ${maxIndex}.`;
+    updateEmpty();
+    drawCrystal(true);
+  });
+}
+function setCrystalModel() {
+  const model = document.querySelector('input[name=cryModel]:checked').value;
+  cry.base = defaultRates(cry.families, model);
+  // list order: slowest (most important) first
+  cry.order = cry.families.map((_, i) => i).sort((a, b) => cry.base[a] - cry.base[b]);
+}
+function crystalShape() {
+  const dists = cry.families.map((_, i) => cry.base[i] * cry.mult[i]);
+  return wulffShape(cry.families, cry.cell, dists);
+}
+function drawCrystal(resetCamera = false) {
+  if (!cry) return;
+  cry.shape = crystalShape();
+  const one = $('cryOneColor').checked;
+  const colors = cry.families.map((_, i) => (one ? $('cryColor').value : cry.colors[i]));
+  v.showCrystal(cry.shape, colors, { edgeWidth: +$('cryEdge').value, view: cry.view }, resetCamera);
+  renderFamilies();
+  $('chip').hidden = false;
+  const tot = cry.shape.areaByFamily.reduce((a, b) => a + b, 0);
+  const main = cry.order.filter(i => cry.shape.areaByFamily[i] / tot > 0.01).slice(0, 4)
+    .map(i => `${cry.families[i].label} ${(100 * cry.shape.areaByFamily[i] / tot).toFixed(0)}%`);
+  $('chip').textContent = `${cry.name} · ${main.join(' · ')}`;
+}
+function renderFamilies() {
+  const box = $('families');
+  const tot = cry.shape.areaByFamily.reduce((a, b) => a + b, 0);
+  const list = $('cryAll').checked ? cry.order : cry.order.slice(0, 12);
+  if (box.dataset.key !== cry.key + list.length) {
+    box.innerHTML = ''; box.dataset.key = cry.key + list.length;
+    for (const i of list) {
+      const f = cry.families[i];
+      const row = document.createElement('div'); row.className = 'fam'; row.dataset.i = i;
+      row.innerHTML = `<input type="color" value="${cry.colors[i]}"><span class="lab" title="${f.members.length} faces; effective spacing d = ${f.d.toFixed(2)} Å${f.n > 1 ? ` (reflection ${f.hkl.map(x => f.n * x).join(' ')}: the space group thins the planes ${f.n}-fold)` : ''}">${f.label} <span class="hint">×${f.members.length}</span></span>` +
+        `<input type="range" min="-1" max="1" step="0.02" value="${Math.log10(cry.mult[i])}" title="Relative growth rate"><span class="pct"></span>`;
+      const [col, rate] = row.querySelectorAll('input');
+      col.oninput = () => { cry.colors[i] = col.value; drawCrystal(); };
+      rate.oninput = () => { cry.mult[i] = Math.pow(10, +rate.value); drawCrystal(); };
+      rate.ondblclick = () => { cry.mult[i] = 1; rate.value = 0; drawCrystal(); };
+      box.appendChild(row);
+    }
+  }
+  for (const row of box.children) {
+    const i = +row.dataset.i, a = cry.shape.areaByFamily[i] / tot;
+    row.querySelector('.pct').textContent = a > 0.0005 ? (100 * a).toFixed(a < 0.1 ? 1 : 0) + '%' : '–';
+    row.classList.toggle('absent', !(a > 0.0005));
+  }
+}
+document.querySelectorAll('input[name=cryModel]').forEach(r => (r.onchange = () => { if (cry) { setCrystalModel(); $('families').dataset.key = ''; drawCrystal(); } }));
+$('cryMax').onchange = () => crystalSetup(true);
+$('cryReset').onclick = () => { if (!cry) return; cry.mult = cry.families.map(() => 1); $('families').dataset.key = ''; drawCrystal(); };
+$('cryAll').onchange = () => { if (cry) { $('families').dataset.key = ''; renderFamilies(); } };
+['cryEdge', 'cryColor'].forEach(id => ($(id).oninput = () => drawCrystal()));
+$('cryOneColor').onchange = () => drawCrystal();
+document.querySelectorAll('[data-cdir]').forEach(b => (b.onclick = () => {
+  if (!cry) return;
+  const d = b.dataset.cdir.split(',').map(Number);
+  cry.view = [0, 1, 2].map(k => d[0] * cry.cell[0][k] + d[1] * cry.cell[1][k] + d[2] * cry.cell[2][k]);
+  drawCrystal(true);
+}));
+// for headless rendering and the agent
+window.mofTilerCrystal = {
+  setup: () => crystalSetup(true),
+  get: () => cry && { families: cry.families.map((f, i) => ({ label: f.label, hkl: f.hkl, n: f.n, d: f.d, cuts: f.cuts, base: cry.base[i], mult: cry.mult[i] })), areas: cry.shape?.areaByFamily },
+  setRate: (label, mult) => { const i = cry.families.findIndex(f => f.label === label || f.hkl.join('') === label); if (i >= 0) { cry.mult[i] = mult; $('families').dataset.key = ''; drawCrystal(); } return i; },
+  draw: reset => drawCrystal(reset),
 };

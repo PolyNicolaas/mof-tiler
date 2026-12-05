@@ -38,6 +38,7 @@
         <button class="mode on" data-mode="atoms" title="The crystal structure: atoms and bonds"><b>Atoms</b><small>Structure</small></button>
         <button class="mode" data-mode="net" title="The net found in the structure, next to a reference drawing of the same net"><b>Net</b><small>Topology</small></button>
         <button class="mode" data-mode="tiles" title="The natural tiling of the net"><b>Tiles</b><small>Tiling</small></button>
+        <button class="mode" data-mode="crystal" title="Growth faces and the shape of a crystal"><b>Crystal</b><small>Shape</small></button>
       </div>
       <div class="rail-box steps">
         <!-- atoms -->
@@ -60,6 +61,9 @@
         <button class="step tiles-only" data-step="cluster" title="Which tiles to show around the centre"><svg class="ic" viewBox="0 0 24 24"><path d="M14 12a2 2 0 1 1-4 0a2 2 0 1 1 4 0 M18 12a6 6 0 1 1-12 0a6 6 0 1 1 12 0 M21.5 12a9.5 9.5 0 1 1-19 0a9.5 9.5 0 1 1 19 0"/></svg><span class="cap">Cluster</span></button>
         <button class="step tiles-only" data-step="style" title="Material and outlines"><svg class="ic" viewBox="0 0 24 24"><path d="M15.5 3.5l5 5L9 20H4v-5z M13 6l5 5"/></svg><span class="cap">Style</span></button>
         <span class="step-sep tiles-only"></span>
+        <!-- crystal -->
+        <button class="step crystal-only" data-step="faces" title="Growth faces and their rates"><svg class="ic" viewBox="0 0 24 24"><path d="M12 2l8 6-3 12H7L4 8z M4 8h16 M12 2v6 M7 20l5-12 5 12"/></svg><span class="cap">Faces</span></button>
+        <button class="step crystal-only" data-step="cstyle" title="How the crystal is drawn"><svg class="ic" viewBox="0 0 24 24"><path d="M15.5 3.5l5 5L9 20H4v-5z M13 6l5 5"/></svg><span class="cap">Style</span></button>
         <button class="step tiles-only" data-step="texport" title="Style file"><svg class="ic" viewBox="0 0 24 24"><path d="M12 4v11 M8 11l4 4 4-4 M5 19h14"/></svg><span class="cap">Export</span></button>
       </div>
     </nav>
@@ -185,6 +189,27 @@
         </section>
       </div>
 
+      <div class="page" data-page="faces">
+        <section class="card"><h3>Source</h3><div id="crySource" class="hint">Open a CIF (Atoms) or a tiling scene (Tiles) first.</div></section>
+        <section class="card"><h3>Default growth rates</h3>
+          <label class="radio"><input type="radio" name="cryModel" value="bfdh" checked> Lattice spacing (BFDH)</label>
+          <label class="radio"><input type="radio" name="cryModel" value="net"> Framework links cut per area</label>
+          <label class="field"><span>Highest Miller index</span><select id="cryMax"><option>2</option><option selected>3</option><option>4</option></select></label>
+          <div class="hint">BFDH: a face grows at a rate proportional to 1/d (with the space group's absences). Links cut: planes that cut few framework links per area grow slowly. Both are geometric estimates; the sliders are where chemistry goes in.</div>
+        </section>
+        <section class="card"><h3>Face families <button class="btn mini" id="cryReset" style="float:right">Reset rates</button></h3>
+          <div class="hint">Rate relative to the default (log scale). Slower faces grow larger.</div>
+          <div id="families" style="display:grid;gap:4px"></div>
+          <label class="check"><input type="checkbox" id="cryAll"> List all families, not only the slowest 12</label>
+        </section>
+      </div>
+      <div class="page" data-page="cstyle">
+        <section class="card"><h3>Look</h3>
+          <label class="field"><span>Outline width</span><input id="cryEdge" type="range" min="0" max="6" step="0.5" value="2"></label>
+          <label class="check"><input type="checkbox" id="cryOneColor"> One colour for all faces</label>
+          <label class="field"><span>Colour</span><input id="cryColor" type="color" value="#7fb3e6"></label>
+        </section>
+      </div>
       <div class="page" data-page="texport">
         <section class="card"><h3>Files</h3>
           <button class="btn" id="saveStyle">Save style (.json)</button>
@@ -205,6 +230,9 @@
     </span>
     <span class="net-only row" title="Look along a cell axis of the structure">
       <button class="btn mini" data-ndir="1,0,0">a</button><button class="btn mini" data-ndir="0,1,0">b</button><button class="btn mini" data-ndir="0,0,1">c</button><button class="btn mini" data-ndir="1,1,1">[111]</button>
+    </span>
+    <span class="crystal-only row" title="Look along a cell axis">
+      <button class="btn mini" data-cdir="1,0,0">a</button><button class="btn mini" data-cdir="0,1,0">b</button><button class="btn mini" data-cdir="0,0,1">c</button><button class="btn mini" data-cdir="1,1,1">[111]</button><button class="btn mini" data-cdir="1,1,0">[110]</button>
     </span>
     <span class="tiles-only row" title="Look along an axis of the centre tile">
       <button class="btn mini" data-axis="vertex">3-fold</button><button class="btn mini" data-axis="face">Face</button><button class="btn mini" data-axis="antiface">Opposite face</button>

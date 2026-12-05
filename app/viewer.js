@@ -392,6 +392,59 @@ export class Viewer {
     this.build(true);
   }
 
+  // ---------------------------------------------------------------- crystal shape
+  // shape: from morphology.wulffShape; colors: per family; opts: {edgeWidth, edgeColor,
+  // material, view: [x,y,z] Cartesian view direction}
+  showCrystal(shape, colors, opts = {}, resetCamera = false) {
+    this.mode = 'crystal'; this.split = false;
+    this.group.clear(); this.lineMaterials = [];
+    const o = { ...this.opts, ...opts };
+    const byFam = new Map();
+    const seg = [];
+    for (const f of shape.faces) {
+      if (!byFam.has(f.family)) byFam.set(f.family, []);
+      const P = f.polygon, c = P.reduce((a, v) => a.clone().add(v), new THREE.Vector3()).multiplyScalar(1 / P.length);
+      const arr = byFam.get(f.family);
+      for (let k = 0; k < P.length; k++) {
+        const a = P[k], b = P[(k + 1) % P.length];
+        arr.push(c.x, c.y, c.z, a.x, a.y, a.z, b.x, b.y, b.z);
+        seg.push(a.x, a.y, a.z, b.x, b.y, b.z);
+      }
+    }
+    for (const [fam, pos] of byFam) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.computeVertexNormals();
+      const common = { color: colors[fam] || '#cccccc', side: THREE.DoubleSide, flatShading: true,
+        polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 };
+      const mat = o.material === 'matte'
+        ? new THREE.MeshPhongMaterial({ ...common, shininess: o.shininess })
+        : new THREE.MeshPhysicalMaterial({ ...common, roughness: o.roughness, metalness: 0,
+            clearcoat: o.clearcoat, clearcoatRoughness: 0.12, envMapIntensity: o.envIntensity });
+      this.group.add(new THREE.Mesh(g, mat));
+    }
+    const w = this.container.clientWidth || 800, h = this.container.clientHeight || 800;
+    if (seg.length) {
+      const lm = new LineMaterial({ color: o.edgeColor, linewidth: o.edgeWidth, resolution: new THREE.Vector2(w, h) });
+      this.lineMaterials.push(lm);
+      this.group.add(new LineSegments2(new LineSegmentsGeometry().setPositions(seg), lm));
+    }
+    if (opts.extra) this.group.add(opts.extra);
+    this.renderer.setClearColor(o.background, o.transparent ? 0 : 1);
+    this.scene.environment = o.material === 'matte' ? null : this.envMap;
+    this.ambient.intensity = o.material === 'matte' ? 0.55 : 0.25;
+    if (resetCamera) {
+      const R = Math.max(1e-9, ...shape.vertices.map(v => v.length()));
+      const dir = (opts.view ? new THREE.Vector3(...opts.view) : new THREE.Vector3(1, 0.8, 1.6)).normalize();
+      this.controls.target.set(0, 0, 0);
+      const dist = R / Math.tan((this.camera.fov / 2) * Math.PI / 180) * 1.12;
+      this.camera.position.copy(dir.multiplyScalar(dist));
+      this.camera.near = dist / 100; this.camera.far = dist * 100; this.camera.updateProjectionMatrix();
+      this.controls.update();
+    }
+    this.render();
+  }
+
   // ---------------------------------------------------------------- nets, side by side
   // left: the net as found in the structure (optionally with its atoms, faded); right: the reference drawing
   showNets(nets, options = {}, resetCamera = false) {

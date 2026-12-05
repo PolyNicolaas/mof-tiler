@@ -36,7 +36,7 @@ header.top .right { margin-left: auto; align-self: center; display: flex; gap: 8
 .tools { background: var(--paper); }
 .tools-label { font: 600 calc(11px * var(--text))/1 var(--font-body); letter-spacing: .09em; text-transform: uppercase; color: var(--muted); margin-right: 2px; }
 .tb-sep { width: 1px; align-self: stretch; background: var(--rule); margin: 2px; }
-body:not([data-mode="atoms"]) .atoms-only, body:not([data-mode="tiles"]) .tiles-only, body:not([data-mode="net"]) .net-only { display: none !important; }
+body:not([data-mode="atoms"]) .atoms-only, body:not([data-mode="tiles"]) .tiles-only, body:not([data-mode="net"]) .net-only, body:not([data-mode="crystal"]) .crystal-only { display: none !important; }
 
 /* ---------- buttons */
 .btn { border: 1px solid var(--rule); background: var(--surface); padding: calc(7px * var(--space)) calc(12px * var(--space));
@@ -162,3 +162,10 @@ body[data-mode="net"] .chip { display: none; }
 .sw { display: inline-block; width: 11px; height: 11px; border-radius: 50%; vertical-align: -1px; margin-right: 4px; }
 
 .type .tshell { width: 3.4em; padding: 2px 4px; font: inherit; font-size: 0.85em; }
+
+.fam { display: grid; grid-template-columns: 22px 1fr 92px 38px; align-items: center; gap: 6px; font-size: 0.85em; }
+.fam input[type=color] { width: 22px; height: 18px; padding: 0; border: 0; }
+.fam input[type=range] { width: 92px; }
+.fam .lab { font-family: var(--mono, monospace); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fam .pct { text-align: right; color: var(--muted, #666); }
+.fam.absent .lab, .fam.absent .pct { opacity: 0.45; }
