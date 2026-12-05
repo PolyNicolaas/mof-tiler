@@ -45,6 +45,11 @@ export function updateEmpty() {
   document.dispatchEvent(new Event('mof:empty'));
   $('view').style.visibility = has ? 'visible' : 'hidden';
 }
+// a menu closes when you click or press Esc anywhere else
+document.addEventListener('pointerdown', e => {
+  for (const d of document.querySelectorAll('details.viewmenu[open]')) if (!d.contains(e.target)) d.open = false;
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('details.viewmenu[open]').forEach(d => (d.open = false)); });
 document.querySelectorAll('details.viewmenu').forEach(d => d.addEventListener('toggle', () => {
   if (d.open) document.querySelectorAll('details.viewmenu').forEach(o => o !== d && (o.open = false));
 }));

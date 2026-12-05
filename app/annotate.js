@@ -67,6 +67,12 @@ export function annotationPrims(ctx, frame, o) {
       const runs = millerRuns(f.hkl);
       const tw = textWidth(runs, fs), area = f.area * s * s;
       if (area < tw * fs * 3.2) continue;
+      // only where the whole label (with a margin) lies inside the face as seen
+      if (f.pts) {
+        const P = f.pts.map(([x, y]) => [x * s, y * s]), cx = f.x * s, cy = f.y * s, hw = tw / 2 + fs * 0.3, hh = fs * 0.75;
+        const box = [[cx - hw, cy - hh], [cx + hw, cy - hh], [cx + hw, cy + hh], [cx - hw, cy + hh], [cx, cy - hh], [cx, cy + hh]];
+        if (!box.every(q => insidePolygon(q, P))) continue;
+      }
       const dark = luminance(f.color) > 0.5;
       out.push({ k: 'text', x: frame.x + f.x * s, y: frame.y + f.y * s + fs * 0.36, runs, size: fs, anchor: 'middle', color: dark ? '#111111' : '#ffffff' });
     }
@@ -122,4 +128,14 @@ export function annotationPrims(ctx, frame, o) {
     }
   }
   return out;
+}
+
+// point in polygon (even-odd rule)
+function insidePolygon([x, y], P) {
+  let inside = false;
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+    const [xi, yi] = P[i], [xj, yj] = P[j];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
 }

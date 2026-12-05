@@ -66,8 +66,11 @@ export function labelContext(project, view) {
       const P = f.polygon.map(project);
       let area = 0;
       for (let k = 0; k < P.length; k++) { const a = P[k], b = P[(k + 1) % P.length]; area += a[0] * b[1] - b[0] * a[1]; }
-      const [x, y] = project(c);
-      ctx.faces.push({ x, y, area: Math.abs(area) / 2, hkl: f.hkl, color: colorOf(f.family) });
+      // label at the centroid of the face as seen (not the projected 3D centre)
+      let cx = 0, cy = 0;
+      for (let k = 0; k < P.length; k++) { const a = P[k], b = P[(k + 1) % P.length], w = a[0] * b[1] - b[0] * a[1]; cx += (a[0] + b[0]) * w; cy += (a[1] + b[1]) * w; }
+      const x = area ? cx / (3 * area) : project(c)[0], y = area ? cy / (3 * area) : project(c)[1];
+      ctx.faces.push({ x, y, pts: P, area: Math.abs(area) / 2, hkl: f.hkl, color: colorOf(f.family) });
     }
   }
   return ctx;

@@ -235,3 +235,5 @@ body[data-see="grey"] #view canvas, body[data-see="grey"] .labels, body[data-see
 .extab[hidden] { display: none; }
 /* tools: only the actions that apply now */
 .tools .btn:disabled { display: none; }
+
+.fig-side .field input[type=number] { width: 84px; }
