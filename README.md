@@ -51,7 +51,7 @@ scripts/check.sh                                   # checks before pushing (CI r
 In the app: **Structure → Open** a CIF, **Clean up** (one click for the usual choices), then
 **Tiles → Find the natural tiling** (runs the engine through `scripts/serve.sh`), choose the
 cluster and **3-fold**, and **Export ▾** a picture (PNG, SVG, PDF), a 3D model (STL, GLB, USDZ)
-or a video, or **Add to figure** and arrange panels in **Figure**. How to make figures (people and agents): [docs/FIGURES.md](docs/FIGURES.md).
+or a video, or **Add to figure** and arrange panels in **Figure**. How to make figures: [docs/FIGURES.md](docs/FIGURES.md). Agents: start with [AGENTS.md](AGENTS.md) and the tested recipes in [tools/recipes](tools/recipes).
 For scripted figures, a list of steps run headlessly (see [docs/FIGURES.md](docs/FIGURES.md)):
 
 ```bash

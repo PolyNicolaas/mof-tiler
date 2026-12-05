@@ -1,0 +1,12 @@
+{"about": "Two videos for talks: the cages turning, and the crystal growing from one unit cell to 10 µm with the camera orbiting.",
+ "needs": {"cif": null, "name": "structure"},
+ "steps": [
+  ["openCIF", "{cif}"],
+  ["cleanup", "suggested"],
+  ["tile"],
+  ["tiles", {"shells": 1, "cutFront": false}],
+  ["view", {"tileAxis": "vertex"}],
+  ["labels", {"legend": true, "scale": false}],
+  ["video", {"motion": "spin", "seconds": 8, "w": 1920, "h": 1080, "save": "{name}_turntable.mp4"}],
+  ["mode", "crystal"],
+  ["growthVideo", {"seconds": 12, "w": 1920, "h": 1080, "orbit": true, "save": "{name}_growth.mp4"}]]}

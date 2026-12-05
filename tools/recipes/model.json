@@ -1,0 +1,10 @@
+{"about": "The cages as 3D models: STL for printing (tiles touching, one piece) and GLB with colours for PowerPoint or Blender.",
+ "needs": {"cif": null, "name": "structure"},
+ "steps": [
+  ["openCIF", "{cif}"],
+  ["cleanup", "suggested"],
+  ["tile"],
+  ["tiles", {"shells": 1, "cutFront": false, "shrink": 1}],
+  ["model", "stl", {"size": 80, "edges": false, "save": "{name}_cages.stl"}],
+  ["tiles", {"shrink": 0.85}],
+  ["model", "glb", {"save": "{name}_cages.glb"}]]}

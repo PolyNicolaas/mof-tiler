@@ -1,0 +1,11 @@
+{"about": "The framework with its pores (largest empty spheres), orthographic, with element and pore-size legend.",
+ "needs": {"cif": null, "name": "structure", "along": "c"},
+ "steps": [
+  ["openCIF", "{cif}"],
+  ["cleanup", "suggested"],
+  ["atoms", {"cells": [1, 1, 1], "style": "ballstick"}],
+  ["pores", {"show": true, "opacity": 0.5}],
+  ["view", {"along": "{along}", "ortho": true}],
+  ["look", {"finish": "satin", "ao": 0.5, "bg": "white"}],
+  ["labels", {"legend": true, "scale": true, "fontPt": 8}],
+  ["picture", "png", {"w": 2400, "h": 2400, "dpi": 600, "save": "{name}_pores.png"}]]}

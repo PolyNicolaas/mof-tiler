@@ -226,6 +226,9 @@ to fragments cut off at the cell edge. Selection and surface haloes are left out
 
 ## For agents and scripts
 
+Agents: read [AGENTS.md](../AGENTS.md) first. It has the pipeline, ready recipes
+(`tools/recipes/`, run with `--set cif=… --set name=…`) and what to check in the output.
+
 Every feature above is a call on `window.mofTilerAPI` in the page. The calls return plain
 data, and files come back as base64 (no download dialogs). `mofTilerAPI.help()` lists the
 calls.

@@ -99,7 +99,9 @@ window.mofTilerAPI = {
     if (S.mode !== 'crystal') await this.mode('crystal');
     if (o.model) { document.querySelector(`input[name=cryModel][value=${o.model}]`).checked = true; setCrystalModel(); $('families').dataset.key = ''; }
     if (o.oneColor != null) { $('cryOneColor').checked = !!o.oneColor; if (o.oneColor) $('cryColor').value = o.oneColor; }
-    for (const [lab, m] of Object.entries(o.rates || {})) window.mofTilerCrystal.setRate(lab, m);
+    for (const [lab, m] of Object.entries(o.rates || {})) {
+      if (window.mofTilerCrystal.setRate(lab, m) < 0) throw new Error(`no face family ${lab}; this crystal has ${S.cry.families.map(f => f.label).join(', ')}`);
+    }
     drawCrystal(true); await idle(); return window.mofTilerCrystal.get();
   },
   async surface(label, o = {}) {

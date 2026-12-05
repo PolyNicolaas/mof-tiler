@@ -1,0 +1,13 @@
+{"about": "The natural tiling of a MOF from its CIF: the cages around a centre cage, seen down its 3-fold axis, with the framework inside. PNG for slides and PDF for papers.",
+ "needs": {"cif": null, "name": "structure"},
+ "steps": [
+  ["openCIF", "{cif}"],
+  ["cleanup", "suggested"],
+  ["tile"],
+  ["tiles", {"shells": 1, "cutFront": false, "showAtoms": true, "tileOpacity": 0.4}],
+  ["view", {"tileAxis": "vertex", "ortho": true}],
+  ["look", {"finish": "glossy", "ao": 0.6, "fog": 0.15, "bg": "white"}],
+  ["labels", {"legend": true, "scale": true, "axes": false, "faces": false, "fontPt": 8}],
+  ["picture", "png", {"w": 2400, "h": 2400, "dpi": 600, "save": "{name}_cages.png"}],
+  ["picture", "pdf", {"w": 2400, "h": 2400, "dpi": 600, "vector": false, "save": "{name}_cages.pdf"}],
+  ["methods"]]}

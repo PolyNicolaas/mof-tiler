@@ -12,7 +12,7 @@ Python:
         app.save("picture", "pdf", {"w": 2400, "h": 2400}, out="nun.pdf")
 
 Command line, a JSON list of steps ([method, arg, ...]); "save": "file" writes the returned file:
-    python tools/mof_tiler.py steps.json [--out DIR]
+    python tools/mof_tiler.py steps.json [--out DIR] [--set name=value ...]
     [["openTiling", "examples/nun.json"],
      ["view", {"tileAxis": "vertex", "ortho": true}],
      ["figure.add", {"caption": "nun tiling"}],
@@ -116,7 +116,7 @@ def _fill(x, values):
     if isinstance(x, list):
         return [_fill(y, values) for y in x]
     if isinstance(x, dict):
-        return {k: _fill(v, values) for k, v in x.items()}
+        return {_fill(k, values): _fill(v, values) for k, v in x.items()}
     return x
 
 
@@ -180,10 +180,19 @@ if __name__ == "__main__":
     if len(sys.argv) < 2:
         print(__doc__); sys.exit(1)
     out = sys.argv[sys.argv.index("--out") + 1] if "--out" in sys.argv else "."
+    # --set name=value fills {name} in the steps (e.g. --set cif=/path/to/structure.cif)
+    values = dict(sys.argv[i + 1].split("=", 1) for i, x in enumerate(sys.argv) if x == "--set")
     if sys.argv[1] == "batch":
         batch(sys.argv[2], json.load(open(sys.argv[3])), out, tile="--tile" in sys.argv)
         sys.exit(0)
     steps = json.load(open(sys.argv[1])) if sys.argv[1] != "-" else json.load(sys.stdin)
+    if isinstance(steps, dict):          # a recipe: {"about": ..., "needs": {...}, "steps": [...]}
+        values = {**steps.get("needs", {}), **values}
+        missing = [k for k, v in values.items() if v in (None, "")]
+        if missing:
+            raise SystemExit(f"this recipe needs --set {' --set '.join(m + '=...' for m in missing)}")
+        steps = steps["steps"]
+    steps = _fill(steps, {k: str(v) for k, v in values.items()})
     with MofTiler() as app:
         app.run(steps, out)
         if app.errors:
