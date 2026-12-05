@@ -44,7 +44,8 @@ Early, working prototype.
 scripts/setup.sh                                   # Julia packages + webGavrog embedder
 julia --project=engine engine/bin/moftiler.jl net nun --out app/examples/nun.json --cgd nun.cgd
 julia --project=engine engine/bin/moftiler.jl cif my_cleaned.cif          # -> my_cleaned.tiles.json
-cd app && python3 -m http.server 8000              # then open http://localhost:8000
+scripts/serve.sh                                   # then open http://localhost:8000
+scripts/check.sh                                   # checks before pushing (CI runs the same)
 ```
 
 In the viewer, load the scene, pick the centre tile type, number of shells, colours, and

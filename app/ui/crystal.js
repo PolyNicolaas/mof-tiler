@@ -320,7 +320,7 @@ $('grMult').oninput = () => ($('grMultV').textContent = '×' + Math.pow(10, +$('
 // frame(k) -> a canvas of w x h; progress(k); stop() -> true to stop early.
 export async function encodeMP4(n, fps, w, h, frame, progress = () => {}, stop = () => false) {
   if (!window.VideoEncoder) throw new Error('this browser cannot encode video (WebCodecs)');
-  const { Muxer, ArrayBufferTarget } = await import('./vendor/mp4-muxer.mjs');
+  const { Muxer, ArrayBufferTarget } = await import('../vendor/mp4-muxer.mjs');
   const codec = w * h > 1920 * 1088 ? 'avc1.640034' : 'avc1.640028';
   const cfg = { codec, width: w, height: h, bitrate: Math.round(w * h * fps * 0.15), framerate: fps };
   if (!(await VideoEncoder.isConfigSupported(cfg)).supported) throw new Error('H.264 encoding not available in this browser');

@@ -1,0 +1,39 @@
+# Checks on every push and pull request: the web app (static checks and a headless run that
+# makes figures, kept as an artifact) and the engine (natural tilings of reference nets).
+name: Check
+
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install playwright
+      - name: Check the app (uses the runner's Google Chrome)
+        run: OUT=$PWD/smoke scripts/check.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: app-figures, path: smoke }
+
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with: { version: "1.11" }
+      - uses: julia-actions/cache@v2
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - run: scripts/setup.sh
+      - name: Tilings of reference nets
+        run: julia --project=engine engine/test/runtests.jl
