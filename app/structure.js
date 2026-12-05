@@ -123,7 +123,9 @@ export class Structure {
     const { name, cell, cellParams, atoms, spacegroup, source, bonds, issues, warnings, history, ignoreClash, listedBonds } = this;
     return { name, cell, cellParams, atoms, spacegroup, source, bonds, issues, warnings, history, ignoreClash, listedBonds };
   }
-  static fromData(d) {
+  // the cell vectors a, b, c as rows (Cartesian); this.cell holds them as columns
+  cellRows() { return [0, 1, 2].map(k => this.cell.map(r => r[k])); }
+    static fromData(d) {
     const st = Object.create(Structure.prototype);
     Object.assign(st, d);
     st.history = d.history || [];

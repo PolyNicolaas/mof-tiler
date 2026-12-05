@@ -14,6 +14,7 @@ import { RoomEnvironment } from './vendor/RoomEnvironment.js';
 import { buildStructure, ATOM_DEFAULTS } from './atomsView.js';
 import { buildNet, NET_DEFAULTS } from './netView.js';
 import { sceneToPrims } from './vector.js';
+import { shapeFaces } from './meshes.js';
 import { EffectComposer } from './vendor/post/EffectComposer.js';
 import { RenderPass } from './vendor/post/RenderPass.js';
 import { GTAOPass } from './vendor/post/GTAOPass.js';
@@ -305,7 +306,6 @@ export class Viewer {
       }
       linesByType.get(tile.type).push(...seg);
     }
-    const w = this.container.clientWidth || 800, h = this.container.clientHeight || 800;
     this.pickables = [];
     for (const [type, m] of meshesByType) {
       const g = new THREE.BufferGeometry();
@@ -316,15 +316,10 @@ export class Viewer {
       mesh.userData.tileKeys = m.keys;
       mesh.userData.polys = m.polys;
       this.group.add(mesh); this.pickables.push(mesh);
-      const lg = new LineSegmentsGeometry().setPositions(linesByType.get(type));
       // outlines fade faster than see-through tiles, or they dominate a fading cluster
-      const see2 = o.tileOpacity < 0.999;
-      const lm = new LineMaterial({ color: LOOK.outline, linewidth: o.edgeWidth, resolution: new THREE.Vector2(w, h),
-        transparent: see2, opacity: see2 ? Math.pow(o.tileOpacity, 2) : 1, depthWrite: !see2 });
-      this.lineMaterials.push(lm);
-      const ls = new LineSegments2(lg, lm); ls.userData.vectorSkip = true;
-      mesh.userData.outline = { color: LOOK.outline, width: o.edgeWidth, opacity: see2 ? Math.pow(o.tileOpacity, 2) : 1 };
-      this.group.add(ls);
+      const lineOp = o.tileOpacity < 0.999 ? Math.pow(o.tileOpacity, 2) : 1;
+      mesh.userData.outline = { color: LOOK.outline, width: o.edgeWidth, opacity: lineOp };
+      this.group.add(this.fatLines(linesByType.get(type), o.edgeWidth, lineOp));
     }
     if (o.showAtoms && this.structure && this.shownTiles.length) {
       // atoms of the structure inside the shown tiles' region (bounding sphere, and the front cut)
@@ -355,14 +350,7 @@ export class Viewer {
       let fit = 0;
       for (const { tile, shift } of out) for (const f of tile.faces) for (const p of f)
         fit = Math.max(fit, new THREE.Vector3(...p).add(shift).distanceTo(center));
-      const Rv = Math.min(R, fit || R) * o.shrink;
-      this.controls.target.copy(center);
-      const dist = Rv / Math.tan((this.camera.fov / 2) * Math.PI / 180) * 1.05;
-      this.camera.position.copy(center).add((this.viewDir || new THREE.Vector3(0, 0, 1)).clone().multiplyScalar(dist));
-      this.camera.near = dist / 100; this.camera.far = dist * 10;
-      this.camera.zoom = 1; this.camera.updateProjectionMatrix();
-      this.controls.update();
-      this.applyLock();
+      this.frame(center, Math.min(R, fit || R) * o.shrink, this.viewDir || [0, 0, 1], 1.05);
     }
     this.render();
   }
@@ -380,21 +368,13 @@ export class Viewer {
     this.group.add(group);
     this.pickables = pickables;
     applyLighting(this);
-    if (resetCamera) {
-      this.controls.target.copy(center);
-      const dist = radius / Math.tan((this.camera.fov / 2) * Math.PI / 180) * 1.1;
-      this.camera.position.copy(center).add(new THREE.Vector3(0.3, 0.2, 1).normalize().multiplyScalar(dist));
-      this.camera.near = dist / 200; this.camera.far = dist * 20;
-      this.camera.zoom = 1; this.camera.updateProjectionMatrix();
-      this.controls.update();
-      this.applyLock();
-    }
+    if (resetCamera) this.frame(center, radius, [0.3, 0.2, 1], 1.1);
     this.render();
   }
 
   // view down a cell direction, e.g. [1,1,1]
   viewAlong(dir) {
-    const d = this.mode === 'structure' ? { cell: [0, 1, 2].map(k => this.structure.cell.map(r => r[k])) }
+    const d = this.mode === 'structure' ? { cell: this.structure.cellRows() }
       : this.mode === 'net' ? this.nets.crystal : this.data;
     const A = d.cell.map(v => new THREE.Vector3(...v));
     const v = A[0].clone().multiplyScalar(dir[0]).add(A[1].clone().multiplyScalar(dir[1])).add(A[2].clone().multiplyScalar(dir[2])).normalize();
@@ -467,16 +447,7 @@ export class Viewer {
     this.group.clear(); this.lineMaterials = [];
     this.group.add(group);
     applyLighting(this);
-    if (resetCamera) {
-      const d = new THREE.Vector3(...dir).normalize();
-      const dist = radius / Math.tan((this.camera.fov / 2) * Math.PI / 180) * 1.1;
-      this.controls.target.set(0, 0, 0);
-      this.camera.position.copy(d.multiplyScalar(dist));
-      this.camera.up.set(0, 1, 0);
-      this.camera.near = dist / 100; this.camera.far = dist * 100; this.camera.zoom = 1; this.camera.updateProjectionMatrix();
-      this.controls.update();
-      this.applyLock();
-    }
+    if (resetCamera) this.frame(new THREE.Vector3(), radius, dir, 1.1);
     this.render();
   }
 
@@ -487,47 +458,12 @@ export class Viewer {
     this.mode = 'crystal'; this.split = false;
     this.group.clear(); this.lineMaterials = [];
     const o = { ...this.opts, ...opts };
-    const byFam = new Map(), polys = new Map();
-    const seg = [];
-    for (const f of shape.faces) {
-      if (!byFam.has(f.family)) { byFam.set(f.family, []); polys.set(f.family, []); }
-      polys.get(f.family).push({ pts: f.polygon.map(p => p.clone()), n: f.normal.clone().normalize() });
-      const P = f.polygon, c = P.reduce((a, v) => a.clone().add(v), new THREE.Vector3()).multiplyScalar(1 / P.length);
-      const arr = byFam.get(f.family);
-      for (let k = 0; k < P.length; k++) {
-        const a = P[k], b = P[(k + 1) % P.length];
-        arr.push(c.x, c.y, c.z, a.x, a.y, a.z, b.x, b.y, b.z);
-        seg.push(a.x, a.y, a.z, b.x, b.y, b.z);
-      }
-    }
-    for (const [fam, pos] of byFam) {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      g.computeVertexNormals();
-      const mesh = new THREE.Mesh(g, surface(colors[fam] || '#cccccc', { side: THREE.DoubleSide, flatShading: true, polygonOffset: true }));
-      mesh.userData.polys = polys.get(fam);
-      mesh.userData.outline = { color: LOOK.outline, width: o.edgeWidth };
-      this.group.add(mesh);
-    }
-    const w = this.container.clientWidth || 800, h = this.container.clientHeight || 800;
-    if (seg.length) {
-      const lm = new LineMaterial({ color: LOOK.outline, linewidth: o.edgeWidth, resolution: new THREE.Vector2(w, h) });
-      this.lineMaterials.push(lm);
-      const ls = new LineSegments2(new LineSegmentsGeometry().setPositions(seg), lm); ls.userData.vectorSkip = true;
-      this.group.add(ls);
-    }
+    const { meshes, edges } = shapeFaces(shape, fam => surface(colors[fam] || '#cccccc', { side: THREE.DoubleSide, flatShading: true, polygonOffset: true }));
+    for (const mesh of meshes) { mesh.userData.outline = { color: LOOK.outline, width: o.edgeWidth }; this.group.add(mesh); }
+    if (edges.length) this.group.add(this.fatLines(edges.flatMap(p => [p.x, p.y, p.z]), o.edgeWidth));
     if (opts.extra) this.group.add(opts.extra);
     applyLighting(this);
-    if (resetCamera) {
-      const R = Math.max(1e-9, ...shape.vertices.map(v => v.length()));
-      const dir = (opts.view ? new THREE.Vector3(...opts.view) : new THREE.Vector3(1, 0.8, 1.6)).normalize();
-      this.controls.target.set(0, 0, 0);
-      const dist = R / Math.tan((this.camera.fov / 2) * Math.PI / 180) * 1.12;
-      this.camera.position.copy(dir.multiplyScalar(dist));
-      this.camera.near = dist / 100; this.camera.far = dist * 100; this.camera.zoom = 1; this.camera.updateProjectionMatrix();
-      this.controls.update();
-      this.applyLock();
-    }
+    if (resetCamera) this.frame(new THREE.Vector3(), Math.max(1e-9, ...shape.vertices.map(v => v.length())), opts.view || [1, 0.8, 1.6], 1.12);
     this.render();
   }
 
@@ -549,18 +485,7 @@ export class Viewer {
     }
     applyLighting(this);
     this.splitFrames = { left, right };
-    if (resetCamera) {
-      this.controls.target.copy(left.center);
-      // each panel is half as wide: fit the net in the narrower of the two fields of view
-      const w = this.container.clientWidth / 2 || 400, h = this.container.clientHeight || 400;
-      const vf = this.camera.fov * Math.PI / 180, hf = 2 * Math.atan(Math.tan(vf / 2) * w / h);
-      const dist = left.radius / Math.tan(Math.min(vf, hf) / 2) * 1.05;
-      const dir = (this.viewDir || new THREE.Vector3(0.3, 0.2, 1)).clone().normalize();
-      this.camera.position.copy(left.center).add(dir.multiplyScalar(dist));
-      this.camera.near = dist / 200; this.camera.far = dist * 20; this.camera.zoom = 1; this.camera.updateProjectionMatrix();
-      this.controls.update();
-      this.applyLock();
-    }
+    if (resetCamera) this.frame(left.center, left.radius, this.viewDir || [0.3, 0.2, 1], 1.05);
     this.followCamera();
     this.render();
   }
@@ -576,6 +501,33 @@ export class Viewer {
     this.camera2.near = this.camera.near * scale; this.camera2.far = this.camera.far * scale;
     this.camera2.zoom = this.camera.zoom; this.camera2.targetRef = f.right.center;
     if (this.camera2.ortho !== this.camera.ortho) this.camera2.setOrtho(this.camera.ortho);
+  }
+
+  // Outlines of constant screen width (positions: flat [x,y,z, x,y,z, ...] pairs). The vector
+  // export draws them from the faces' outline data instead (vectorSkip).
+  fatLines(positions, width, opacity = 1) {
+    const w = this.container.clientWidth || 800, h = this.container.clientHeight || 800, see = opacity < 0.999;
+    const lm = new LineMaterial({ color: LOOK.outline, linewidth: width, resolution: new THREE.Vector2(w, h), transparent: see, opacity, depthWrite: !see });
+    this.lineMaterials.push(lm);
+    const ls = new LineSegments2(new LineSegmentsGeometry().setPositions(positions), lm);
+    ls.userData.vectorSkip = true;
+    return ls;
+  }
+
+  // ---------------------------------------------------------------- framing
+  // Look at a sphere (centre, radius) from direction dir so it fills the view (each half of the
+  // split view), with a little margin; then the view lock, if on, sets direction and scale.
+  frame(center, radius, dir, margin = 1.1) {
+    const c = this.camera, d = (dir.isVector3 ? dir.clone() : new THREE.Vector3(...dir)).normalize();
+    const w = (this.container.clientWidth || 800) * (this.split ? 0.5 : 1), h = this.container.clientHeight || 800;
+    const vf = c.fov * Math.PI / 180, hf = 2 * Math.atan(Math.tan(vf / 2) * w / h);
+    const dist = radius / Math.tan(Math.min(vf, hf) / 2) * margin;
+    this.controls.target.copy(center);
+    c.position.copy(center).addScaledVector(d, dist);
+    c.up.set(0, 1, 0);
+    c.near = dist / 200; c.far = dist * 100; c.zoom = 1; c.updateProjectionMatrix();
+    this.controls.update();
+    this.applyLock();
   }
 
   // ---------------------------------------------------------------- projection and view lock

@@ -1,0 +1,413 @@
+// Crystal mode: growth faces and rates, the Wulff shape, a crystal built from cages, the surface of a face, growth videos.
+import { formatLength } from '../annotate.js';
+import { Growth, scaleBar } from '../growth.js';
+import { FACE_COLORS, LOOK } from '../look.js';
+import { defaultRates, faceFamilies, wulffShape } from '../morphology.js';
+import { buildSlab, buildingUnits, slabGroup, terminations } from '../surface.js';
+import { Vector3 as THREE_V } from '../vendor/three.module.js';
+import { $, S, busy, done, idle, nextFrame, progress, toast, v, withBusy } from './core.js';
+import { openPanel, setMode, updateEmpty } from './modes.js';
+import { syncTiling } from './tiles.js';
+
+// ------------------------------------------------------------ crystal shape
+// Growth-face families and the Wulff shape for per-family growth rates.
+
+function crystalSource() {
+  // the framework net of a tiling scene if there is one, else the open structure
+  const net = v.data?.nets?.crystal;
+  if (net) return {
+    key: 'net:' + (v.data.name || ''), name: v.data.name, what: `the net of ${v.data.name} (${net.frac.length} vertices per cell)`,
+    cell: net.cell, points: net.frac, types: net.types || null,
+    segments: net.edges.map(([i, j, o]) => [net.frac[i], net.frac[j].map((x, k) => x + o[k])]),
+  };
+  if (S.st) {
+    const heavy = S.st.atoms.map((a, i) => i).filter(i => S.st.atoms[i].el !== 'H');
+    const cell = S.st.cellRows();
+    return {
+      key: 'st:' + S.st.name + ':' + S.st.atoms.length, name: S.st.name, what: `the atoms and bonds of ${S.st.name}`,
+      cell, points: heavy.map(i => S.st.atoms[i].frac), types: heavy.map(i => S.st.atoms[i].el),
+      segments: [...S.st.bonds.map(b => [S.st.atoms[b.i].frac, S.st.atoms[b.j].frac.map((x, k) => x + b.shift[k]), 1]), ...weakContacts(S.st)],
+    };
+  }
+  return null;
+}
+// Close non-bonded contacts between heavy atoms of different molecules or layers (3.0-4.2 A),
+// e.g. the pi-stacking that holds 2D COF layers together: weak links, weight 0.1 each.
+function weakContacts(st) {
+  // pairs joined by three or fewer bonds are molecular geometry, not contacts
+  const n = st.atoms.length, adj = Array.from({ length: n }, () => []);
+  for (const b of st.bonds) { adj[b.i].push([b.j, b.shift]); adj[b.j].push([b.i, b.shift.map(x => -x)]); }
+  const near = i => {
+    const seen = new Set([`${i},0,0,0`]); let front = [[i, [0, 0, 0]]];
+    for (let d = 0; d < 3; d++) {
+      const next = [];
+      for (const [u, o] of front) for (const [v, sh] of adj[u]) {
+        const t = [o[0] + sh[0], o[1] + sh[1], o[2] + sh[2]], k = `${v},${t[0]},${t[1]},${t[2]}`;
+        if (!seen.has(k)) { seen.add(k); next.push([v, t]); }
+      }
+      front = next;
+    }
+    return seen;
+  };
+  const cache = new Map();
+  const out = [];
+  st.forPairs(4.2, (i, j, d, shift) => {
+    if (d < 3.0 || st.atoms[i].el === 'H' || st.atoms[j].el === 'H') return;
+    if (!cache.has(i)) cache.set(i, near(i));
+    if (cache.get(i).has(`${j},${shift[0]},${shift[1]},${shift[2]}`)) return;
+    out.push([st.atoms[i].frac, st.atoms[j].frac.map((x, k) => x + shift[k]), 0.1]);
+  });
+  return out;
+}
+export function crystalSetup(force = false) {
+  const src = crystalSource();
+  if (!src) { S.cry = null; updateEmpty(); $('crySource').textContent = 'Open a CIF (Atoms) or a tiling scene (Tiles) first.'; return; }
+  const maxIndex = +$('cryMax').value;
+  const key = src.key + ':' + maxIndex;
+  if (S.cry && S.cry.key === key && !force) { drawCrystal(true); return; }
+  withBusy('Finding growth faces', async () => {
+    await nextFrame();
+    const { ops, families } = faceFamilies(src.cell, { points: src.points, types: src.types, segments: src.segments, maxIndex });
+    S.cry = { key, name: src.name, cell: src.cell, families, ops, mult: families.map(() => 1), colors: families.map((_, i) => FACE_COLORS[i % FACE_COLORS.length]) };
+    setCrystalModel();
+    $('crySource').textContent = `From ${src.what}. ${ops.length} symmetry operations, ${families.length} face families up to index ${maxIndex}.`;
+    updateEmpty();
+    drawCrystal(true);
+  });
+}
+export function setCrystalModel() {
+  const model = document.querySelector('input[name=cryModel]:checked').value;
+  S.cry.base = defaultRates(S.cry.families, model);
+  // list order: slowest (most important) first
+  S.cry.order = S.cry.families.map((_, i) => i).sort((a, b) => S.cry.base[a] - S.cry.base[b]);
+}
+function crystalShape() {
+  const dists = S.cry.families.map((_, i) => S.cry.base[i] * S.cry.mult[i]);
+  return wulffShape(S.cry.families, S.cry.cell, dists);
+}
+export function drawCrystal(resetCamera = false) {
+  if (!S.cry) return;
+  S.viewKind = 'shape';
+  S.cry.shape = crystalShape();
+  const one = $('cryOneColor').checked;
+  const colors = S.cry.families.map((_, i) => (one ? $('cryColor').value : S.cry.colors[i]));
+  v.showCrystal(S.cry.shape, colors, { edgeWidth: +$('cryEdge').value, view: S.cry.view }, resetCamera);
+  renderFamilies();
+  $('chip').hidden = false;
+  const tot = S.cry.shape.areaByFamily.reduce((a, b) => a + b, 0);
+  const main = S.cry.order.filter(i => S.cry.shape.areaByFamily[i] / tot > 0.01).slice(0, 4)
+    .map(i => `${S.cry.families[i].label} ${(100 * S.cry.shape.areaByFamily[i] / tot).toFixed(0)}%`);
+  $('chip').textContent = `${S.cry.name} · ${main.join(' · ')}`;
+}
+function renderFamilies() {
+  const box = $('families');
+  const tot = S.cry.shape.areaByFamily.reduce((a, b) => a + b, 0);
+  const list = $('cryAll').checked ? S.cry.order : S.cry.order.slice(0, 12);
+  if (box.dataset.key !== S.cry.key + list.length) {
+    box.innerHTML = ''; box.dataset.key = S.cry.key + list.length;
+    for (const i of list) {
+      const f = S.cry.families[i];
+      const row = document.createElement('div'); row.className = 'fam'; row.dataset.i = i;
+      row.innerHTML = `<input type="color" value="${S.cry.colors[i]}"><span class="lab" title="${f.members.length} faces; effective spacing d = ${f.d.toFixed(2)} Å${f.n > 1 ? ` (reflection ${f.hkl.map(x => f.n * x).join(' ')}: the space group thins the planes ${f.n}-fold)` : ''}">${f.label} <span class="hint">×${f.members.length}</span></span>` +
+        `<input type="range" min="-1" max="1" step="0.02" value="${Math.log10(S.cry.mult[i])}" title="Relative growth rate"><span class="pct"></span>` +
+        `<button class="btn mini sfbtn" title="Show the atoms at this face">⊥</button>`;
+      const [col, rate] = row.querySelectorAll('input');
+      row.querySelector('.sfbtn').onclick = () => openSurface(i);
+      col.oninput = () => { S.cry.colors[i] = col.value; drawCrystal(); };
+      rate.oninput = () => { S.cry.mult[i] = Math.pow(10, +rate.value); drawCrystal(); };
+      rate.ondblclick = () => { S.cry.mult[i] = 1; rate.value = 0; drawCrystal(); };
+      box.appendChild(row);
+    }
+  }
+  for (const row of box.children) {
+    const i = +row.dataset.i, a = S.cry.shape.areaByFamily[i] / tot;
+    row.querySelector('.pct').textContent = a > 0.0005 ? (100 * a).toFixed(a < 0.1 ? 1 : 0) + '%' : '–';
+    row.classList.toggle('absent', !(a > 0.0005));
+  }
+}
+document.querySelectorAll('input[name=cryModel]').forEach(r => (r.onchange = () => { if (S.cry) { setCrystalModel(); $('families').dataset.key = ''; drawCrystal(); } }));
+$('cryMax').onchange = () => crystalSetup(true);
+$('cryReset').onclick = () => { if (!S.cry) return; S.cry.mult = S.cry.families.map(() => 1); $('families').dataset.key = ''; drawCrystal(); };
+$('cryAll').onchange = () => { if (S.cry) { $('families').dataset.key = ''; renderFamilies(); } };
+['cryEdge', 'cryColor'].forEach(id => ($(id).oninput = () => drawCrystal()));
+$('cryOneColor').onchange = () => drawCrystal();
+document.querySelectorAll('[data-cdir]').forEach(b => (b.onclick = () => {
+  if (!S.cry) return;
+  const d = b.dataset.cdir.split(',').map(Number);
+  S.cry.view = [0, 1, 2].map(k => d[0] * S.cry.cell[0][k] + d[1] * S.cry.cell[1][k] + d[2] * S.cry.cell[2][k]);
+  v.explicitView = true;
+  drawCrystal(true);
+}));
+// for headless rendering and the agent
+window.mofTilerCrystal = {
+  setup: () => crystalSetup(true),
+  get: () => S.cry && { families: S.cry.families.map((f, i) => ({ label: f.label, hkl: f.hkl, n: f.n, d: f.d, cuts: f.cuts, base: S.cry.base[i], mult: S.cry.mult[i] })), areas: S.cry.shape?.areaByFamily },
+  setRate: (label, mult) => { const i = S.cry.families.findIndex(f => f.label === label || f.hkl.join('') === label); if (i >= 0) { S.cry.mult[i] = mult; $('families').dataset.key = ''; drawCrystal(); } return i; },
+  draw: reset => drawCrystal(reset),
+};
+// ------------------------------------------------------------ a crystal made of its cages
+// The tiling's tiles whose centres lie inside the predicted Wulff shape, scaled to a given
+// number of cages across, optionally cut open at the front.
+async function cagesCrystal(across = 6, cut = false) {
+  if (!S.cry?.shape) throw new Error('predict the crystal shape first (Crystal mode)');
+  if (!v.data || v.data.frame !== 'crystal' || !S.cry.key.startsWith('net:')) throw new Error('needs a tiling made from this structure (crystal frame), open in Tiles');
+  const dists = S.cry.families.map((_, i) => S.cry.base[i] * S.cry.mult[i]);
+  const seen = new Set(), planes = [];
+  for (const f of S.cry.shape.faces) {
+    const n = f.normal.clone().normalize(), k = n.toArray().map(x => x.toFixed(4)).join(',');
+    if (seen.has(k)) continue; seen.add(k);
+    planes.push({ n: n.toArray(), d: dists[f.family] });
+  }
+  const A = v.data.cell.map(r => new THREE_V(...r));
+  const spacing = Math.cbrt(Math.abs(A[0].dot(A[1].clone().cross(A[2]))) / v.data.tiles.length);
+  const dmin = Math.min(...planes.map(p => p.d));
+  const s = (across / 2) * spacing / dmin;
+  planes.forEach(p => (p.d *= s));
+  const reach = Math.max(...S.cry.shape.vertices.map(x => x.length())) * s;
+  let maxSize = 0;
+  for (const t of v.data.tiles) { const c = new THREE_V(...t.center); for (const f of t.faces) for (const p of f) maxSize = Math.max(maxSize, c.distanceTo(new THREE_V(...p))); }
+  setMode('tiles');
+  await idle();
+  return withBusy(`Placing the cages of a ${across}-cage crystal`, async () => {
+    Object.assign(v.opts, { clipShape: planes, shells: 0, radius: reach / (2 * maxSize) + 0.6, cutFront: cut });
+    $('shells').value = 0; $('cutFront').checked = cut; $('clearShape').hidden = false;
+    if (S.cry.view) v.viewDir = new THREE_V(...S.cry.view).normalize();
+    v.build(true); syncTiling();
+    return v.shownTiles.length;
+  });
+}
+$('cgBuild').onclick = () => cagesCrystal(+$('cgAcross').value, $('cgCut').checked).then(n => n && toast(`${n} cages`)).catch(err => toast(err.message, 6000));
+$('clearShape').onclick = () => withBusy('Building the cluster', () => { v.opts.clipShape = null; v.opts.shells = 2; $('shells').value = 2; $('clearShape').hidden = true; v.build(true); syncTiling(); });
+export const apiCages = async (o = {}) => { const n = await cagesCrystal(o.across ?? 6, !!o.cut); await idle(); return { tiles: n }; };
+// ------------------------------------------------------------ surface chemistry of a face
+
+const setStep = step => { if (S.openStep !== step) openPanel(step); };
+export function openSurface(fam) {
+  if (!S.st) { toast('The surface view needs the atoms: open the CIF in Atoms first.', 6000); return; }
+  setStep('surface');
+  fillSurfaceFamilies(fam);
+  surfaceFace(fam);
+}
+function fillSurfaceFamilies(fam) {
+  const sel = $('sfFam'); sel.innerHTML = '';
+  for (const i of S.cry.order.slice(0, 12)) sel.add(new Option(S.cry.families[i].label, i));
+  if (fam != null) sel.value = fam;
+}
+function surfaceFace(fam) {
+  withBusy('Cutting the surface', async () => {
+    await nextFrame();
+    const key = S.st.name + ':' + S.st.atoms.length + ':' + S.st.bonds.length;
+    if (!S.surf || S.surf.stKey !== key) S.surf = { stKey: key, bu: buildingUnits(S.st), view: 'tilt' };
+    const f = S.cry.families[fam];
+    // the structure's own cell (the atoms' frame); Miller indices are the same lattice
+    S.surf.fam = fam; S.surf.h = f.hkl;
+    S.surf.terms = terminations(S.st, S.surf.h, S.surf.bu);
+    S.surf.termIndex = 0;
+    $('sfFace').textContent = f.label;
+    const ts = $('sfTerm'); ts.innerHTML = '';
+    S.surf.terms.forEach((t, k) => ts.add(new Option(`${t.label} · ${(t.metalPerNm2 + t.ligandPerNm2).toFixed(1)} bonds/nm²`, k)));
+    drawSurface(true);
+  });
+}
+export function drawSurface(resetCamera = false) {
+  if (!S.surf || !S.surf.terms?.length) return;
+  const t = S.surf.terms[S.surf.termIndex];
+  S.viewKind = 'surface';
+  const depth = +$('sfDepth').value, width = +$('sfWidth').value;
+  const slab = buildSlab(S.st, S.surf.h, t.z, { depth, width, showH: $('sfH').checked, bu: S.surf.bu });
+  S.surf.slab = slab;
+  const g = slabGroup(slab, { colors: S.elementColors, plane: $('sfPlane').checked, highlight: $('sfHalo').checked, cutColor: $('sfCut').value });
+  g.position.y = depth / 2;               // centre the slab on the view target
+  const dirs = { top: [0, 1, 0.0001], side: [0, 0.02, 1], tilt: [0.35, 0.75, 1] };
+  v.showGroup(g, { dir: dirs[S.surf.view], radius: Math.hypot(width / 2, depth / 2) * 0.95, resetCamera });
+  // chemistry summary
+  const rows = slab.cuts.map(c => `<tr><td>${c.pair}</td><td style="text-align:right">${c.perNm2.toFixed(2)}</td></tr>`).join('');
+  const ex = [...slab.exposed].map(([e, n]) => `${e} ${n}`).join(', ');
+  $('sfChem').innerHTML = `<b>${t.label}</b><br>Broken bonds per nm² of surface:` +
+    `<table style="width:100%;margin:4px 0">${rows}<tr><td><b>total</b></td><td style="text-align:right"><b>${slab.totalPerNm2.toFixed(2)}</b></td></tr></table>` +
+    `Exposed atoms in this slab (haloed): ${ex || 'none'}.<br>Open metal sites: ${t.metalPerNm2.toFixed(2)} bonds/nm²; dangling linker ends: ${t.ligandPerNm2.toFixed(2)} bonds/nm². ` +
+    `These are where solvent, modulators or capping agents bind.`;
+  $('chip').hidden = false;
+  $('chip').textContent = `${S.cry.name} · ${S.cry.families[S.surf.fam].label} surface · ${t.label}`;
+}
+$('sfFam').onchange = () => surfaceFace(+$('sfFam').value);
+$('sfTerm').onchange = () => { S.surf.termIndex = +$('sfTerm').value; drawSurface(); };
+['sfDepth', 'sfWidth'].forEach(id => ($(id).onchange = () => withBusy('Cutting the surface', async () => { await nextFrame(); drawSurface(true); })));
+['sfPlane', 'sfHalo', 'sfH'].forEach(id => ($(id).onchange = () => drawSurface()));
+$('sfCut').oninput = () => drawSurface();
+$('sfTop').onclick = () => { S.surf.view = 'top'; v.explicitView = true; drawSurface(true); };
+$('sfSide').onclick = () => { S.surf.view = 'side'; v.explicitView = true; drawSurface(true); };
+$('sfTilt').onclick = () => { S.surf.view = 'tilt'; v.explicitView = true; drawSurface(true); };
+$('sfBack').onclick = () => { setStep('faces'); drawCrystal(true); };
+window.mofTilerSurface = { open: fam => openSurface(fam), term: k => { S.surf.termIndex = k; $('sfTerm').value = k; drawSurface(); }, view: w => { S.surf.view = w; drawSurface(true); }, info: () => S.surf && { terms: S.surf.terms, cuts: S.surf.slab?.cuts, exposed: S.surf.slab && [...S.surf.slab.exposed] } };
+// ------------------------------------------------------------ growth video
+// One frame of the growth: the 3D view plus a scale bar and the crystal size.
+
+function makeGrowth(options = {}) {
+  if (!S.cry) throw new Error('open the Crystal mode first');
+  const one = $('cryOneColor').checked;
+  S.growth = new Growth(v, S.cry, { colors: S.cry.families.map((_, i) => (one ? $('cryColor').value : S.cry.colors[i])), ...options });
+  return S.growth;
+}
+async function growthFrameImage(k, width, height, canvas = null) {
+  const info = S.growth.renderFrame(k);
+  const img = new Image();
+  img.src = v.renderImage(width, height);
+  await img.decode();
+  const c = canvas || document.createElement('canvas');
+  c.width = width; c.height = height;
+  const g = c.getContext('2d');
+  g.drawImage(img, 0, 0);
+  const u = height / 1080;
+  const bar = scaleBar(info.visibleHeight, height, width);
+  g.fillStyle = LOOK.text; g.strokeStyle = LOOK.text;
+  g.fillRect(60 * u, height - 90 * u, bar.px, 10 * u);
+  g.font = `${30 * u}px "IBM Plex Sans", Helvetica, Arial, sans-serif`;
+  g.fillText(bar.text, 60 * u, height - 105 * u);
+  g.font = `600 ${34 * u}px "IBM Plex Sans", Helvetica, Arial, sans-serif`;
+  g.fillText(`${S.cry.name}`, 60 * u, 80 * u);
+  g.font = `${28 * u}px "IBM Plex Sans", Helvetica, Arial, sans-serif`;
+  const w = info.weights;
+  const what = w.cages > 0.5 ? 'cages of the natural tiling' : w.cells > 0.5 ? 'unit cells' : 'crystal faces';
+  g.fillText(`size ${formatLength(info.size)} · ${what}`, 60 * u, 122 * u);
+  const ch = S.growth.o.change;
+  if (ch) {
+    // name the rate change once the crystal has reached that size
+    const changed = S.cry.families.map((f, i) => [f, ch.mult[i] / S.cry.mult[i]]).filter(([, r]) => Math.abs(r - 1) > 1e-6);
+    const text = `rates changed at ${formatLength(ch.atSize)}: ` + changed.map(([f, r]) => `${f.label} ×${+r.toPrecision(2)}`).join(', ');
+    const fade = Math.min(1, Math.max(0, (Math.log10(info.size / ch.atSize)) / 0.08));
+    if (fade > 0) { g.globalAlpha = fade; g.fillText(text, 60 * u, 160 * u); g.globalAlpha = 1; }
+  }
+  return { url: canvas ? null : c.toDataURL('image/png'), info };
+}
+window.mofTilerGrowth = {
+  // o.changeAt (Angstrom) and o.changeRates ({label or hkl digits: multiplier}): new rates
+  // from that size on, e.g. a modulator added part-way through the synthesis
+  make: o => {
+    o = { ...o };
+    if (o.changeAt && o.changeRates) {
+      const mult = [...S.cry.mult];
+      for (const [lab, m] of Object.entries(o.changeRates)) {
+        const i = S.cry.families.findIndex(f => f.label === lab || f.hkl.join('') === lab);
+        if (i >= 0) mult[i] = m;
+      }
+      o.change = { atSize: o.changeAt, mult };
+    }
+    delete o.changeAt; delete o.changeRates;
+    const gr = makeGrowth(o); return { frames: gr.frames, a: gr.a };
+  },
+  frame: async (k, w, h) => (await growthFrameImage(k, w, h)).url,
+};
+function growthOptions() {
+  const [w, h] = $('grRes').value.split('x').map(Number);
+  const o = { startCells: +$('grStart').value, endSize: +$('grEnd').value, seconds: +$('grSec').value, fps: 30,
+    orbit: +$('grOrbit').value, bob: +$('grBob').value };
+  if ($('grChange').checked && $('grFam').value !== '') {
+    o.changeAt = +$('grAt').value * 10;
+    o.changeRates = { [S.cry.families[+$('grFam').value].label]: Math.pow(10, +$('grMult').value) * S.cry.mult[+$('grFam').value] };
+  }
+  return { o, w, h };
+}
+export function fillGrowFamilies() {
+  if (!S.cry) return;
+  const sel = $('grFam'), cur = sel.value;
+  sel.innerHTML = '';
+  for (const i of S.cry.order.slice(0, 12)) sel.add(new Option(S.cry.families[i].label, i));
+  if (cur) sel.value = cur;
+}
+$('grMult').oninput = () => ($('grMultV').textContent = '×' + Math.pow(10, +$('grMult').value).toFixed(2));
+// Frames drawn one by one into an H.264 MP4 of exactly n / fps seconds (WebCodecs + mp4-muxer).
+// frame(k) -> a canvas of w x h; progress(k); stop() -> true to stop early.
+export async function encodeMP4(n, fps, w, h, frame, progress = () => {}, stop = () => false) {
+  if (!window.VideoEncoder) throw new Error('this browser cannot encode video (WebCodecs)');
+  const { Muxer, ArrayBufferTarget } = await import('./vendor/mp4-muxer.mjs');
+  const codec = w * h > 1920 * 1088 ? 'avc1.640034' : 'avc1.640028';
+  const cfg = { codec, width: w, height: h, bitrate: Math.round(w * h * fps * 0.15), framerate: fps };
+  if (!(await VideoEncoder.isConfigSupported(cfg)).supported) throw new Error('H.264 encoding not available in this browser');
+  const muxer = new Muxer({ target: new ArrayBufferTarget(), video: { codec: 'avc', width: w, height: h, frameRate: fps }, fastStart: 'in-memory' });
+  let fail = null;
+  const enc = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta), error: e => (fail = e) });
+  enc.configure(cfg);
+  for (let k = 0; k < n && !stop() && !fail; k++) {
+    const canvas = await frame(k);
+    const vf = new VideoFrame(canvas, { timestamp: Math.round(k * 1e6 / fps), duration: Math.round(1e6 / fps) });
+    enc.encode(vf, { keyFrame: k % (fps * 2) === 0 });
+    vf.close();
+    if (enc.encodeQueueSize > 8) await new Promise(r => setTimeout(r, 0));
+    progress(k);
+  }
+  await enc.flush();
+  if (fail) throw fail;
+  muxer.finalize();
+  return new Blob([muxer.target.buffer], { type: 'video/mp4' });
+}
+let grStop = false;
+async function runGrowth(record) {
+  if (!S.cry) return;
+  const { o, w, h } = growthOptions();
+  window.mofTilerGrowth.make(o);
+  const n = S.growth.frames;
+  const canvas = document.createElement('canvas');
+  // preferred: encode frames with exact timestamps (WebCodecs + MP4), so the video has the
+  // set length however long each frame takes to draw; else the browser's recorder
+  if (record && window.VideoEncoder) {
+    grStop = false; $('grStop').disabled = false; $('grPlay').disabled = $('grRec').disabled = true;
+    busy('Recording');
+    try {
+      const blob = await encodeMP4(n, S.growth.o.fps, w, h, async k => { await growthFrameImage(k, w, h, canvas); return canvas; }, k => progress(`Recording: frame ${k + 1} of ${n}`), () => grStop);
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${S.cry.name}-growth.mp4`; a.click();
+    } catch (err) {
+      toast('Could not record: ' + err.message, 6000);
+    } finally {
+      done(); $('grStop').disabled = true; $('grPlay').disabled = $('grRec').disabled = false; drawCrystal(true);
+    }
+    return;
+  }
+  let rec = null, chunks = [], track = null;
+  if (record) {
+    const stream = canvas.captureStream(0);
+    track = stream.getVideoTracks()[0];
+    const type = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t));
+    if (!type) { toast('This browser cannot record video', 5000); return; }
+    rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: Math.round(w * h * 30 * 0.12) });
+    rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+    rec.start();
+  }
+  grStop = false; $('grStop').disabled = false; $('grPlay').disabled = $('grRec').disabled = true;
+  try {
+    for (let k = 0; k < n && !grStop; k++) {
+      const t0 = performance.now();
+      if (record) {
+        await growthFrameImage(k, w, h, canvas);
+        track.requestFrame();
+      } else S.growth.renderFrame(k);
+      if (k === 0) busy('Playing'); progress(`${record ? 'Recording' : 'Playing'}: frame ${k + 1} of ${n}`);
+      const wait = 1000 / S.growth.o.fps - (performance.now() - t0);
+      await new Promise(r => setTimeout(r, Math.max(0, wait)));
+    }
+  } finally {
+    done();
+    $('grStop').disabled = true; $('grPlay').disabled = $('grRec').disabled = false;
+    if (rec) {
+      await new Promise(r => { rec.onstop = r; rec.stop(); });
+      const blob = new Blob(chunks, { type: rec.mimeType });
+      const ext = rec.mimeType.includes('mp4') ? 'mp4' : 'webm';
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${S.cry.name}-growth.${ext}`; a.click();
+    }
+    drawCrystal(true);
+  }
+}
+// the growth video as a file, for the API: o = mofTilerGrowth.make options plus {w, h}
+export async function growthVideoFile(o = {}) {
+  const { w = 1920, h = 1080, ...rest } = o;
+  window.mofTilerGrowth.make(rest);
+  const canvas = document.createElement('canvas'), n = S.growth.frames;
+  busy('Recording the growth');
+  try {
+    const data = await encodeMP4(n, S.growth.o.fps, w, h, async k => { await growthFrameImage(k, w, h, canvas); return canvas; }, k => progress(`Recording: frame ${k + 1} of ${n}`));
+    return { name: `${S.cry.name}-growth.mp4`, type: 'video/mp4', data };
+  } finally { done(); drawCrystal(true); }
+}
+$('grPlay').onclick = () => runGrowth(false);
+$('grRec').onclick = () => runGrowth(true);
+$('grStop').onclick = () => (grStop = true);

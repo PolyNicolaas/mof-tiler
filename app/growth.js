@@ -13,6 +13,7 @@
 //   polyhedron - the faceted crystal
 import * as THREE from './vendor/three.module.js';
 import { niceLength } from './annotate.js';
+import { shapeFaces } from './meshes.js';
 import { wulffShape, planeNormal } from './morphology.js';
 import { surface, applyLighting, LOOK } from './look.js';
 
@@ -177,25 +178,9 @@ export class Growth {
   polyhedron(shape, opacity) {
     const g = new THREE.Group();
     const colors = this.o.colors || this.cry.families.map(() => '#7fb3e6');
-    const byFam = new Map(), seg = [];
-    for (const f of shape.faces) {
-      const P = f.polygon, c = P.reduce((a, q) => a.clone().add(q), new THREE.Vector3()).multiplyScalar(1 / P.length);
-      if (!byFam.has(f.family)) byFam.set(f.family, []);
-      const arr = byFam.get(f.family);
-      for (let k = 0; k < P.length; k++) {
-        const a = P[k], b = P[(k + 1) % P.length];
-        arr.push(c.x, c.y, c.z, a.x, a.y, a.z, b.x, b.y, b.z);
-        seg.push(a, b);
-      }
-    }
-    for (const [fam, pos] of byFam) {
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      geo.computeVertexNormals();
-      g.add(new THREE.Mesh(geo, surface(colors[fam], { flatShading: true, side: THREE.DoubleSide, opacity })));
-    }
-    const lg = new THREE.BufferGeometry().setFromPoints(seg);
-    g.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: LOOK.outline, transparent: true, opacity })));
+    const { meshes, edges } = shapeFaces(shape, fam => surface(colors[fam], { flatShading: true, side: THREE.DoubleSide, opacity }));
+    for (const m of meshes) g.add(m);
+    g.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(edges), new THREE.LineBasicMaterial({ color: LOOK.outline, transparent: true, opacity })));
     return g;
   }
 }

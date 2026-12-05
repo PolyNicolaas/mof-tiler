@@ -1,0 +1,169 @@
+// Labels on views (legend, face indices, scale bar, axes) and saving a view as PNG, SVG or PDF.
+import { LABEL_DEFAULTS, annotationPrims, familyRuns, symbolRuns } from '../annotate.js';
+import { element } from '../elements.js';
+import { LOOK, PORE_COLORS } from '../look.js';
+import { isMetal } from '../surface.js';
+import { svgToPng, toPDF, toSVG } from '../vector.js';
+import { Vector3 as THREE_V } from '../vendor/three.module.js';
+import { atomOpts } from './atoms.js';
+import { $, S, download, toast, v, withBusy } from './core.js';
+import { imgPixels, withDpi } from './image.js';
+import { redraw } from './lookPanel.js';
+
+// ------------------------------------------------------------ labels, vector export, figures
+// What the labels of the current view show, measured with the camera of the picture being
+// made (project: world -> frame units; view: {rect, camera, visibleHeight}).
+const ELEMENT_ORDER = el => (el === 'H' ? 5 : el === 'C' ? 1 : el === 'N' ? 2 : el === 'O' ? 3 : isMetal(el) ? 0 : 4);
+function elementLegend(els) {
+  const list = [...new Set(els)].sort((a, b) => ELEMENT_ORDER(a) - ELEMENT_ORDER(b) || a.localeCompare(b));
+  return list.map(el => ({ color: S.elementColors[el] || element(el).color, runs: el, shape: 'circle' }));
+}
+function cellAxes(cell, camera) {
+  // cell: rows are a, b, c (Cartesian)
+  const q = camera.quaternion.clone().invert();
+  return ['a', 'b', 'c'].map((label, k) => {
+    const d = new THREE_V(...cell[k]).normalize().applyQuaternion(q);
+    return { label, dx: d.x, dy: -d.y };
+  });
+}
+export function labelContext(project, view) {
+  const ctx = { faces: null, axes: null, len: null, legend: null };
+  const perUnit = view.visibleHeight / view.rect.h;
+  const cam = view.camera;
+  if (S.mode === 'atoms' && S.st) {
+    const showH = atomOpts().showHydrogens;
+    ctx.legend = { items: elementLegend(S.st.atoms.filter(a => showH || a.el !== 'H').map(a => a.el)) };
+    const po = atomOpts().pores;
+    if (po) ctx.legend.items.push(...po.kinds.map((k, i) => ({ color: PORE_COLORS[i % PORE_COLORS.length], runs: `pore Ø ${k.d.toFixed(1)} Å`, shape: 'circle' })));
+    ctx.len = perUnit;
+    ctx.axes = cellAxes(S.st.cellRows(), cam);
+  } else if (S.mode === 'tiles' && v.data) {
+    const shown = new Set(v.shownTiles.map(t => t.tile.type));
+    ctx.legend = { items: v.data.types.map((t, i) => ({ i, t })).filter(({ i }) => shown.has(i))
+      .map(({ i, t }) => ({ color: v.opts.colors[i], runs: symbolRuns(t.symbol), shape: 'square' })) };
+    if (v.data.frame === 'crystal') ctx.len = perUnit;
+    ctx.axes = cellAxes(v.data.cell, cam);
+  } else if (S.mode === 'net' && v.data?.nets) {
+    ctx.axes = cellAxes(v.data.nets.crystal.cell, cam);
+  } else if (S.mode === 'crystal' && S.viewKind === 'surface' && S.surf?.slab) {
+    ctx.legend = { items: [...elementLegend(S.surf.slab.atoms.map(a => a.el)), { color: $('sfCut').value, runs: 'broken bond', shape: 'line' }] };
+    ctx.len = perUnit;
+  } else if (S.mode === 'crystal' && S.cry?.shape) {
+    const one = $('cryOneColor').checked;
+    const colorOf = i => (one ? $('cryColor').value : S.cry.colors[i]);
+    const tot = S.cry.shape.areaByFamily.reduce((a, b) => a + b, 0);
+    if (!one) ctx.legend = { items: S.cry.order.filter(i => S.cry.shape.areaByFamily[i] / tot > 0.005)
+      .map(i => ({ color: colorOf(i), runs: [...familyRuns(S.cry.families[i].label), { t: `  ${(100 * S.cry.shape.areaByFamily[i] / tot).toFixed(0)}%` }], shape: 'square' })) };
+    ctx.axes = cellAxes(S.cry.cell, cam);
+    cam.updateMatrixWorld();
+    const camPos = cam.position, toward = new THREE_V(0, 0, 1).applyQuaternion(cam.quaternion);
+    ctx.faces = [];
+    for (const f of S.cry.shape.faces) {
+      const c = f.polygon.reduce((a, p) => a.add(p), new THREE_V()).multiplyScalar(1 / f.polygon.length);
+      const n = f.normal.clone().normalize();
+      const look = cam.ortho ? toward : camPos.clone().sub(c).normalize();
+      if (n.dot(look) < 0.25) continue;
+      const P = f.polygon.map(project);
+      let area = 0;
+      for (let k = 0; k < P.length; k++) { const a = P[k], b = P[(k + 1) % P.length]; area += a[0] * b[1] - b[0] * a[1]; }
+      const [x, y] = project(c);
+      ctx.faces.push({ x, y, area: Math.abs(area) / 2, hkl: f.hkl, color: colorOf(f.family) });
+    }
+  }
+  return ctx;
+}
+export const hasContent = () => (S.mode === 'atoms' ? !!S.st : S.mode === 'net' ? !!v.data?.nets : S.mode === 'crystal' ? !!S.cry : !!v.data);
+// ---- label settings (Image menu); they apply to saved pictures and show on the view
+let labelsQueued = false;   // a redraw of the live labels is pending
+export const LBL_IDS = { legend: 'lbLegend', faces: 'lbFaces', scale: 'lbScale', axes: 'lbAxes' };
+export function labelOpts() {
+  const o = { fontPt: +$('lbPt').value || 7, legendPos: $('lbPos').value, text: LOOK.text };
+  for (const [k, id] of Object.entries(LBL_IDS)) o[k] = $(id).checked;
+  return o;
+}
+export function saveLabels() { try { localStorage.setItem('mofTiler.labels', JSON.stringify(labelOpts())); } catch {} scheduleLabels(); }
+(() => {
+  let saved = null; try { saved = JSON.parse(localStorage.getItem('mofTiler.labels') || 'null'); } catch {}
+  // label size: saved, else what the image preset chose (set just before), else the default
+  const o = { ...LABEL_DEFAULTS, fontPt: +$('lbPt').value || LABEL_DEFAULTS.fontPt, ...(saved || {}) };
+  for (const [k, id] of Object.entries(LBL_IDS)) $(id).checked = !!o[k];
+  $('lbPt').value = o.fontPt; $('lbPos').value = o.legendPos || 'tr';
+})();
+[...Object.values(LBL_IDS), 'lbPt', 'lbPos'].forEach(id => ($(id).onchange = saveLabels));
+S.labelsReady = true;
+export const imgFormat = () => document.querySelector('input[name=imgFmt]:checked').value;
+document.querySelectorAll('input[name=imgFmt]').forEach(r => (r.onchange = () => {
+  const f = imgFormat();
+  $('imgVecRow').hidden = f === 'png';
+  $('png').textContent = `Save ${f.toUpperCase()}`;
+}));
+// ---- the labels drawn live over the view, at the proportions of the picture to be saved
+function scheduleLabels() { if (!labelsQueued) { labelsQueued = true; requestAnimationFrame(drawLabels); } }
+function drawLabels() {
+  labelsQueued = false;
+  const box = $('labels'), o = labelOpts();
+  const any = Object.keys(LBL_IDS).some(k => o[k]);
+  if (!any || !hasContent() || $('view').style.visibility === 'hidden') { box.innerHTML = ''; return; }
+  const W = $('view').clientWidth, H = $('view').clientHeight;
+  if (!W || !H) return;
+  const [pw] = imgPixels(), docW = pw / +$('imgDpi').value * 72;
+  const rect = v.split ? { x: 0, y: 0, w: W / 2, h: H } : { x: 0, y: 0, w: W, h: H };
+  const cam = v.camera; cam.updateMatrixWorld();
+  const project = p => { const q = p.clone().project(cam); return [rect.x + (q.x + 1) / 2 * rect.w, rect.y + (1 - q.y) / 2 * rect.h]; };
+  const ctx = { W, H, ...labelContext(project, { rect, camera: cam, visibleHeight: v.visibleHeight() }) };
+  const prims = annotationPrims(ctx, { x: 0, y: 0, w: W, h: H }, { ...o, fontPt: o.fontPt * W / docW, insetTop: $('chip').hidden ? 0 : 34 });
+  box.innerHTML = toSVG(prims, W, H).replace(/^<\?xml[^>]*>\s*/, '');
+}
+v.onRender = scheduleLabels;
+new ResizeObserver(scheduleLabels).observe($('view'));
+// ---- saving the view: PNG (labels drawn on), SVG and PDF (vector shapes or the rendered image)
+export function exportBase() {
+  return S.mode === 'atoms' ? (S.st?.source || 'structure').replace(/\.cif$/i, '') : S.mode === 'crystal' ? (S.cry?.name || 'crystal') + (S.viewKind === 'surface' ? '-surface' : '-shape') : (v.data?.name || 'tiling') + (S.mode === 'net' ? '-net' : '');
+}
+// one picture of the view: {prims (document units), W, H (points)} plus the raster url when made
+export function viewPicture(w, h, { vector, transparent }) {
+  const dpi = +$('imgDpi').value, docW = w / dpi * 72, docH = h / dpi * 72;
+  const oldT = LOOK.transparent;
+  LOOK.transparent = transparent || oldT;
+  if (S.mode === 'atoms') v.showStructure(S.st, atomOpts(), new Set(), false); else redraw();
+  try {
+    const r = v.vectorize(w, h, (project, view) => labelContext(project, view), { prims: vector });
+    const ctx = { W: r.W, H: r.H, ...r.extra };
+    let content, url = null;
+    if (vector) content = [{ k: 'group', items: r.prims, s: docW / r.W, tx: 0, ty: 0, clip: [0, 0, docW, docH] }];
+    else { url = v.renderImage(w, h); content = [{ k: 'image', x: 0, y: 0, w: docW, h: docH, url }]; }
+    const labels = annotationPrims(ctx, { x: 0, y: 0, w: docW, h: docH }, { ...labelOpts(), background: transparent ? null : LOOK.background });
+    return { prims: [...content, ...labels], labels, url, W: docW, H: docH, ctx, raw: r };
+  } finally { LOOK.transparent = oldT; redraw(); }
+}
+// the view as a file: {name, data (Blob | string | bytes), type}
+export async function viewFile(fmt = 'png', { w, h, dpi, vector, transparent } = {}) {
+  const [pw, ph] = imgPixels();
+  w = w || pw; h = h || ph; dpi = dpi || +$('imgDpi').value;
+  if (vector == null) vector = $('imgVector').value === 'vector';
+  transparent = transparent ?? ($('imgTransparent').checked || LOOK.transparent);
+  const oldDpi = $('imgDpi').value; $('imgDpi').value = dpi;
+  try {
+    const name = `${exportBase()}_${w}x${h}.${fmt}`;
+    const pic = viewPicture(w, h, { vector: fmt !== 'png' && vector, transparent });
+    const bg = transparent ? null : LOOK.background;
+    if (fmt === 'png') {
+      const url = pic.labels.length ? await svgToPng(toSVG(pic.prims, pic.W, pic.H), w, h) : pic.url;
+      return { name, data: withDpi(url, dpi), type: 'image/png' };
+    }
+    if (fmt === 'svg') return { name, data: toSVG(pic.prims, pic.W, pic.H, { background: bg, title: exportBase() }), type: 'image/svg+xml' };
+    return { name, data: await toPDF(pic.prims, pic.W, pic.H, { background: bg, title: exportBase() }), type: 'application/pdf' };
+  } finally { $('imgDpi').value = oldDpi; }
+}
+export async function exportView(fmt = 'png') {
+  if (!hasContent()) { toast('Nothing to save yet.'); return; }
+  const [w, h] = imgPixels();
+  $('imageMenu').open = false;
+  return withBusy(`Making the ${fmt.toUpperCase()} (${w} × ${h} px)`, async () => {
+    try {
+      const f = await viewFile(fmt);
+      download(f.data, f.name, f.type); toast(`Saved ${f.name}`);
+      return f.name;
+    } catch (err) { toast('Could not save: ' + err.message, 6000); throw err; }
+  });
+}

@@ -10,6 +10,7 @@
 import * as THREE from './vendor/three.module.js';
 import { element } from './elements.js';
 import { surface as lookSurface, LOOK } from './look.js';
+import { balls, sticks, groupBy } from './meshes.js';
 
 const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
@@ -258,53 +259,26 @@ export function slabGroup(slab, o = {}) {
   const g = new THREE.Group();
   const atomScale = o.atomScale ?? 0.28, br = o.bondRadius ?? 0.16;
   const colorOf = el => (o.colors && o.colors[el]) || element(el).color;
-  const sphere = new THREE.SphereGeometry(1, 20, 14);
-  const byEl = new Map();
-  slab.atoms.forEach((a, k) => { if (!byEl.has(a.el)) byEl.set(a.el, []); byEl.get(a.el).push(k); });
-  const m4 = new THREE.Matrix4();
-  for (const [el, list] of byEl) {
-    const mesh = new THREE.InstancedMesh(sphere, lookSurface(colorOf(el)), list.length);
-    const r = atomScale * element(el).radius + 0.12;
-    list.forEach((k, n) => { const p = slab.atoms[k].pos; m4.makeScale(r, r, r).setPosition(p); mesh.setMatrixAt(n, m4); });
-    g.add(mesh);
-  }
-  // bonds: two half-cylinders coloured by their atoms
-  const cyl = new THREE.CylinderGeometry(1, 1, 1, 10, 1, true);
-  const halves = new Map();
-  const addHalf = (el, a, b) => { if (!halves.has(el)) halves.set(el, []); halves.get(el).push([a, b]); };
+  const ballR = el => atomScale * element(el).radius + 0.12;
+  for (const [el, list] of groupBy(slab.atoms, a => a.el)) g.add(balls(list.map(a => [a.pos, ballR(el)]), lookSurface(colorOf(el))));
+  // bonds: two half-sticks coloured by their atoms
+  const halves = [];
   for (const [p, q] of slab.bonds) {
-    const A = slab.atoms[p], B = slab.atoms[q];
-    const mid = A.pos.clone().add(B.pos).multiplyScalar(0.5);
-    addHalf(A.el, A.pos, mid); addHalf(B.el, mid, B.pos);
+    const A = slab.atoms[p], B = slab.atoms[q], mid = A.pos.clone().add(B.pos).multiplyScalar(0.5);
+    halves.push([A.el, A.pos, mid], [B.el, mid, B.pos]);
   }
-  const up = new THREE.Vector3(0, 1, 0), q4 = new THREE.Quaternion();
-  const place = (mesh, n, a, b, r) => {
-    const dv = b.clone().sub(a), L = dv.length();
-    q4.setFromUnitVectors(up, dv.normalize());
-    m4.compose(a.clone().add(b).multiplyScalar(0.5), q4, new THREE.Vector3(r, L, r));
-    mesh.setMatrixAt(n, m4);
-  };
-  for (const [el, list] of halves) {
-    const mesh = new THREE.InstancedMesh(cyl, lookSurface(colorOf(el)), list.length);
-    list.forEach(([a, b], n) => place(mesh, n, a, b, br));
-    g.add(mesh);
-  }
-  // cut bonds: red stubs up to the surface plane
+  for (const [el, list] of groupBy(halves, h => h[0])) g.add(sticks(list.map(h => [h[1], h[2]]), br, lookSurface(colorOf(el))));
+  // cut bonds: stubs up to the surface plane, and a halo on the exposed atoms
   if (slab.stubs.length) {
-    const mesh = new THREE.InstancedMesh(cyl, lookSurface(o.cutColor || '#d81bd8'), slab.stubs.length);
-    slab.stubs.forEach((s, n) => {
-      const a = slab.atoms[s.from].pos;
-      const t = Math.min(1, (0 - a.y) / Math.max(1e-6, s.to.y - a.y));           // to the plane
-      const b = a.clone().lerp(s.to, Math.max(0.35, t));
-      place(mesh, n, a, b, br * 1.25);
-    });
-    g.add(mesh);
-    // a halo on exposed atoms
+    const cut = o.cutColor || '#d81bd8';
+    g.add(sticks(slab.stubs.map(st => {
+      const a = slab.atoms[st.from].pos;
+      const t = Math.min(1, (0 - a.y) / Math.max(1e-6, st.to.y - a.y));           // to the plane
+      return [a, a.clone().lerp(st.to, Math.max(0.35, t))];
+    }), br * 1.25, lookSurface(cut)));
     if (o.highlight !== false) {
-      const ex = slab.atoms.filter(a => a.cut > 0);
-      const halo = new THREE.InstancedMesh(sphere, new THREE.MeshBasicMaterial({ color: o.cutColor || '#d81bd8', transparent: true, opacity: 0.28, depthWrite: false }), ex.length);
-      ex.forEach((a, n) => { const r = (atomScale * element(a.el).radius + 0.12) * 1.7; m4.makeScale(r, r, r).setPosition(a.pos); halo.setMatrixAt(n, m4); });
-      g.add(halo);
+      g.add(balls(slab.atoms.filter(a => a.cut > 0).map(a => [a.pos, ballR(a.el) * 1.7]),
+        new THREE.MeshBasicMaterial({ color: cut, transparent: true, opacity: 0.28, depthWrite: false })));
     }
   }
   if (o.plane !== false) {

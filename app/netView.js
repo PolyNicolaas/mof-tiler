@@ -1,30 +1,25 @@
 // Drawing a net: vertices as balls, edges as sticks, over a chosen number of unit cells.
 // Vertex numbers are kept (userData.vertexIndex) so the same vertex can be found in two drawings.
 import * as THREE from './vendor/three.module.js';
-import { surface, LOOK } from './look.js';
-
-export const NET_PALETTE = ['#1f5fbf', '#e8590c', '#2e9e45', '#8e44ad', '#c8102e', '#00a6a6', '#b58900', '#5c5c5c'];
+import { surface, NET_TYPE_COLORS } from './look.js';
+import { balls, sticks, cellBox, groupBy } from './meshes.js';
 
 export const NET_DEFAULTS = {
   repeat: [1, 1, 1],
   vertexRadius: 0.07,     // as a fraction of the mean edge length
   edgeRadius: 0.025,
   edgeColor: '#7a7f87',
-  typeColors: {},         // type -> colour (defaults from NET_PALETTE)
+  typeColors: {},         // type -> colour (default: look.js NET_TYPE_COLORS)
   highlight: null,        // vertex index to highlight in both drawings
   showCell: true,
   edges: 'inside',        // 'inside': every vertex image in the cells (boundaries too) with whole edges between them
                           // 'stubs' : one image per vertex, every edge drawn halfway (shows the full connectivity)
 };
 
-function material(color, o) {
-  return surface(color);
-}
-
 export function typeColor(net, o, type) {
   if (o.typeColors[type]) return o.typeColors[type];
   const types = [...new Set(net.types)];
-  return NET_PALETTE[types.indexOf(type) % NET_PALETTE.length];
+  return NET_TYPE_COLORS[types.indexOf(type) % NET_TYPE_COLORS.length];
 }
 
 export function buildNet(net, opts = {}) {
@@ -41,7 +36,6 @@ export function buildNet(net, opts = {}) {
   const rv = o.vertexRadius * mean, re = o.edgeRadius * mean;
 
   const group = new THREE.Group(), pickables = [];
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
   // the vertex images to draw, and the edge segments between them
   const eps = 1e-3, R = o.repeat;
   const inside = f => f.every((x, d) => x > -eps && x < R[d] + eps);
@@ -72,34 +66,14 @@ export function buildNet(net, opts = {}) {
       segs.push([cart(fj0), cart(fj0).lerp(cart(fi), 0.5)]);
     }
   }
-  // vertices, one instanced mesh per type
-  const byType = new Map();
-  images.forEach(([i, f]) => { const t = net.types[i]; if (!byType.has(t)) byType.set(t, []); byType.get(t).push([i, f]); });
-  const sphere = new THREE.SphereGeometry(1, 24, 16);
-  for (const [t, list] of byType) {
-    const mesh = new THREE.InstancedMesh(sphere, material(typeColor(net, o, t), o), list.length);
-    mesh.userData.vertexIndex = [];
-    list.forEach(([i, f], k) => {
-      const r = i === o.highlight ? rv * 1.8 : rv;
-      m4.compose(cart(f), q, sc.set(r, r, r)); mesh.setMatrixAt(k, m4); mesh.userData.vertexIndex.push(i);
-    });
+  // vertices, one instanced mesh per type (vertexIndex: which vertex each copy is)
+  for (const [t, list] of groupBy(images, ([i]) => net.types[i])) {
+    const mesh = balls(list.map(([i, f]) => [cart(f), i === o.highlight ? rv * 1.8 : rv]), surface(typeColor(net, o, t)));
+    mesh.userData.vertexIndex = list.map(([i]) => i);
     group.add(mesh); pickables.push(mesh);
   }
-  const halves = segs;
-  const cyl = new THREE.CylinderGeometry(1, 1, 1, 12, 1, true); cyl.translate(0, 0.5, 0);
-  const sticks = new THREE.InstancedMesh(cyl, material(o.edgeColor, o), halves.length);
-  const up = new THREE.Vector3(0, 1, 0);
-  halves.forEach(([a, b], k) => {
-    const d = b.clone().sub(a), len = d.length();
-    q.setFromUnitVectors(up, d.normalize()); m4.compose(a, q, sc.set(re, len, re)); sticks.setMatrixAt(k, m4);
-  });
-  group.add(sticks);
-  if (o.showCell) {
-    const R = o.repeat, pts = [];
-    const C = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0], [1, 0, 1], [0, 1, 1], [1, 1, 1]].map(c => c.map((x, d) => x * R[d]));
-    for (const [a, b] of [[0, 1], [0, 2], [0, 3], [1, 4], [1, 5], [2, 4], [2, 6], [3, 5], [3, 6], [4, 7], [5, 7], [6, 7]]) pts.push(cart(C[a]), cart(C[b]));
-    group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: LOOK.cellLines })));
-  }
+  group.add(sticks(segs, re, surface(o.edgeColor)));
+  if (o.showCell) group.add(cellBox(cart, o.repeat));
   const center = cart(o.repeat.map(x => x / 2));
   const radius = cart(o.repeat).length() / 2 + rv * 2;
   return { group, pickables, center, radius, mean };

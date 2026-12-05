@@ -1,0 +1,49 @@
+// The rail of modes and steps, and the settings panel.
+import { draw } from './atoms.js';
+import { $, S, v } from './core.js';
+import { crystalSetup, fillGrowFamilies } from './crystal.js';
+import { atomsAvailability, drawNets, showTilingChip } from './tiles.js';
+
+// ------------------------------------------------------------ rail, mode and panel
+const TITLES = {
+  open: ['Open', 'a CIF'], clean: ['Clean up', 'you decide every change'], size: ['Size', 'unit cells'],
+  atoms: ['Atoms', 'how they are drawn'], colors: ['Colours', 'by element'], export: ['Export', ''],
+  faces: ['Faces', 'growth rates'], pores: ['Pores', 'largest empty spheres'], cstyle: ['Style', 'crystal'], grow: ['Grow', 'a video'], look: ['Look', 'colours, sheen, light'], surface: ['Surface', 'chemistry of a face'],
+  scene: ['Tiling', 'from the engine'], types: ['Tiles', 'kinds of tile'], cluster: ['Cluster', 'what is shown'],
+  style: ['Style', 'tiles and outlines'], texport: ['Export', ''],
+  nscene: ['Open', 'a scene made from a CIF'], ndraw: ['Net', 'how it is drawn'], ncompare: ['Compare', 'structure and reference'],
+};
+export function setMode(m) {
+  S.mode = m; document.body.dataset.mode = m;
+  document.querySelectorAll('.mode').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
+  openPanel(null);
+  ['labL', 'labR', 'splitLine'].forEach(id => ($(id).hidden = true));
+  if (m === 'atoms') { if (S.st) draw(true); else $('chip').hidden = true; }
+  else if (m === 'net') { if (v.data?.nets) drawNets(true); }
+  else if (m === 'crystal') { crystalSetup(); }
+  else if (v.data) { atomsAvailability(); v.build(true); showTilingChip(); } else $('chip').hidden = true;
+  updateEmpty();
+}
+export function openPanel(step) {
+  S.openStep = step && S.openStep !== step ? step : null;
+  document.querySelectorAll('.step').forEach(b => b.classList.toggle('open', b.dataset.step === S.openStep));
+  $('panel').hidden = !S.openStep;
+  document.querySelectorAll('.page').forEach(p => (p.hidden = p.dataset.page !== S.openStep));
+  if (S.openStep) { $('panelTitle').textContent = TITLES[S.openStep][0]; $('panelHint').textContent = TITLES[S.openStep][1]; }
+  if (S.openStep === 'grow' && typeof fillGrowFamilies === 'function') fillGrowFamilies();
+}
+document.querySelectorAll('.mode').forEach(b => (b.onclick = () => setMode(b.dataset.mode)));
+document.querySelectorAll('.step').forEach(b => (b.onclick = () => openPanel(b.dataset.step)));
+$('panelClose').onclick = () => openPanel(null);
+export function updateEmpty() {
+  const has = S.mode === 'atoms' ? !!S.st : S.mode === 'net' ? !!v.data?.nets : S.mode === 'crystal' ? !!S.cry : !!v.data;
+  $('empty').hidden = has;
+  $('empty').querySelector('b').textContent = S.mode === 'net' ? 'Open a scene made from a CIF (File ▸ Open tiling…)' : 'Start with a crystal structure';
+  $('view').style.visibility = has ? 'visible' : 'hidden';
+}
+document.querySelectorAll('details.viewmenu').forEach(d => d.addEventListener('toggle', () => {
+  if (d.open) document.querySelectorAll('details.viewmenu').forEach(o => o !== d && (o.open = false));
+}));
+document.addEventListener('click', e => {
+  if (!e.target.closest('details.viewmenu')) document.querySelectorAll('details.viewmenu').forEach(d => (d.open = false));
+});
