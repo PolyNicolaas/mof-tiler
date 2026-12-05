@@ -158,7 +158,7 @@ export async function viewFile(fmt = 'png', { w, h, dpi, vector, transparent } =
 export async function exportView(fmt = 'png') {
   if (!hasContent()) { toast('Nothing to save yet.'); return; }
   const [w, h] = imgPixels();
-  $('imageMenu').open = false;
+  $('exportMenu').open = false;
   return withBusy(`Making the ${fmt.toUpperCase()} (${w} × ${h} px)`, async () => {
     try {
       const f = await viewFile(fmt);
@@ -167,3 +167,41 @@ export async function exportView(fmt = 'png') {
     } catch (err) { toast('Could not save: ' + err.message, 6000); throw err; }
   });
 }
+
+
+// ---- the Export menu's tabs, and 3D models of the view (export3d.js)
+document.querySelectorAll('input[name=exTab]').forEach(r => (r.onchange = () => {
+  document.querySelectorAll('.extab').forEach(t => (t.hidden = t.dataset.tab !== r.value));
+}));
+const MODEL_INFO = {
+  stl: ['mm', 100, 'One colour, in millimetres, for 3D printing. Each tile, atom and bond is its own closed solid: for a print in one piece, set Tiles ▸ Style ▸ Shrink to 100% so tiles touch.'],
+  glb: ['cm', 10, 'Colours and materials (glTF). Opens in Blender, PowerPoint (Insert ▸ 3D Models), Windows 3D Viewer and web viewers.'],
+  usdz: ['cm', 10, 'Colours and materials, for Keynote, Apple Quick Look and AR on iPhone and iPad.'],
+};
+const modelFormat = () => document.querySelector('input[name=mdFmt]:checked').value;
+function modelInfo() {
+  const [unit, size, hint] = MODEL_INFO[modelFormat()];
+  $('mdUnit').textContent = unit; $('mdSize').value = size; $('mdHint').textContent = hint + ' See-through overlays (selection, haloes) are left out.';
+}
+document.querySelectorAll('input[name=mdFmt]').forEach(r => (r.onchange = modelInfo));
+modelInfo();
+// the view as a 3D file: {name, data, type}; size in the format's unit (mm for STL, cm otherwise)
+export async function modelFile(fmt = 'stl', { size, edges = true } = {}) {
+  if (!hasContent()) throw new Error('nothing to export yet');
+  const { bakeScene, toSTL, toGLB, toUSDZ } = await import('../export3d.js');
+  size = size || MODEL_INFO[fmt][1];
+  const parts = bakeScene(v.scene, { edges, edgeColor: LOOK.outline });
+  if (!parts.length) throw new Error('this view has no solid shapes to export');
+  const name = `${exportBase()}.${fmt}`;
+  if (fmt === 'stl') return { name, data: toSTL(parts, size), type: 'model/stl' };
+  if (fmt === 'glb') return { name, data: await toGLB(parts, size / 100), type: 'model/gltf-binary' };
+  return { name, data: await toUSDZ(parts, size / 100), type: 'model/vnd.usdz+zip' };
+}
+$('mdSave').onclick = () => {
+  $('exportMenu').open = false;
+  const fmt = modelFormat();
+  withBusy(`Making the ${fmt.toUpperCase()} model`, async () => {
+    try { const f = await modelFile(fmt, { size: +$('mdSize').value, edges: $('mdEdges').checked }); download(f.data, f.name, f.type); toast(`Saved ${f.name}`); }
+    catch (err) { toast('Could not export: ' + err.message, 6000); }
+  });
+};

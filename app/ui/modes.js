@@ -10,7 +10,7 @@ const TITLES = {
   atoms: ['Atoms', 'how they are drawn'], colors: ['Colours', 'by element'], export: ['Export', ''],
   faces: ['Faces', 'growth rates'], pores: ['Pores', 'largest empty spheres'], cstyle: ['Style', 'crystal'], grow: ['Grow', 'a video'], look: ['Look', 'colours, sheen, light'], surface: ['Surface', 'chemistry of a face'],
   scene: ['Tiling', 'from the engine'], types: ['Tiles', 'kinds of tile'], cluster: ['Cluster', 'what is shown'],
-  style: ['Style', 'tiles and outlines'], texport: ['Export', ''],
+  style: ['Style', 'tiles, outlines and the style file'],
   nscene: ['Open', 'a scene made from a CIF'], ndraw: ['Net', 'how it is drawn'], ncompare: ['Compare', 'structure and reference'],
 };
 export function setMode(m) {

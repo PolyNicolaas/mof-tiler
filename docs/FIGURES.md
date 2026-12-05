@@ -24,20 +24,44 @@ and Miller indices (with overbars) are added automatically.*
 
 ## For people
 
-### 1. Set up a view
+### The layout
 
-Open a CIF (**Atoms**), or a tiling made by the engine (**Tiles**). **Net** shows the
-topology and **Crystal** shows the predicted shape. Then:
+- **Across the top:** the four stages of the work, in order: ① **Structure** (atoms),
+  ② **Net** (topology), ③ **Tiles** (cages) and ④ **Crystal** (shape and surfaces). **File**
+  (open and save CIFs, tilings and projects) is on the right.
+- **Down the left:** the numbered steps of the current stage, then **Look**, which sets
+  colours, sheen, lighting, depth, background and labels for every view.
+- **Along the bottom:** the viewing direction (a, b, c, [111], or a cage's 3-fold axis),
+  **Fit** and **View ▾** (perspective or orthographic, section, lock) on the left. **Export ▾**
+  (picture, 3D model, video), **Add to figure** and **Figure** are on the right.
+- **Tools** (bottom line): what you can do with the atoms or tiles you have clicked on.
 
-- In **Crystal**, use the **⊥** button next to a face family to see that face's surface
-  chemistry.
-- The **Look** step sets colours, sheen, lighting and background for every view.
-- The buttons along the bottom set the viewing direction (a, b, c, [111], or the 3-fold axis
-  of a cage).
+### 1. From a CIF to a good render
+
+1. **Structure → Open**: choose a CIF, in any space group.
+2. **Structure → Clean up**: if the file has disorder, partial occupancy or solvent, apply the
+   **Suggested clean-up**. It keeps the major part of each disorder, drops overlapping
+   minor parts and loose molecules, and lists every edit so each can be undone. You can also
+   decide each item yourself.
+3. **Tiles → Find the natural tiling**: the engine runs on your computer (see below). It
+   takes from seconds to many minutes for very large cells, and is instant the next time.
+4. **Tiles → Cluster / Style**: choose the centre cage, how many shells, cut away the front,
+   see-through tiles, or the framework inside the tiles. **3-fold** turns a cage to its
+   3-fold axis.
+5. **Look**: the finish (glossy to flat), depth (fog, ambient occlusion, shadows), background
+   and labels.
+6. **Export ▾ → Picture**, or **Add to figure**.
+
+Finding tilings in the page needs the local server, started with `scripts/serve.sh` (after
+`scripts/setup.sh` has installed Julia's packages). Without it, run the engine yourself
+(`julia --project=engine engine/bin/moftiler.jl cif FILE.cif`) and open the result with
+**File → Open tiling**.
+
+In **Crystal**, the **⊥** button next to a face family shows that face's surface chemistry.
 
 ### 2. Labels drawn for you
 
-Open **Image ▾**. The checkboxes there turn on labels:
+**Look → Labels** turns on labels:
 
 | Label | Shown in | What it is |
 |---|---|---|
@@ -52,7 +76,7 @@ an output size (for example *Journal, one column*) sets a sensible label size.
 
 ### 3. Save one picture: PNG, SVG or PDF
 
-In **Image ▾**, choose the size (journal column, slide, poster, or any size in px, cm or
+In **Export ▾ → Picture**, choose the size (journal column, slide, poster, or any size in px, cm or
 inches), the format, and **Save**.
 
 - **PNG**: the rendered 3D view, with the labels drawn on it and the resolution (dpi)
@@ -67,7 +91,7 @@ inches), the format, and **Save**.
 
 ### 4. Views that compare: orthographic and lock
 
-Both settings are in **View ▾**:
+Both settings are in **View ▾** (bottom left):
 
 - **Orthographic (no perspective).** Parallel edges stay parallel, which is the usual way to
   draw crystallographic views, and scale bars are exact across the whole picture. In
@@ -111,7 +135,7 @@ Journal widths come from the publishers' guidelines:
 | Science | 5.7 cm | 12.1 / 18.4 cm |
 | Cell Press | 8.5 cm | 17.4 cm |
 
-### 6. Turntable videos (Video ▾)
+### 6. Turntable videos (Export ▾ → Video)
 
 Any view can be recorded turning about its own vertical axis, through the centre of the view:
 
@@ -135,7 +159,7 @@ All three apply to the view, PNGs, figure image panels and videos. Fog also tint
 files. Ambient occlusion and shadows need the rendered image, so use an image panel or a PNG
 to keep them.
 
-### 8. Projects (File ▾)
+### 8. Projects (File, top right)
 
 **Save project** writes one `.moftiler.json` file. It holds the structure (with its clean-up
 history, so undo still works), the tiling, every panel and menu setting, the look, labels,
@@ -163,12 +187,28 @@ The exact value depends on the radii used: published UiO-66 values are 8.8 and 7
   front** to show the inside. This needs a tiling made from the same CIF. **Tiles → Cluster
   → Clear shape** returns to the normal cluster.
 
-### 11. Check colours (View ▾ → Check colours as)
+### 11. Check colours (Look → Check)
 
 The view, its labels and the figure preview can be shown as seen with deuteranopia,
 protanopia or tritanopia (Machado et al. 2009), or in greyscale for print. This changes only
 the screen; saved files keep their colours. If two tile types become hard to tell apart, try
 **Look → Palette → Colour-blind safe**.
+
+### 12. 3D models (Export ▾ → 3D model)
+
+The current view as a 3D file: the tiles, crystal faces, atoms and bonds, pores and surface
+slabs that are drawn. Outlines can be included as thin rods.
+
+| Format | For | Colours | Units |
+|---|---|---|---|
+| **STL** | 3D printing | no | millimetres; you set the longest side (default 100 mm) |
+| **GLB** (glTF) | Blender, PowerPoint (Insert → 3D Models), web viewers | yes | centimetres |
+| **USDZ** | Keynote, Apple Quick Look, AR on iPhone and iPad | yes | centimetres |
+
+Every tile, atom and bond is exported as a closed solid that slicers accept. Bond halves
+overlap slightly inside the atoms, so they never meet face to face. Tiles shrunk apart print
+as separate pieces: set **Tiles → Style → Shrink** to 100% for one piece. The same applies
+to fragments cut off at the cell edge. Selection and surface haloes are left out.
 
 ### Tips
 
@@ -179,7 +219,7 @@ the screen; saved files keep their colours. If two tile types become hard to tel
 - Dark slide backgrounds: choose **Look → Slide (dark)**, and in the composer set
   **Background → As in Look**. Panels are captured with transparent backgrounds, so they sit
   on any colour.
-- A **Look** file and a **Style** file (Tiles → Export) save your settings, so a figure can
+- A **Look** file and a **Style** file (Tiles → Style) save your settings, so a figure can
   be made again months later.
 
 ---
@@ -270,6 +310,9 @@ with MofTiler() as app:
 | `look({...})` | Finish, background, palette, colours (`app/look.js`) |
 | `labels({legend, faces, scale, axes, fontPt, legendPos})` | Labels on pictures |
 | `picture(fmt, {w, h, dpi, vector, transparent})` | One picture: PNG, SVG or PDF |
+| `model(fmt, {size, edges})` | The view as a 3D model: 'stl' (mm), 'glb' or 'usdz' (cm) |
+| `cleanup('suggested')` | The suggested clean-up of a raw CIF (edits listed, undoable) |
+| `tile()` | Find the natural tiling of the open structure (local server with Julia) |
 | `figure.set({...})`, `figure.targets()` | Composer settings and the list of journal and slide sizes |
 | `figure.add({caption, render})` → index | Capture the current view as the next panel |
 | `figure.list()`, `figure.remove(i)`, `figure.clear()` | Manage panels |

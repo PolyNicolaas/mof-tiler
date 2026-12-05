@@ -12,6 +12,8 @@
  ["figure.export", "pdf", {"save": "figure.pdf"}],
  ["figure.export", "png", {"dpi": 200, "save": "figure.png"}],
  ["video", {"seconds": 1, "fps": 10, "w": 640, "h": 360, "save": "turntable.mp4"}],
+ ["model", "stl", {"save": "model.stl"}],
+ ["model", "glb", {"save": "model.glb"}],
  ["project.save", {"save": "smoke.moftiler.json"}],
  ["screenshot", {"save": "interface.png"}],
  ["state"]]

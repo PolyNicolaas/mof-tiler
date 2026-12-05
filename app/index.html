@@ -12,9 +12,29 @@
 <body data-mode="atoms">
 <header class="top">
   <h1>mof-tiler</h1>
-  <p>From crystal structure to natural tiling.</p>
-  <span class="ver">v0.2</span>
-  <span class="right"><a class="btn mini" href="https://github.com/PolyNicolaas/mof-tiler#readme" target="_blank" rel="noopener" title="How it works, and what to cite">?</a></span>
+  <nav class="path" role="radiogroup" aria-label="What to show">
+    <button class="mode on" data-mode="atoms" title="The crystal structure: open a CIF, clean it up, draw atoms and pores"><span class="n">1</span><b>Structure</b><small>atoms</small></button>
+    <span class="arrow" aria-hidden="true">›</span>
+    <button class="mode" data-mode="net" title="The net found in the structure, next to a reference drawing of the same net"><span class="n">2</span><b>Net</b><small>topology</small></button>
+    <span class="arrow" aria-hidden="true">›</span>
+    <button class="mode" data-mode="tiles" title="The natural tiling of the net: its cages"><span class="n">3</span><b>Tiles</b><small>cages</small></button>
+    <span class="arrow" aria-hidden="true">›</span>
+    <button class="mode" data-mode="crystal" title="Growth faces, the crystal's shape, surfaces and growth videos"><span class="n">4</span><b>Crystal</b><small>shape</small></button>
+  </nav>
+  <span class="right">
+    <details class="viewmenu down" id="fileMenu">
+      <summary class="btn" title="Open and save files">File ▾</summary>
+      <div class="viewpanel menu" role="menu">
+        <button class="mitem" id="mOpenCif">Open CIF…<small>a crystal structure, any space group</small></button>
+        <button class="mitem" id="mOpenScene">Open tiling…<small>a scene.json made by the engine</small></button>
+        <button class="mitem" id="mOpenProject">Open project…<small>a .moftiler.json saved here: everything as you left it</small></button>
+        <input type="file" id="projFile" accept=".json" hidden>
+        <hr>
+        <button class="mitem" id="mSaveProject">Save project<small>structure, tiling, settings, look, view and figure in one file</small></button>
+        <button class="mitem" id="mSaveCif" aria-disabled="true">Save cleaned CIF<small>P1, with your edits listed at the top</small></button>
+      </div>
+    </details>
+<a class="btn mini" href="https://github.com/PolyNicolaas/mof-tiler#readme" target="_blank" rel="noopener" title="How it works, and what to cite">?</a></span>
 </header>
 
 <div class="stage">
@@ -36,12 +56,6 @@
 
     <!-- ===== the rail of steps -->
     <nav class="rail" aria-label="Steps">
-      <div class="rail-box" role="radiogroup" aria-label="What to show">
-        <button class="mode on" data-mode="atoms" title="The crystal structure: atoms and bonds"><b>Atoms</b><small>Structure</small></button>
-        <button class="mode" data-mode="net" title="The net found in the structure, next to a reference drawing of the same net"><b>Net</b><small>Topology</small></button>
-        <button class="mode" data-mode="tiles" title="The natural tiling of the net"><b>Tiles</b><small>Tiling</small></button>
-        <button class="mode" data-mode="crystal" title="Growth faces and the shape of a crystal"><b>Crystal</b><small>Shape</small></button>
-      </div>
       <div class="rail-box steps">
         <!-- atoms -->
         <button class="step atoms-only" data-step="open" title="Open a CIF"><svg class="ic" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z M15 3v4h4 M9 14l3-3 3 3 M12 11v7"/></svg><span class="cap">Open</span></button>
@@ -71,7 +85,6 @@
         <button class="step crystal-only" data-step="cstyle" title="How the crystal is drawn"><svg class="ic" viewBox="0 0 24 24"><path d="M15.5 3.5l5 5L9 20H4v-5z M13 6l5 5"/></svg><span class="cap">Style</span></button>
         <span class="step-sep"></span>
         <button class="step" data-step="look" title="Colours, sheen, lighting and background, for every view"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1.5-1.6 0-1.2-1-1.4-1-2.4 0-.8.6-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4-4-7.5-9-7.5z M7.5 11.5h.01 M10 7.5h.01 M14.5 7.5h.01"/></svg><span class="cap">Look</span></button>
-        <button class="step tiles-only" data-step="texport" title="Style file"><svg class="ic" viewBox="0 0 24 24"><path d="M12 4v11 M8 11l4 4 4-4 M5 19h14"/></svg><span class="cap">Export</span></button>
       </div>
     </nav>
 
@@ -208,6 +221,11 @@
           <label class="field"><span>Opacity</span><input id="tileOpacity" type="range" min="0.1" max="1" step="0.05" value="1"></label>
           <div class="hint">Finish, lighting, background and outline colour: Look.</div>
         </section>
+        <section class="card"><h3>Style file</h3>
+          <button class="btn" id="saveStyle">Save style (.json)</button>
+          <label class="btn">Load style… <input id="loadStyle" type="file" accept=".json" hidden></label>
+          <div class="hint">A style keeps colours, the cluster, the view options and the tiles you hid, so a figure can be made again exactly.</div>
+        </section>
       </div>
 
       <div class="page" data-page="look">
@@ -247,6 +265,22 @@
           </div>
           <label class="field"><span>Background colour</span><input id="lkBg" type="color"></label>
           <label class="field"><span>Text and scale bar</span><input id="lkText" type="color"></label>
+        </section>
+        <section class="card"><h3>Labels</h3>
+        <div class="lbl-grid">
+          <label class="check"><input type="checkbox" id="lbLegend"> Legend</label>
+          <label class="check"><input type="checkbox" id="lbFaces"> Face indices</label>
+          <label class="check"><input type="checkbox" id="lbScale"> Scale bar</label>
+          <label class="check"><input type="checkbox" id="lbAxes"> Cell axes</label>
+        </div>
+        <label class="field"><span>Label size (pt)</span><input id="lbPt" type="number" min="4" max="60" step="0.5" value="7" style="width:64px"></label>
+        <label class="field"><span>Legend at</span><select id="lbPos"><option value="tr">Top right</option><option value="tl">Top left</option><option value="br">Bottom right</option><option value="bl">Bottom left</option></select></label>
+          <div class="hint">Shown on the view at the size they will have in the saved picture (label size in points at the output size: Export ▸ Picture).</div>
+        </section>
+        <section class="card"><h3>Check</h3>
+        <label class="field"><span>Check colours as</span><select id="vSee"><option value="">Normal vision</option><option value="deuter">Deuteranopia (green-blind)</option><option value="protan">Protanopia (red-blind)</option><option value="tritan">Tritanopia (blue-blind)</option><option value="grey">Greyscale (print)</option></select></label>
+          <div class="hint">Shows the view as seen with a colour-vision deficiency, or in greyscale for print. Saved files keep their colours.</div>
+        <label class="field"><span>Interface</span><select id="theme"><option value="">Follow the computer</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
         </section>
         <section class="card"><h3>Lines</h3>
           <label class="field"><span>Outlines (tiles, crystal)</span><input id="lkOutline" type="color"></label>
@@ -329,14 +363,6 @@
           <label class="field"><span>Colour</span><input id="cryColor" type="color" value="#7fb3e6"></label>
         </section>
       </div>
-      <div class="page" data-page="texport">
-        <section class="card"><h3>Files</h3>
-          <button class="btn" id="saveStyle">Save style (.json)</button>
-          <label class="btn">Load style… <input id="loadStyle" type="file" accept=".json" hidden></label>
-          <div class="hint">A style keeps colours, the cluster, the view options and the tiles you hid, so a figure can be made again exactly.</div>
-          <div class="hint">Pictures: the Image menu in the toolbar.</div>
-        </section>
-      </div>
     </aside>
   </div>
 
@@ -357,10 +383,30 @@
       <button class="btn mini" data-axis="vertex">3-fold</button><button class="btn mini" data-axis="face">Face</button><button class="btn mini" data-axis="antiface">Opposite face</button>
     </span>
     <button class="btn mini" id="fit" title="Fit everything in the view">Fit</button>
+    <details class="viewmenu left" id="viewMenu">
+      <summary class="btn" title="What the view shows">View ▾</summary>
+      <div class="viewpanel">
+        <label class="check atoms-only"><input type="checkbox" id="vShowH"> Hydrogens</label>
+        <label class="check atoms-only"><input type="checkbox" id="vShowCell" checked> Cell edges</label>
+        <label class="check"><input type="checkbox" id="vOrtho"> Orthographic (no perspective)</label>
+        <label class="check"><input type="checkbox" id="vSection"> Section (cut away part of the view)</label>
+        <label class="field"><span>Cut</span><select id="vSecDir"><option value="view">Facing me (front part)</option><option value="hkl">Along a plane (hkl)</option></select></label>
+        <label class="field" id="vSecHklRow" hidden><span>(h k l)</span><input id="vSecHkl" type="text" value="1 1 1" style="width:72px"></label>
+        <label class="field"><span>Depth</span><input id="vSecDepth" type="range" min="-1" max="1" step="0.02" value="0"></label>
+        <label class="check"><input type="checkbox" id="vLock"> Lock direction and scale</label>
+        <div class="hint">Orthographic: parallel lines stay parallel and scale bars are exact. Lock: the next structures, tilings or crystals are drawn from the same direction at the same scale, so panels compare directly.</div>
+      </div>
+    </details>
     <span class="spacer"></span>
-    <details class="viewmenu" id="imageMenu">
-      <summary class="btn primary" title="Save a picture of the view, at the size you need"><svg class="ic" viewBox="0 0 24 24"><path d="M3 7h18v13H3z M12 10.5a3 3 0 1 0 0 6a3 3 0 1 0 0-6 M8 7l2-3h4l2 3"/></svg>Image ▾</summary>
-      <div class="viewpanel" style="width:300px">
+    <details class="viewmenu" id="exportMenu">
+      <summary class="btn primary" title="Save this view: a picture, a 3D model or a video"><svg class="ic" viewBox="0 0 24 24"><path d="M12 4v11 M8 11l4 4 4-4 M5 19h14"/></svg>Export ▾</summary>
+      <div class="viewpanel" style="width:320px">
+        <div class="seg tabs" role="tablist" aria-label="What to export">
+          <input type="radio" name="exTab" id="exPic" value="picture" checked><label for="exPic">Picture</label>
+          <input type="radio" name="exTab" id="exModel" value="model"><label for="exModel">3D model</label>
+          <input type="radio" name="exTab" id="exVideo" value="video"><label for="exVideo">Video</label>
+        </div>
+        <div class="extab" data-tab="picture">
         <label class="field"><span>For</span><select id="imgPreset">
           <option value="screen">This view, 2× sharper</option>
           <option value="slide">Slide, 16:9 (1920 × 1080 px)</option>
@@ -387,22 +433,21 @@
           <input type="radio" name="imgFmt" id="fPdf" value="pdf"><label for="fPdf">PDF</label>
         </div>
         <label class="field" id="imgVecRow" hidden><span>3D view as</span><select id="imgVector"><option value="vector">Vector shapes</option><option value="image">Embedded image</option></select></label>
-        <hr>
-        <div class="lbl-grid">
-          <label class="check"><input type="checkbox" id="lbLegend"> Legend</label>
-          <label class="check"><input type="checkbox" id="lbFaces"> Face indices</label>
-          <label class="check"><input type="checkbox" id="lbScale"> Scale bar</label>
-          <label class="check"><input type="checkbox" id="lbAxes"> Cell axes</label>
-        </div>
-        <label class="field"><span>Label size (pt)</span><input id="lbPt" type="number" min="4" max="60" step="0.5" value="7" style="width:64px"></label>
-        <label class="field"><span>Legend at</span><select id="lbPos"><option value="tr">Top right</option><option value="tl">Top left</option><option value="br">Bottom right</option><option value="bl">Bottom left</option></select></label>
         <div class="hint mono" id="imgInfo"></div>
         <button class="btn primary" id="png" style="justify-content:center">Save PNG</button>
-      </div>
-    </details>
-    <details class="viewmenu" id="videoMenu">
-      <summary class="btn" title="A turning video of this view, for talks">Video ▾</summary>
-      <div class="viewpanel" style="width:280px">
+        </div>
+        <div class="extab" data-tab="model" hidden>
+        <div class="seg" role="radiogroup" aria-label="3D format">
+          <input type="radio" name="mdFmt" id="mdStl" value="stl" checked><label for="mdStl">STL</label>
+          <input type="radio" name="mdFmt" id="mdGlb" value="glb"><label for="mdGlb">GLB</label>
+          <input type="radio" name="mdFmt" id="mdUsdz" value="usdz"><label for="mdUsdz">USDZ</label>
+        </div>
+        <label class="field"><span>Longest side</span><span class="row"><input id="mdSize" type="number" min="1" max="2000" value="100" style="width:72px"> <span id="mdUnit">mm</span></span></label>
+        <label class="check"><input type="checkbox" id="mdEdges" checked> Outlines as thin rods</label>
+        <div class="hint" id="mdHint"></div>
+        <button class="btn primary" id="mdSave" style="justify-content:center">Save 3D model</button>
+        </div>
+        <div class="extab" data-tab="video" hidden>
         <div class="seg" role="radiogroup" aria-label="Motion">
           <input type="radio" name="vdMotion" id="vdSpin" value="spin" checked><label for="vdSpin">Spin</label>
           <input type="radio" name="vdMotion" id="vdRock" value="rock"><label for="vdRock">Rock</label>
@@ -410,46 +455,15 @@
         <label class="field"><span>Turn (degrees)</span><input id="vdDeg" type="number" min="5" max="1080" step="5" value="360" style="width:72px"></label>
         <label class="field"><span>Length (s)</span><input id="vdSec" type="number" min="1" max="120" value="8" style="width:72px"></label>
         <label class="field"><span>Size</span><select id="vdRes"><option value="1280x720">1280 × 720</option><option value="1920x1080" selected>1920 × 1080</option><option value="3840x2160">3840 × 2160</option><option value="1080x1080">1080 × 1080</option></select></label>
-        <label class="check"><input type="checkbox" id="vdLabels" checked> Labels (as set in Image ▾)</label>
+        <label class="check"><input type="checkbox" id="vdLabels" checked> Labels (as set in Look ▸ Labels)</label>
         <label class="field"><span>Label size (slide pt)</span><input id="vdPt" type="number" min="6" max="60" value="16" style="width:72px"></label>
         <div class="row" style="gap:6px"><button class="btn" id="vdPlay">Preview</button><button class="btn primary" id="vdRec">Record MP4</button><button class="btn" id="vdStop">Stop</button></div>
         <div class="hint">Turns about the view's vertical axis, through the centre of the view. Spin loops seamlessly; Rock swings back and forth. Set up the view, look and labels first; a cluster cut away at the front shows its open side as it turns (Tiles → Cluster).</div>
+        </div>
       </div>
     </details>
     <button class="btn" id="addPanel" title="Add this view to the figure as the next panel"><svg class="ic" viewBox="0 0 24 24"><path d="M3 4h8v8H3z M13 4h8v8h-8z M3 14h8v6H3z M17 14v6 M14 17h6"/></svg>Add to figure</button>
     <button class="btn" id="openFigure" title="Arrange panels into a figure for a paper or a slide">Figure<span class="count" id="figCount"></span></button>
-    <details class="viewmenu" id="fileMenu">
-      <summary class="btn" title="Open and save files">File ▾</summary>
-      <div class="viewpanel menu" role="menu">
-        <button class="mitem" id="mOpenCif">Open CIF…<small>a crystal structure, any space group</small></button>
-        <button class="mitem" id="mOpenScene">Open tiling…<small>a scene.json made by the engine</small></button>
-        <button class="mitem" id="mOpenProject">Open project…<small>a .moftiler.json saved here: everything as you left it</small></button>
-        <input type="file" id="projFile" accept=".json" hidden>
-        <hr>
-        <button class="mitem" id="mSaveProject">Save project<small>structure, tiling, settings, look, view and figure in one file</small></button>
-        <button class="mitem" id="mSaveCif" aria-disabled="true">Save cleaned CIF<small>P1, with your edits listed at the top</small></button>
-      </div>
-    </details>
-    <details class="viewmenu" id="viewMenu">
-      <summary class="btn" title="What the view shows">View ▾</summary>
-      <div class="viewpanel">
-        <label class="check atoms-only"><input type="checkbox" id="vShowH"> Hydrogens</label>
-        <label class="check atoms-only"><input type="checkbox" id="vShowCell" checked> Cell edges</label>
-        <label class="field"><span>Background</span><input id="background" type="color" value="#ffffff"></label>
-        <hr>
-        <label class="field"><span>Check colours as</span><select id="vSee"><option value="">Normal vision</option><option value="deuter">Deuteranopia (green-blind)</option><option value="protan">Protanopia (red-blind)</option><option value="tritan">Tritanopia (blue-blind)</option><option value="grey">Greyscale (print)</option></select></label>
-        <hr>
-        <label class="check"><input type="checkbox" id="vOrtho"> Orthographic (no perspective)</label>
-        <label class="check"><input type="checkbox" id="vSection"> Section (cut away part of the view)</label>
-        <label class="field"><span>Cut</span><select id="vSecDir"><option value="view">Facing me (front part)</option><option value="hkl">Along a plane (hkl)</option></select></label>
-        <label class="field" id="vSecHklRow" hidden><span>(h k l)</span><input id="vSecHkl" type="text" value="1 1 1" style="width:72px"></label>
-        <label class="field"><span>Depth</span><input id="vSecDepth" type="range" min="-1" max="1" step="0.02" value="0"></label>
-        <label class="check"><input type="checkbox" id="vLock"> Lock direction and scale</label>
-        <div class="hint">Orthographic: parallel lines stay parallel and scale bars are exact. Lock: the next structures, tilings or crystals are drawn from the same direction at the same scale, so panels compare directly.</div>
-        <hr>
-        <label class="field"><span>Theme</span><select id="theme"><option value="">Follow the computer</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
-      </div>
-    </details>
   </div>
   <!-- ===== tools (atoms) -->
   <div class="toolbar tools tiles-only" role="toolbar" aria-label="Tile tools">

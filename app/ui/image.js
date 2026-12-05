@@ -62,7 +62,7 @@ document.querySelectorAll('input[name=imgUnit]').forEach(r => (r.onchange = () =
   const w = toPx(+$('imgW').value, lastUnit), h = toPx(+$('imgH').value, lastUnit);
   lastUnit = unit(); $('imgW').value = roundU(fromPx(w)); $('imgH').value = roundU(fromPx(h)); imgInfo();
 }));
-$('imageMenu').addEventListener('toggle', () => { if ($('imageMenu').open && $('imgLock').checked) { $('imgH').value = roundU(+$('imgW').value / viewAspect()); imgInfo(); } });
+$('exportMenu').addEventListener('toggle', () => { if ($('exportMenu').open && $('imgLock').checked) { $('imgH').value = roundU(+$('imgW').value / viewAspect()); imgInfo(); } });
 try {
   const saved = JSON.parse(localStorage.getItem('mofTiler.image') || 'null');
   if (saved) {
@@ -90,7 +90,6 @@ export function withDpi(dataUrl, dpi) {
 const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
 function crc32(bytes) { let c = 0xffffffff; for (const b of bytes) c = CRC[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
 $('png').onclick = () => exportView(imgFormat());
-$('background').oninput = () => setLook({ background: $('background').value, transparent: false });
 $('theme').onchange = () => {
   const t = $('theme').value;
   if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;

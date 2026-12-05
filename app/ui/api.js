@@ -6,7 +6,7 @@ import { $, S, fileOut, idle, nextFrame, v } from './core.js';
 import { apiCages, drawCrystal, drawSurface, growthVideoFile, openSurface, setCrystalModel } from './crystal.js';
 import { capturePanel, fig, figCount, figUI } from './figurePanel.js';
 import { withDpi } from './image.js';
-import { LBL_IDS, labelOpts, saveLabels, viewFile } from './labels.js';
+import { LBL_IDS, labelOpts, modelFile, saveLabels, viewFile } from './labels.js';
 import { syncLookUI } from './lookPanel.js';
 import { methodsText } from './methods.js';
 import { setMode } from './modes.js';
@@ -37,6 +37,7 @@ window.mofTilerAPI = {
   look({finish, bg, palette, background, text, outline, ...})       (look.js LOOK keys)
   labels({legend, faces, scale, axes, fontPt, legendPos:'tr'|'tl'|'br'|'bl'})
   picture(fmt='png'|'svg'|'pdf', {w, h, dpi, vector, transparent}) -> {name, type, bytes, base64}
+  model(fmt='stl'|'glb'|'usdz', {size, edges}) -> 3D file (size: mm for STL, cm otherwise)
   figure.set({target, width, columns, gap, aspect, letters, letterPt, letterPos, fontPt, captions, title, background, labels})
   figure.targets()                          (sync) journal and slide sizes
   figure.add({caption, render:'vector'|'image'}) -> panel index
@@ -115,6 +116,7 @@ window.mofTilerAPI = {
     if (o.fontPt) $('lbPt').value = o.fontPt; if (o.legendPos) $('lbPos').value = o.legendPos;
     saveLabels(); return labelOpts();
   },
+  async model(fmt = 'stl', o = {}) { await idle(); return fileOut(await modelFile(fmt, o)); },
   async picture(fmt = 'png', o = {}) { await idle(); return fileOut(await viewFile(fmt, o)); },
   figure: {
     set(o = {}) { if (o.target) fig.setTarget(o.target); const { target, labels, ...rest } = o; Object.assign(fig.o, rest); if (labels) Object.assign(fig.o.labels, labels); figUI.refresh(); return { ...fig.o }; },

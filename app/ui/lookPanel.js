@@ -19,7 +19,7 @@ export function syncLookUI() {
   document.querySelectorAll('input[name=bg]').forEach(r => (r.checked = r.value === LOOK.bg));
   for (const [id, k] of Object.entries(LOOK_SLIDERS)) $(id).value = LOOK[k] ?? 0;
   $('lkDir').value = LOOK.lightDir.join(',');
-  $('lkBg').value = LOOK.background; $('background').value = LOOK.background;
+  $('lkBg').value = LOOK.background;
   $('lkText').value = LOOK.text; $('lkOutline').value = LOOK.outline; $('lkCell').value = LOOK.cellLines;
   $('lkPalette').value = LOOK.palette; showSwatches();
 }

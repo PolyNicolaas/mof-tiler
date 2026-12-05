@@ -123,10 +123,10 @@ async function previewTurntable(o) {
   } finally { tt.restore(); }
 }
 const vidName = o => `${exportBase()}-${o.motion === 'rock' ? 'rock' : 'turntable'}.mp4`;
-$('vdPlay').onclick = () => { $('videoMenu').open = false; previewTurntable(videoOptions()); };
+$('vdPlay').onclick = () => { $('exportMenu').open = false; previewTurntable(videoOptions()); };
 $('vdStop').onclick = () => (vidStop = true);
 $('vdRec').onclick = async () => {
-  $('videoMenu').open = false;
+  $('exportMenu').open = false;
   const o = videoOptions();
   try { const blob = await recordTurntable(o); download(blob, vidName(o), 'video/mp4'); toast(`Saved ${vidName(o)}`); }
   catch (err) { toast('Could not record: ' + err.message, 6000); }
