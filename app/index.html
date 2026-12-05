@@ -63,6 +63,7 @@
         <span class="step-sep tiles-only"></span>
         <!-- crystal -->
         <button class="step crystal-only" data-step="faces" title="Growth faces and their rates"><svg class="ic" viewBox="0 0 24 24"><path d="M12 2l8 6-3 12H7L4 8z M4 8h16 M12 2v6 M7 20l5-12 5 12"/></svg><span class="cap">Faces</span></button>
+        <button class="step crystal-only" data-step="surface" title="The atoms and broken bonds at one face"><svg class="ic" viewBox="0 0 24 24"><path d="M3 15l9-4 9 4-9 4z M6 13.7V9 M12 11V6 M18 13.7V9"/><circle cx="6" cy="8" r="1.4"/><circle cx="12" cy="5" r="1.4"/><circle cx="18" cy="8" r="1.4"/></svg><span class="cap">Surface</span></button>
         <button class="step crystal-only" data-step="grow" title="A video of the crystal growing, from a nucleus to microns"><svg class="ic" viewBox="0 0 24 24"><path d="M4 5h12v14H4z M16 9l5-3v12l-5-3"/></svg><span class="cap">Grow</span></button>
         <button class="step crystal-only" data-step="cstyle" title="How the crystal is drawn"><svg class="ic" viewBox="0 0 24 24"><path d="M15.5 3.5l5 5L9 20H4v-5z M13 6l5 5"/></svg><span class="cap">Style</span></button>
         <span class="step-sep"></span>
@@ -249,6 +250,23 @@
           <label class="check"><input type="checkbox" id="cryAll"> List all families, not only the slowest 12</label>
         </section>
       </div>
+      <div class="page" data-page="surface">
+        <section class="card"><h3>Face <span id="sfFace" class="mono"></span></h3>
+          <label class="stack"><span>Face family</span><select id="sfFam"></select></label>
+          <label class="stack"><span>Termination</span><select id="sfTerm"></select></label>
+          <div class="hint" id="sfNote">Needs the atoms: open a CIF in Atoms first. Nodes and linkers are kept whole; the surface breaks metal–ligand bonds.</div>
+        </section>
+        <section class="card"><h3>Slab</h3>
+          <label class="field"><span>Depth (Å)</span><input id="sfDepth" type="range" min="4" max="60" step="1" value="16"></label>
+          <label class="field"><span>Width (Å)</span><input id="sfWidth" type="range" min="15" max="160" step="5" value="50"></label>
+          <label class="check"><input type="checkbox" id="sfPlane" checked> Show the surface plane</label>
+          <label class="check"><input type="checkbox" id="sfHalo" checked> Highlight exposed atoms</label>
+          <label class="check"><input type="checkbox" id="sfH"> Hydrogens</label>
+          <label class="field"><span>Broken bonds</span><input id="sfCut" type="color" value="#d81bd8"></label>
+          <div class="row" style="gap:6px"><button class="btn mini" id="sfTop">Top</button><button class="btn mini" id="sfSide">Side</button><button class="btn mini" id="sfTilt">Tilted</button><button class="btn mini" id="sfBack">Back to shape</button></div>
+        </section>
+        <section class="card"><h3>Surface chemistry</h3><div id="sfChem" class="hint">–</div></section>
+      </div>
       <div class="page" data-page="grow">
         <section class="card"><h3>Growth</h3>
           <label class="field"><span>Nucleus (unit cells across)</span><input id="grStart" type="number" min="0.5" max="10" step="0.5" value="1"></label>
@@ -263,6 +281,8 @@
           <label class="field"><span>New rate <span id="grMultV" class="hint">×0.50</span></span><input id="grMult" type="range" min="-1" max="1" step="0.02" value="-0.3"></label>
         </section>
         <section class="card"><h3>Video</h3>
+          <label class="field"><span>Camera orbit (degrees)</span><input id="grOrbit" type="number" min="0" max="1080" step="15" value="0"></label>
+          <label class="field"><span>Up-and-down sweep (degrees)</span><input id="grBob" type="number" min="0" max="60" step="5" value="0"></label>
           <label class="field"><span>Length (s)</span><input id="grSec" type="number" min="2" max="60" value="12"></label>
           <label class="field"><span>Size</span><select id="grRes"><option value="1280x720">1280 × 720</option><option value="1920x1080" selected>1920 × 1080</option><option value="3840x2160">3840 × 2160</option><option value="1080x1080">1080 × 1080</option></select></label>
           <div class="row" style="gap:6px"><button class="btn" id="grPlay">Preview</button><button class="btn primary" id="grRec">Record video</button><button class="btn" id="grStop" disabled>Stop</button></div>

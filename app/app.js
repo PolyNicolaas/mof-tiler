@@ -4,6 +4,7 @@ import { readCIF, Structure } from './structure.js';
 import { element } from './elements.js';
 import { faceFamilies, defaultRates, wulffShape } from './morphology.js';
 import { Growth, scaleBar } from './growth.js';
+import { buildingUnits, terminations, buildSlab, slabGroup } from './surface.js';
 import { LOOK, LOOK_DEFAULTS, setLook, onLook, restoreLook, PALETTES, PALETTE_NAMES, paletteColors } from './look.js';
 restoreLook();
 
@@ -58,7 +59,7 @@ const labelList = (l, n = 8) => l.slice(0, n).join(', ') + (l.length > n ? ` …
 const TITLES = {
   open: ['Open', 'a CIF'], clean: ['Clean up', 'you decide every change'], size: ['Size', 'unit cells'],
   atoms: ['Atoms', 'how they are drawn'], colors: ['Colours', 'by element'], export: ['Export', ''],
-  faces: ['Faces', 'growth rates'], cstyle: ['Style', 'crystal'], grow: ['Grow', 'a video'], look: ['Look', 'colours, sheen, light'],
+  faces: ['Faces', 'growth rates'], cstyle: ['Style', 'crystal'], grow: ['Grow', 'a video'], look: ['Look', 'colours, sheen, light'], surface: ['Surface', 'chemistry of a face'],
   scene: ['Tiling', 'from the engine'], types: ['Tiles', 'kinds of tile'], cluster: ['Cluster', 'what is shown'],
   style: ['Style', 'tiles and outlines'], texport: ['Export', ''],
   nscene: ['Open', 'a scene made from a CIF'], ndraw: ['Net', 'how it is drawn'], ncompare: ['Compare', 'structure and reference'],
@@ -674,8 +675,10 @@ function renderFamilies() {
       const f = cry.families[i];
       const row = document.createElement('div'); row.className = 'fam'; row.dataset.i = i;
       row.innerHTML = `<input type="color" value="${cry.colors[i]}"><span class="lab" title="${f.members.length} faces; effective spacing d = ${f.d.toFixed(2)} Å${f.n > 1 ? ` (reflection ${f.hkl.map(x => f.n * x).join(' ')}: the space group thins the planes ${f.n}-fold)` : ''}">${f.label} <span class="hint">×${f.members.length}</span></span>` +
-        `<input type="range" min="-1" max="1" step="0.02" value="${Math.log10(cry.mult[i])}" title="Relative growth rate"><span class="pct"></span>`;
+        `<input type="range" min="-1" max="1" step="0.02" value="${Math.log10(cry.mult[i])}" title="Relative growth rate"><span class="pct"></span>` +
+        `<button class="btn mini sfbtn" title="Show the atoms at this face">⊥</button>`;
       const [col, rate] = row.querySelectorAll('input');
+      row.querySelector('.sfbtn').onclick = () => openSurface(i);
       col.oninput = () => { cry.colors[i] = col.value; drawCrystal(); };
       rate.oninput = () => { cry.mult[i] = Math.pow(10, +rate.value); drawCrystal(); };
       rate.ondblclick = () => { cry.mult[i] = 1; rate.value = 0; drawCrystal(); };
@@ -774,7 +777,8 @@ window.mofTilerGrowth = {
 
 function growthOptions() {
   const [w, h] = $('grRes').value.split('x').map(Number);
-  const o = { startCells: +$('grStart').value, endSize: +$('grEnd').value, seconds: +$('grSec').value, fps: 30 };
+  const o = { startCells: +$('grStart').value, endSize: +$('grEnd').value, seconds: +$('grSec').value, fps: 30,
+    orbit: +$('grOrbit').value, bob: +$('grBob').value };
   if ($('grChange').checked && $('grFam').value !== '') {
     o.changeAt = +$('grAt').value * 10;
     o.changeRates = { [cry.families[+$('grFam').value].label]: Math.pow(10, +$('grMult').value) * cry.mult[+$('grFam').value] };
@@ -927,3 +931,65 @@ $('lkLoad').onchange = async e => { const o = JSON.parse(await e.target.files[0]
 $('lkReset').onclick = () => { setLook({ ...LOOK_DEFAULTS }); syncLookUI(); };
 $('grBrick').oninput = () => { if (growth) growth.o.cellColor = $('grBrick').value; };
 syncLookUI();
+
+
+// ------------------------------------------------------------ surface chemistry of a face
+let surf = null;            // { fam, h, terms, termIndex, bu, stKey, view }
+const setStep = step => { if (openStep !== step) openPanel(step); };
+function openSurface(fam) {
+  if (!st) { toast('The surface view needs the atoms: open the CIF in Atoms first.', 6000); return; }
+  setStep('surface');
+  fillSurfaceFamilies(fam);
+  surfaceFace(fam);
+}
+function fillSurfaceFamilies(fam) {
+  const sel = $('sfFam'); sel.innerHTML = '';
+  for (const i of cry.order.slice(0, 12)) sel.add(new Option(cry.families[i].label, i));
+  if (fam != null) sel.value = fam;
+}
+function surfaceFace(fam) {
+  withBusy('Cutting the surface', async () => {
+    await nextFrame();
+    const key = st.name + ':' + st.atoms.length + ':' + st.bonds.length;
+    if (!surf || surf.stKey !== key) surf = { stKey: key, bu: buildingUnits(st), view: 'tilt' };
+    const f = cry.families[fam];
+    // the structure's own cell (the atoms' frame); Miller indices are the same lattice
+    surf.fam = fam; surf.h = f.hkl;
+    surf.terms = terminations(st, surf.h, surf.bu);
+    surf.termIndex = 0;
+    $('sfFace').textContent = f.label;
+    const ts = $('sfTerm'); ts.innerHTML = '';
+    surf.terms.forEach((t, k) => ts.add(new Option(`${t.label} · ${(t.metalPerNm2 + t.ligandPerNm2).toFixed(1)} bonds/nm²`, k)));
+    drawSurface(true);
+  });
+}
+function drawSurface(resetCamera = false) {
+  if (!surf || !surf.terms?.length) return;
+  const t = surf.terms[surf.termIndex];
+  const depth = +$('sfDepth').value, width = +$('sfWidth').value;
+  const slab = buildSlab(st, surf.h, t.z, { depth, width, showH: $('sfH').checked, bu: surf.bu });
+  surf.slab = slab;
+  const g = slabGroup(slab, { colors: elementColors, plane: $('sfPlane').checked, highlight: $('sfHalo').checked, cutColor: $('sfCut').value });
+  g.position.y = depth / 2;               // centre the slab on the view target
+  const dirs = { top: [0, 1, 0.0001], side: [0, 0.02, 1], tilt: [0.35, 0.75, 1] };
+  v.showGroup(g, { dir: dirs[surf.view], radius: Math.hypot(width / 2, depth / 2) * 0.95, resetCamera });
+  // chemistry summary
+  const rows = slab.cuts.map(c => `<tr><td>${c.pair}</td><td style="text-align:right">${c.perNm2.toFixed(2)}</td></tr>`).join('');
+  const ex = [...slab.exposed].map(([e, n]) => `${e} ${n}`).join(', ');
+  $('sfChem').innerHTML = `<b>${t.label}</b><br>Broken bonds per nm² of surface:` +
+    `<table style="width:100%;margin:4px 0">${rows}<tr><td><b>total</b></td><td style="text-align:right"><b>${slab.totalPerNm2.toFixed(2)}</b></td></tr></table>` +
+    `Exposed atoms in this slab (haloed): ${ex || 'none'}.<br>Open metal sites: ${t.metalPerNm2.toFixed(2)} bonds/nm²; dangling linker ends: ${t.ligandPerNm2.toFixed(2)} bonds/nm². ` +
+    `These are where solvent, modulators or capping agents bind.`;
+  $('chip').hidden = false;
+  $('chip').textContent = `${cry.name} · ${cry.families[surf.fam].label} surface · ${t.label}`;
+}
+$('sfFam').onchange = () => surfaceFace(+$('sfFam').value);
+$('sfTerm').onchange = () => { surf.termIndex = +$('sfTerm').value; drawSurface(); };
+['sfDepth', 'sfWidth'].forEach(id => ($(id).onchange = () => withBusy('Cutting the surface', async () => { await nextFrame(); drawSurface(true); })));
+['sfPlane', 'sfHalo', 'sfH'].forEach(id => ($(id).onchange = () => drawSurface()));
+$('sfCut').oninput = () => drawSurface();
+$('sfTop').onclick = () => { surf.view = 'top'; drawSurface(true); };
+$('sfSide').onclick = () => { surf.view = 'side'; drawSurface(true); };
+$('sfTilt').onclick = () => { surf.view = 'tilt'; drawSurface(true); };
+$('sfBack').onclick = () => { setStep('faces'); drawCrystal(true); };
+window.mofTilerSurface = { open: fam => openSurface(fam), term: k => { surf.termIndex = k; $('sfTerm').value = k; drawSurface(); }, view: w => { surf.view = w; drawSurface(true); }, info: () => surf && { terms: surf.terms, cuts: surf.slab?.cuts, exposed: surf.slab && [...surf.slab.exposed] } };

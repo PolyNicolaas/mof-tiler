@@ -394,6 +394,25 @@ export class Viewer {
     this.build(true);
   }
 
+  // ---------------------------------------------------------------- any prepared group
+  // dir: camera direction (from the target); radius: bounding radius to frame
+  showGroup(group, { dir = [0, 0.6, 1], radius = 10, resetCamera = true } = {}) {
+    this.mode = 'crystal'; this.split = false;
+    this.group.clear(); this.lineMaterials = [];
+    this.group.add(group);
+    applyLighting(this);
+    if (resetCamera) {
+      const d = new THREE.Vector3(...dir).normalize();
+      const dist = radius / Math.tan((this.camera.fov / 2) * Math.PI / 180) * 1.1;
+      this.controls.target.set(0, 0, 0);
+      this.camera.position.copy(d.multiplyScalar(dist));
+      this.camera.up.set(0, 1, 0);
+      this.camera.near = dist / 100; this.camera.far = dist * 100; this.camera.updateProjectionMatrix();
+      this.controls.update();
+    }
+    this.render();
+  }
+
   // ---------------------------------------------------------------- crystal shape
   // shape: from morphology.wulffShape; colors: per family; opts: {edgeWidth, edgeColor,
   // material, view: [x,y,z] Cartesian view direction}

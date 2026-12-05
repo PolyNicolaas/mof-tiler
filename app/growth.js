@@ -23,7 +23,9 @@ export const GROWTH_DEFAULTS = {
   cellsUpTo: 40,          // unit-cell blocks up to this many cells across
   fade: 0.25,             // cross-fade width, in decades of size
   change: null,           // { atSize: Angstrom, mult: [...] }: new rate multipliers from that size on
-  view: [1, 0.8, 1.6],    // Cartesian view direction
+  view: [1, 0.8, 1.6],    // Cartesian view direction (at the start)
+  orbit: 0,               // degrees the camera turns round the crystal over the video
+  bob: 0,                 // degrees of up-and-down sweep (one cycle over the video)
   fill: 0.62,             // fraction of the frame height the crystal fills
   colors: null,           // per family (polyhedron)
   cellColor: '#9ab7d8',
@@ -116,6 +118,15 @@ export class Growth {
     v.group.add(extra);
     // camera: fixed direction, distance so the crystal fills the frame
     const dir = new THREE.Vector3(...this.o.view).normalize();
+    // orbit: turn the view direction about the vertical screen axis, eased in and out
+    const u = this.frames > 1 ? k / (this.frames - 1) : 0;
+    if (this.o.orbit || this.o.bob) {
+      const ease = x => 0.5 - 0.5 * Math.cos(Math.PI * x);
+      const up = new THREE.Vector3(0, 1, 0);
+      dir.applyAxisAngle(up, THREE.MathUtils.degToRad(this.o.orbit * ease(u)));
+      const side = new THREE.Vector3().crossVectors(up, dir).normalize();
+      dir.applyAxisAngle(side, THREE.MathUtils.degToRad(this.o.bob * Math.sin(2 * Math.PI * u)));
+    }
     // frame the crystal, and while unit cells are drawn at least one whole cell
     const cellR = 0.5 * Math.hypot(...[0, 1, 2].map(k => this.cry.cell[0][k] + this.cry.cell[1][k] + this.cry.cell[2][k]));
     const R = w.cells > 0.003 ? Math.max(size / 2, cellR) : size / 2;

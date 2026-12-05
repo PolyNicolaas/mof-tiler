@@ -33,6 +33,24 @@ the crystal growing from a nucleus to microns.
    scale with a scale bar, showing the cages of the natural tiling (small sizes), the
    unit cells (up to ~40 cells across), then the faceted crystal.
 
+## Surface chemistry of a face (Surface step)
+
+From the atoms of a CIF: the structure is split into building units by removing
+metal-ligand bonds (carbon-containing pieces are linkers; metal clusters keep their oxo,
+hydroxo and aqua groups as nodes; unbonded atoms are left out). A face (hkl) is placed so
+that whole units lie below it (a unit belongs to the crystal if its centre does); only
+bonds between units, i.e. metal-ligand coordination bonds, are broken. Every distinct
+termination is listed with what it exposes per nm^2 of surface:
+
+- *nodes on top*: open metal sites (bonds a surface node has lost),
+- *linkers on top*: dangling linker ends (bonds a surface linker has lost).
+
+The slab is drawn with broken bonds as stubs and exposed atoms haloed, viewed from the
+top, side or tilted. These sites are where solvent, modulators and capping agents bind,
+which is the chemical meaning of a face's growth rate.
+
+UiO-66: {111} 6.4 and {100} 7.4 broken Zr-O bonds per nm^2 (either termination).
+
 ## Checks
 
 | structure | model | predicted | known habit |
@@ -58,6 +76,10 @@ knowledge is put in. Growth assumes constant (or piecewise constant) rates per f
 no ripening, twinning or intergrowth.
 
 ## Making a video
+
+Options include a camera orbit round the crystal (degrees over the video) and a gentle
+up-and-down sweep.
+
 
 - In the app: Crystal mode -> Grow -> Record video (MP4 of exactly the set length, via
   WebCodecs; Chrome or Safari 16.4+).

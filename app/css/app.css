@@ -163,7 +163,7 @@ body[data-mode="net"] .chip { display: none; }
 
 .type .tshell { width: 3.4em; padding: 2px 4px; font: inherit; font-size: 0.85em; }
 
-.fam { display: grid; grid-template-columns: 22px 1fr 92px 38px; align-items: center; gap: 6px; font-size: 0.85em; }
+.fam { display: grid; grid-template-columns: 22px 1fr 92px 38px 26px; align-items: center; gap: 6px; font-size: 0.85em; }
 .fam input[type=color] { width: 22px; height: 18px; padding: 0; border: 0; }
 .fam input[type=range] { width: 92px; }
 .fam .lab { font-family: var(--mono, monospace); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -173,3 +173,7 @@ body[data-mode="net"] .chip { display: none; }
 .seg.wrap { grid-auto-flow: row; grid-template-columns: repeat(3, 1fr); }
 .swatches { display: flex; gap: 3px; margin: 4px 0 8px; }
 .swatches span { width: 18px; height: 18px; border-radius: 3px; border: 1px solid rgba(0,0,0,.15); }
+.fam .sfbtn { padding: 0 4px; min-width: 0; }
+.stack { display: grid; gap: 3px; margin: 6px 0; font-size: 0.9em; }
+.stack select { width: 100%; min-width: 0; }
+#sfChem table td { padding: 1px 0; }
