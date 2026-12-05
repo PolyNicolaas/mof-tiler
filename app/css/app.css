@@ -167,7 +167,7 @@ body[data-mode="net"] .chip { display: none; }
 .fam input[type=color] { width: 22px; height: 18px; padding: 0; border: 0; }
 .fam input[type=range] { width: 92px; }
 .fam .lab { font-family: var(--mono, monospace); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fam .pct { text-align: right; color: var(--muted, #666); }
+.fam .pct { text-align: right; color: var(--muted); }
 .fam.absent .lab, .fam.absent .pct { opacity: 0.45; }
 
 .seg.wrap { grid-auto-flow: row; grid-template-columns: repeat(3, 1fr); }
@@ -177,3 +177,26 @@ body[data-mode="net"] .chip { display: none; }
 .stack { display: grid; gap: 3px; margin: 6px 0; font-size: 0.9em; }
 .stack select { width: 100%; min-width: 0; }
 #sfChem table td { padding: 1px 0; }
+
+/* ---- labels over the view (legend, face indices, scale bar, axes) */
+.labels { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.labels svg { width: 100%; height: 100%; display: block; }
+.lbl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; }
+.toolbar .count:not(:empty) { margin-left: 6px; font: 600 11px/1 var(--font-mono); background: var(--accent); color: #fff; border-radius: 9px; padding: 3px 6px; }
+
+/* ---- figure composer */
+.figure { position: fixed; inset: 0; z-index: 200; background: var(--paper); color: var(--ink); display: grid; grid-template-rows: auto 1fr; }
+.figure[hidden] { display: none; }
+.fig-head { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--rule); background: var(--surface); }
+.fig-head h2 { margin: 0 8px 0 0; font-size: 18px; }
+.fig-head .spacer { flex: 1; }
+.fig-body { display: grid; grid-template-columns: 340px 1fr; min-height: 0; }
+.fig-side { overflow: auto; padding: 12px; display: grid; gap: 10px; align-content: start; border-right: 1px solid var(--rule); }
+.fig-preview { overflow: auto; padding: 24px; display: grid; place-items: start center; }
+.fig-preview svg { width: min(100%, 1100px); height: auto; background: repeating-conic-gradient(#e9ebef 0 25%, #fff 0 50%) 0 0 / 16px 16px; box-shadow: 0 2px 12px #0002; }
+.fig-empty { display: grid; gap: 6px; max-width: 420px; text-align: center; margin-top: 15vh; color: var(--muted); }
+.fg-panels { display: grid; gap: 8px; }
+.fg-panel { display: grid; grid-template-columns: 64px 1fr; gap: 8px; align-items: start; }
+.fg-panel img { width: 64px; height: 64px; object-fit: contain; background: #fff; border: 1px solid var(--rule); border-radius: 4px; }
+.fg-meta { display: grid; gap: 4px; min-width: 0; }
+.fg-meta input[type=text] { width: 100%; }

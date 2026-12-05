@@ -20,6 +20,7 @@
 <div class="stage">
   <div class="canvas-box">
     <div id="view"></div>
+    <div class="labels" id="labels" aria-hidden="true"></div>
     <div class="empty" id="empty">
       <b>Start with a crystal structure</b>
       <div class="row"><label class="btn primary" title="Open a CIF file"><svg class="ic" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z M15 3v4h4 M9 14l3-3 3 3 M12 11v7"/></svg>Open CIF… <input type="file" id="cif2" accept=".cif" hidden></label></div>
@@ -348,10 +349,27 @@
         <label class="field"><span>Resolution</span><span class="row"><input id="imgDpi" type="number" min="72" max="2400" step="1" value="300" style="width:64px"> dpi</span></label>
         <label class="check"><input id="imgLock" type="checkbox" checked> Keep the view's shape</label>
         <label class="check"><input id="imgTransparent" type="checkbox"> Transparent background</label>
+        <div class="seg" role="radiogroup" aria-label="File format">
+          <input type="radio" name="imgFmt" id="fPng" value="png" checked><label for="fPng">PNG</label>
+          <input type="radio" name="imgFmt" id="fSvg" value="svg"><label for="fSvg">SVG</label>
+          <input type="radio" name="imgFmt" id="fPdf" value="pdf"><label for="fPdf">PDF</label>
+        </div>
+        <label class="field" id="imgVecRow" hidden><span>3D view as</span><select id="imgVector"><option value="vector">Vector shapes</option><option value="image">Embedded image</option></select></label>
+        <hr>
+        <div class="lbl-grid">
+          <label class="check"><input type="checkbox" id="lbLegend"> Legend</label>
+          <label class="check"><input type="checkbox" id="lbFaces"> Face indices</label>
+          <label class="check"><input type="checkbox" id="lbScale"> Scale bar</label>
+          <label class="check"><input type="checkbox" id="lbAxes"> Cell axes</label>
+        </div>
+        <label class="field"><span>Label size (pt)</span><input id="lbPt" type="number" min="4" max="60" step="0.5" value="7" style="width:64px"></label>
+        <label class="field"><span>Legend at</span><select id="lbPos"><option value="tr">Top right</option><option value="tl">Top left</option><option value="br">Bottom right</option><option value="bl">Bottom left</option></select></label>
         <div class="hint mono" id="imgInfo"></div>
         <button class="btn primary" id="png" style="justify-content:center">Save PNG</button>
       </div>
     </details>
+    <button class="btn" id="addPanel" title="Add this view to the figure as the next panel"><svg class="ic" viewBox="0 0 24 24"><path d="M3 4h8v8H3z M13 4h8v8h-8z M3 14h8v6H3z M17 14v6 M14 17h6"/></svg>Add to figure</button>
+    <button class="btn" id="openFigure" title="Arrange panels into a figure for a paper or a slide">Figure<span class="count" id="figCount"></span></button>
     <details class="viewmenu" id="fileMenu">
       <summary class="btn" title="Open and save files">File ▾</summary>
       <div class="viewpanel menu" role="menu">
@@ -367,6 +385,10 @@
         <label class="check atoms-only"><input type="checkbox" id="vShowH"> Hydrogens</label>
         <label class="check atoms-only"><input type="checkbox" id="vShowCell" checked> Cell edges</label>
         <label class="field"><span>Background</span><input id="background" type="color" value="#ffffff"></label>
+        <hr>
+        <label class="check"><input type="checkbox" id="vOrtho"> Orthographic (no perspective)</label>
+        <label class="check"><input type="checkbox" id="vLock"> Lock direction and scale</label>
+        <div class="hint">Orthographic: parallel lines stay parallel and scale bars are exact. Lock: the next structures, tilings or crystals are drawn from the same direction at the same scale, so panels compare directly.</div>
         <hr>
         <label class="field"><span>Theme</span><select id="theme"><option value="">Follow the computer</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
       </div>
@@ -399,6 +421,7 @@
   </div>
 </div>
 
+<div class="figure" id="figure" hidden tabindex="-1" role="dialog" aria-label="Figure composer"></div>
 <script type="module" src="app.js"></script>
 </body>
 </html>

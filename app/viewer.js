@@ -13,6 +13,24 @@ import { LineMaterial } from './vendor/LineMaterial.js';
 import { RoomEnvironment } from './vendor/RoomEnvironment.js';
 import { buildStructure, ATOM_DEFAULTS } from './atomsView.js';
 import { buildNet, NET_DEFAULTS } from './netView.js';
+import { sceneToPrims } from './vector.js';
+
+// A camera that can draw with or without perspective. In orthographic mode the visible
+// height at the orbit target is the same as in perspective, so switching keeps the framing;
+// OrbitControls and the raycaster read the is*Camera flags and follow along.
+class ViewCamera extends THREE.PerspectiveCamera {
+  constructor(...a) { super(...a); this.ortho = false; this.targetRef = null; this.left = -1; this.right = 1; this.top = 1; this.bottom = -1; }
+  setOrtho(on) { this.ortho = on; this.isPerspectiveCamera = !on; this.isOrthographicCamera = on; this.updateProjectionMatrix(); }
+  updateProjectionMatrix() {
+    if (!this.ortho) return super.updateProjectionMatrix();
+    const dist = this.targetRef ? this.position.distanceTo(this.targetRef) : 10;
+    this.top = dist * Math.tan(this.fov * Math.PI / 360); this.bottom = -this.top;
+    this.right = this.top * this.aspect; this.left = -this.right;
+    const z = this.zoom;
+    this.projectionMatrix.makeOrthographic(this.left / z, this.right / z, this.top / z, this.bottom / z, this.near, this.far);
+    this.projectionMatrixInverse.copy(this.projectionMatrix).invert();
+  }
+}
 
 export const PALETTE = ['#2e9e45', '#f2e400', '#4b4b4b', '#c8102e', '#1f5fbf',
   '#ff8c00', '#8e44ad', '#00a6a6', '#e377c2', '#8c564b', '#bcbd22', '#7f7f7f'];
@@ -50,8 +68,10 @@ export class Viewer {
     this.renderer.setPixelRatio(window.devicePixelRatio || 1);
     container.appendChild(this.renderer.domElement);
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(30, 1, 0.01, 1e5);
+    this.camera = new ViewCamera(30, 1, 0.01, 1e5);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.camera.targetRef = this.controls.target;
+    this.lock = null;          // {dir, height}: keep the view direction and scale across structures
     this.controls.addEventListener('change', () => { if (this.split) this.followCamera(); this.render(); });
     // soft studio surroundings give the glossy highlights
     const pmrem = new THREE.PMREMGenerator(this.renderer);
@@ -67,7 +87,7 @@ export class Viewer {
     this.scene.add(this.group);
     // right-hand panel of the split (net) view: its own scene and a camera that follows the main one
     this.scene2 = new THREE.Scene();
-    this.camera2 = new THREE.PerspectiveCamera(30, 1, 0.01, 1e5);
+    this.camera2 = new ViewCamera(30, 1, 0.01, 1e5);
     this.ambient2 = new THREE.AmbientLight(0xffffff, 0.25); this.scene2.add(this.ambient2);
     const hl2 = this.hl2 = new THREE.DirectionalLight(0xffffff, 1.4); hl2.position.set(0.4, 0.6, 1);
     this.camera2.add(hl2); this.scene2.add(this.camera2);
@@ -209,6 +229,7 @@ export class Viewer {
       this.shownTiles.push(inst);
       const c = new THREE.Vector3(...tile.center).add(shift);
       const pos = [], nrm = [], seg = [];
+      const polys = [];
       for (const face of tile.faces) {
         const pts = face.map(p => new THREE.Vector3(...p).add(shift).sub(c).multiplyScalar(o.shrink).add(c));
         const fc = pts.reduce((a, b) => a.clone().add(b), new THREE.Vector3()).multiplyScalar(1 / pts.length);
@@ -220,6 +241,7 @@ export class Viewer {
         }
         fn.normalize();
         if (fn.dot(new THREE.Vector3().subVectors(fc, c)) < 0) fn.negate();
+        polys.push({ pts, n: fn.clone() });
         const span = Math.max(...pts.map(p => p.distanceTo(fc)));
         const apex = fc.clone().add(fn.clone().multiplyScalar(o.bulge * span));
         for (let k = 0; k < pts.length; k++) {
@@ -232,11 +254,12 @@ export class Viewer {
           seg.push(a.x, a.y, a.z, b.x, b.y, b.z);
         }
       }
-      if (!meshesByType.has(tile.type)) { meshesByType.set(tile.type, { pos: [], nrm: [], keys: [] }); linesByType.set(tile.type, []); }
+      if (!meshesByType.has(tile.type)) { meshesByType.set(tile.type, { pos: [], nrm: [], keys: [], polys: [] }); linesByType.set(tile.type, []); }
       const m = meshesByType.get(tile.type);
       for (let t = 0; t < pos.length / 9; t++) m.keys.push(key);
       for (let q = 0; q < pos.length; q++) m.pos.push(pos[q]);
       for (let q = 0; q < nrm.length; q++) m.nrm.push(nrm[q]);
+      for (const P of polys) m.polys.push(P);
       if (this.selectedTiles && this.selectedTiles.has(key)) {
         // a slightly larger copy of the tile, drawn on top in the accent colour
         for (let q = 0; q < pos.length; q += 3) {
@@ -255,6 +278,7 @@ export class Viewer {
       const mat = surface(o.colors[type] || '#cccccc', { side: THREE.DoubleSide, polygonOffset: true, opacity: o.tileOpacity });
       const mesh = new THREE.Mesh(g, mat);
       mesh.userData.tileKeys = m.keys;
+      mesh.userData.polys = m.polys;
       this.group.add(mesh); this.pickables.push(mesh);
       const lg = new LineSegmentsGeometry().setPositions(linesByType.get(type));
       // outlines fade faster than see-through tiles, or they dominate a fading cluster
@@ -262,7 +286,9 @@ export class Viewer {
       const lm = new LineMaterial({ color: LOOK.outline, linewidth: o.edgeWidth, resolution: new THREE.Vector2(w, h),
         transparent: see2, opacity: see2 ? Math.pow(o.tileOpacity, 2) : 1, depthWrite: !see2 });
       this.lineMaterials.push(lm);
-      this.group.add(new LineSegments2(lg, lm));
+      const ls = new LineSegments2(lg, lm); ls.userData.vectorSkip = true;
+      mesh.userData.outline = { color: LOOK.outline, width: o.edgeWidth, opacity: see2 ? Math.pow(o.tileOpacity, 2) : 1 };
+      this.group.add(ls);
     }
     if (o.showAtoms && this.structure && this.shownTiles.length) {
       // atoms of the structure inside the shown tiles' region (bounding sphere, and the front cut)
@@ -298,8 +324,9 @@ export class Viewer {
       const dist = Rv / Math.tan((this.camera.fov / 2) * Math.PI / 180) * 1.05;
       this.camera.position.copy(center).add((this.viewDir || new THREE.Vector3(0, 0, 1)).clone().multiplyScalar(dist));
       this.camera.near = dist / 100; this.camera.far = dist * 10;
-      this.camera.updateProjectionMatrix();
+      this.camera.zoom = 1; this.camera.updateProjectionMatrix();
       this.controls.update();
+      this.applyLock();
     }
     this.render();
   }
@@ -321,8 +348,9 @@ export class Viewer {
       const dist = radius / Math.tan((this.camera.fov / 2) * Math.PI / 180) * 1.1;
       this.camera.position.copy(center).add(new THREE.Vector3(0.3, 0.2, 1).normalize().multiplyScalar(dist));
       this.camera.near = dist / 200; this.camera.far = dist * 20;
-      this.camera.updateProjectionMatrix();
+      this.camera.zoom = 1; this.camera.updateProjectionMatrix();
       this.controls.update();
+      this.applyLock();
     }
     this.render();
   }
@@ -334,11 +362,12 @@ export class Viewer {
     const A = d.cell.map(v => new THREE.Vector3(...v));
     const v = A[0].clone().multiplyScalar(dir[0]).add(A[1].clone().multiplyScalar(dir[1])).add(A[2].clone().multiplyScalar(dir[2])).normalize();
     this.viewDir = v.clone();
+    this.explicitView = true;
     if (this.mode === 'net') { this.showNets(this.nets, {}, true); return; }
     if (this.mode === 'structure') {
       const dist = this.camera.position.distanceTo(this.controls.target);
       this.camera.position.copy(this.controls.target).add(v.multiplyScalar(dist));
-      this.controls.update(); this.render();
+      this.controls.update(); this.applyLock(); this.render();
     } else this.build(true);
   }
 
@@ -390,7 +419,7 @@ export class Viewer {
     }
     const v = cands[which % cands.length].clone().sub(c).normalize();
     if (kind === 'antiface') v.negate();
-    this.viewDir = v;
+    this.viewDir = v; this.explicitView = true;
     this.build(true);
   }
 
@@ -407,8 +436,9 @@ export class Viewer {
       this.controls.target.set(0, 0, 0);
       this.camera.position.copy(d.multiplyScalar(dist));
       this.camera.up.set(0, 1, 0);
-      this.camera.near = dist / 100; this.camera.far = dist * 100; this.camera.updateProjectionMatrix();
+      this.camera.near = dist / 100; this.camera.far = dist * 100; this.camera.zoom = 1; this.camera.updateProjectionMatrix();
       this.controls.update();
+      this.applyLock();
     }
     this.render();
   }
@@ -420,10 +450,11 @@ export class Viewer {
     this.mode = 'crystal'; this.split = false;
     this.group.clear(); this.lineMaterials = [];
     const o = { ...this.opts, ...opts };
-    const byFam = new Map();
+    const byFam = new Map(), polys = new Map();
     const seg = [];
     for (const f of shape.faces) {
-      if (!byFam.has(f.family)) byFam.set(f.family, []);
+      if (!byFam.has(f.family)) { byFam.set(f.family, []); polys.set(f.family, []); }
+      polys.get(f.family).push({ pts: f.polygon.map(p => p.clone()), n: f.normal.clone().normalize() });
       const P = f.polygon, c = P.reduce((a, v) => a.clone().add(v), new THREE.Vector3()).multiplyScalar(1 / P.length);
       const arr = byFam.get(f.family);
       for (let k = 0; k < P.length; k++) {
@@ -436,13 +467,17 @@ export class Viewer {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       g.computeVertexNormals();
-      this.group.add(new THREE.Mesh(g, surface(colors[fam] || '#cccccc', { side: THREE.DoubleSide, flatShading: true, polygonOffset: true })));
+      const mesh = new THREE.Mesh(g, surface(colors[fam] || '#cccccc', { side: THREE.DoubleSide, flatShading: true, polygonOffset: true }));
+      mesh.userData.polys = polys.get(fam);
+      mesh.userData.outline = { color: LOOK.outline, width: o.edgeWidth };
+      this.group.add(mesh);
     }
     const w = this.container.clientWidth || 800, h = this.container.clientHeight || 800;
     if (seg.length) {
       const lm = new LineMaterial({ color: LOOK.outline, linewidth: o.edgeWidth, resolution: new THREE.Vector2(w, h) });
       this.lineMaterials.push(lm);
-      this.group.add(new LineSegments2(new LineSegmentsGeometry().setPositions(seg), lm));
+      const ls = new LineSegments2(new LineSegmentsGeometry().setPositions(seg), lm); ls.userData.vectorSkip = true;
+      this.group.add(ls);
     }
     if (opts.extra) this.group.add(opts.extra);
     applyLighting(this);
@@ -452,8 +487,9 @@ export class Viewer {
       this.controls.target.set(0, 0, 0);
       const dist = R / Math.tan((this.camera.fov / 2) * Math.PI / 180) * 1.12;
       this.camera.position.copy(dir.multiplyScalar(dist));
-      this.camera.near = dist / 100; this.camera.far = dist * 100; this.camera.updateProjectionMatrix();
+      this.camera.near = dist / 100; this.camera.far = dist * 100; this.camera.zoom = 1; this.camera.updateProjectionMatrix();
       this.controls.update();
+      this.applyLock();
     }
     this.render();
   }
@@ -484,8 +520,9 @@ export class Viewer {
       const dist = left.radius / Math.tan(Math.min(vf, hf) / 2) * 1.05;
       const dir = (this.viewDir || new THREE.Vector3(0.3, 0.2, 1)).clone().normalize();
       this.camera.position.copy(left.center).add(dir.multiplyScalar(dist));
-      this.camera.near = dist / 200; this.camera.far = dist * 20; this.camera.updateProjectionMatrix();
+      this.camera.near = dist / 200; this.camera.far = dist * 20; this.camera.zoom = 1; this.camera.updateProjectionMatrix();
       this.controls.update();
+      this.applyLock();
     }
     this.followCamera();
     this.render();
@@ -500,10 +537,52 @@ export class Viewer {
     this.camera2.quaternion.copy(this.camera.quaternion);
     this.camera2.fov = this.camera.fov;
     this.camera2.near = this.camera.near * scale; this.camera2.far = this.camera.far * scale;
+    this.camera2.zoom = this.camera.zoom; this.camera2.targetRef = f.right.center;
+    if (this.camera2.ortho !== this.camera.ortho) this.camera2.setOrtho(this.camera.ortho);
+  }
+
+  // ---------------------------------------------------------------- projection and view lock
+  setOrtho(on) {
+    const c = this.camera, t = this.controls.target;
+    if (!!on === c.ortho) return;
+    if (!on && c.zoom !== 1) {
+      // keep the apparent size: trade the zoom for distance
+      c.position.copy(t).add(c.position.clone().sub(t).multiplyScalar(1 / c.zoom));
+    }
+    c.zoom = 1; c.setOrtho(!!on);
+    if (this.split) this.followCamera();
+    this.controls.update(); this.render();
+  }
+  // height of the view at the orbit target, in scene units (Angstrom for structures)
+  visibleHeight() {
+    const c = this.camera;
+    return 2 * c.position.distanceTo(this.controls.target) * Math.tan(c.fov * Math.PI / 360) / c.zoom;
+  }
+  // keep this direction and scale for every structure drawn next (until unlocked)
+  lockView(on) {
+    if (!on) { this.lock = null; return; }
+    const dir = this.camera.position.clone().sub(this.controls.target).normalize();
+    this.lock = { dir, height: this.visibleHeight() };
+  }
+  applyLock() {
+    const L = this.lock; if (!L) return;
+    const c = this.camera, t = this.controls.target;
+    if (this.explicitView) {
+      // a view button was pressed: the new direction becomes the locked one
+      L.dir = c.position.clone().sub(t).normalize();
+      this.explicitView = false;
+    }
+    const dist = L.height / 2 / Math.tan(c.fov * Math.PI / 360);
+    c.zoom = 1;
+    c.position.copy(t).addScaledVector(L.dir, dist);
+    c.near = dist / 100; c.far = dist * 100; c.updateProjectionMatrix();
+    this.controls.update();
   }
 
   render() {
     const r = this.renderer;
+    if (this.camera.ortho) this.camera.updateProjectionMatrix();
+    if (this.onRender) try { this.onRender(); } catch (e) { console.warn(e); }
     if (!this.split) { r.setScissorTest(false); r.render(this.scene, this.camera); return; }
     const size = r.getDrawingBufferSize(new THREE.Vector2());
     const pr = r.getPixelRatio();
@@ -516,6 +595,40 @@ export class Viewer {
     this.camera2.aspect = half / h; this.camera2.updateProjectionMatrix();
     r.render(this.scene2, this.camera2);
     r.setScissorTest(false); r.setViewport(0, 0, w, h);
+  }
+
+  // ---------------------------------------------------------------- output framing
+  // The camera as it is for a picture of width x height: the same view, with the aspect of the
+  // output; a taller output widens the field of view so what fits on screen stays in the picture.
+  withOutputCamera(width, height, fn) {
+    const c = this.camera, w0 = this.container.clientWidth || 800, h0 = this.container.clientHeight || 800;
+    const half = this.split ? 0.5 : 1;
+    const old = { aspect: c.aspect, fov: c.fov };
+    c.aspect = width * half / height;
+    if (width / height < w0 / h0) c.fov = Math.atan(Math.tan(old.fov * Math.PI / 360) * (w0 / h0) / (width / height)) * 360 / Math.PI;
+    c.updateProjectionMatrix();
+    if (this.split) { this.followCamera(); this.camera2.aspect = c.aspect; this.camera2.updateProjectionMatrix(); }
+    try { return fn(); } finally {
+      c.aspect = old.aspect; c.fov = old.fov; c.updateProjectionMatrix();
+      if (this.split) this.followCamera();
+    }
+  }
+  // The view as vector shapes, in a frame as wide as the screen view (outline widths keep their
+  // screen size) with the aspect of width x height. info(project, view) runs with the same camera:
+  // project(Vector3) -> [x, y] in the frame (the left panel in the split view).
+  vectorize(width, height, info = null, { prims: wantPrims = true } = {}) {
+    const W = this.container.clientWidth || 800, H = W * height / width;
+    return this.withOutputCamera(width, height, () => {
+      const views = this.split
+        ? [{ scene: this.scene, camera: this.camera, rect: { x: 0, y: 0, w: W / 2, h: H } }, { scene: this.scene2, camera: this.camera2, rect: { x: W / 2, y: 0, w: W / 2, h: H } }]
+        : [{ scene: this.scene, camera: this.camera, rect: { x: 0, y: 0, w: W, h: H } }];
+      const prims = wantPrims ? sceneToPrims(views, W) : null;
+      const rect = views[0].rect, cam = this.camera;
+      cam.updateMatrixWorld(true);
+      const project = p => { const q = p.clone().project(cam); return [rect.x + (q.x + 1) / 2 * rect.w, rect.y + (1 - q.y) / 2 * rect.h]; };
+      const extra = info ? info(project, { rect, camera: cam, visibleHeight: 2 * cam.position.distanceTo(this.controls.target) * Math.tan(cam.fov * Math.PI / 360) / cam.zoom }) : null;
+      return { prims, W, H, extra };
+    });
   }
 
   // render at an exact size in pixels (the view is framed the same, with the aspect of the output)

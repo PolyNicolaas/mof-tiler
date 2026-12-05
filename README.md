@@ -19,7 +19,7 @@ natural tiling (mof-tiler engine) ──► scene.json / tiling.cgd ──► vi
 |---|---|---|
 | `engine/` | Julia package `MofTiler` | finds the natural tiling of a 3-periodic net (Blatov et al. 2007 rules), exports scenes and 3dt-compatible `.cgd` tilings |
 | `engine/js/embedJson.js` | Node.js helper for webGavrog | symmetric (Systre-style) embedding and space group |
-| `app/` | web app (same layout as Unbroken: step rail, settings panel, toolbars) | **Atoms**: open any CIF (symmetry expanded), find disorder groups, partial occupancy, clashes and loose molecules, and let *you* decide each change (keep / remove / select and delete, undo, edits listed in the cleaned CIF); ball-and-stick, sticks or space filling, hydrogens hidden by default, Jmol element colours, unit-cell repeats. **Tiles**: per-type colours, cluster shells, front cut, 3-fold/face views, glossy or matte; click cages to select, hide or isolate them (undo; saved in the style file with the camera). **Net**: the net found in the structure (vertices at the real building-unit centres, atoms faded behind) side by side with a reference drawing of the same net; linked rotation, click a vertex to find it in both, warns when the structure collapses to a different graph than the reported net. **Images**: presets for slides, journal columns, TOC graphics and posters, or any size in px/cm/in with a DPI written into the PNG. Slow steps run with a progress badge; CIF reading runs in a background worker |
+| `app/` | web app (same layout as Unbroken: step rail, settings panel, toolbars) | **Atoms**: open any CIF (symmetry expanded), find disorder groups, partial occupancy, clashes and loose molecules, and let *you* decide each change (keep / remove / select and delete, undo, edits listed in the cleaned CIF); ball-and-stick, sticks or space filling, hydrogens hidden by default, Jmol element colours, unit-cell repeats. **Tiles**: per-type colours, cluster shells, front cut, 3-fold/face views, glossy or matte; click cages to select, hide or isolate them (undo; saved in the style file with the camera). **Net**: the net found in the structure (vertices at the real building-unit centres, atoms faded behind) side by side with a reference drawing of the same net; linked rotation, click a vertex to find it in both, warns when the structure collapses to a different graph than the reported net. **Images**: presets for slides, journal columns, TOC graphics and posters, or any size in px/cm/in; PNG, or **SVG/PDF with real vector shapes**; automatic legends, Miller indices on crystal faces, scale bars and cell axes; orthographic views and a view lock for matched panels. **Figure composer**: panels with letters and captions at ACS/RSC/Nature/Science/Cell column widths or on a slide, exported as PDF, SVG or PNG, with a draft methods paragraph per panel ([docs/FIGURES.md](docs/FIGURES.md)). Slow steps run with a progress badge; CIF reading runs in a background worker |
 
 ## Status
 
@@ -34,8 +34,9 @@ Early, working prototype.
   (CrystalNets.jl clustering) and tiles it **in the crystal's own frame**, so the app can draw the
   atoms inside the cages (cleaned UiO-66: **fcu**, octahedral + tetrahedral cages). Nets can also
   be given by RCSR/IZA name.
-- **App:** browser viewer works; the macOS desktop app (Tauri) and the agent interface (MCP)
-  are planned.
+- **App:** browser viewer works. Agents and scripts drive it through `window.mofTilerAPI` or
+  headlessly with `tools/mof_tiler.py` ([docs/FIGURES.md](docs/FIGURES.md)); the macOS desktop app
+  (Tauri) and an MCP wrapper are planned.
 
 ## Quick start
 
@@ -47,7 +48,9 @@ cd app && python3 -m http.server 8000              # then open http://localhost:
 ```
 
 In the viewer, load the scene, pick the centre tile type, number of shells, colours, and
-**View → 3-fold**, then export a PNG. For scripted figures:
+**View → 3-fold**, then save a PNG, SVG or PDF from **Image ▾**, or **Add to figure** and arrange
+panels in **Figure**. How to make figures (people and agents): [docs/FIGURES.md](docs/FIGURES.md).
+For scripted figures:
 
 ```bash
 python3 engine/test/render.py app examples/nun.json out.png \
