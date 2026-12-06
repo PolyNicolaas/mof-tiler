@@ -1,17 +1,21 @@
 #!/usr/bin/env bash
 # Checks to run before pushing (CI runs the same):
-#   scripts/check.sh            app: syntax and imports, CIF reading, a headless run of the app
-#   scripts/check.sh --engine   also the engine's tilings of reference nets (Julia, ~15 min)
+#   scripts/check.sh            app: syntax and imports, CIF reading, docs in step with the code,
+#                               a headless run, every API call (tools/check_api.py)
+#   scripts/check.sh --engine   also tile() on a test structure and the engine's tilings of
+#                               reference nets (Julia, ~15 min)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT="${OUT:-${TMPDIR:-/tmp}/mof-tiler-check}"
 echo "== app files"; node tools/check_app.mjs
 echo "== CIF reading"; node engine/test/test_structure.mjs app/examples/*.cif
+echo "== API reference in step with app/ui/apiSpec.js"; node tools/gen_api_docs.mjs --check
 echo "== recipes parse"; for r in tools/recipes/*.json; do python3 -c "import json,sys; d=json.load(open(sys.argv[1])); assert {\"about\",\"needs\",\"steps\"} <= set(d), sys.argv[1]" "$r"; done
 echo "== the app, headless (pictures in $OUT)"; python3 tools/mof_tiler.py tools/smoke.json --out "$OUT" | grep -v "^127.0.0.1"
 for f in nun.png nun.svg crystal.pdf turntable.mp4 model.stl model.glb smoke.moftiler.json interface.png; do
   [ -s "$OUT/$f" ] || { echo "missing $OUT/$f"; exit 1; }
 done
+echo "== every API call (tools/check_api.py)"; python3 tools/check_api.py ${1:-} --out "$OUT/api" | grep -E "^(==|   (ok|FAIL|skip)|API check|  - )"
 if [ "${1:-}" = "--engine" ]; then
   echo "== engine"; julia --project=engine engine/test/runtests.jl
 fi

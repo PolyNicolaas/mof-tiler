@@ -13,9 +13,10 @@ import { syncTiling } from './tiles.js';
 // Growth-face families and the Wulff shape for per-family growth rates.
 
 function crystalSource() {
-  // the framework net of a tiling scene if there is one, else the open structure
+  // the framework net of the tiling, or the structure's atoms and bonds: whichever was opened
+  // last (a tiling found for this structure is newer than it; a CIF opened after a tiling is newer)
   const net = v.data?.nets?.crystal;
-  if (net) return {
+  if (net && (!S.st || S.opened.tiling >= S.opened.structure)) return {
     key: 'net:' + (v.data.name || ''), name: v.data.name, what: `the net of ${v.data.name} (${net.frac.length} vertices per cell)`,
     cell: net.cell, points: net.frac, types: net.types || null,
     segments: net.edges.map(([i, j, o]) => [net.frac[i], net.frac[j].map((x, k) => x + o[k])]),
@@ -178,7 +179,11 @@ async function cagesCrystal(across = 6, cut = false) {
 }
 $('cgBuild').onclick = () => cagesCrystal(+$('cgAcross').value, $('cgCut').checked).then(n => n && toast(`${n} cages`)).catch(err => toast(err.message, 6000));
 $('clearShape').onclick = () => withBusy('Building the cluster', () => { v.opts.clipShape = null; v.opts.shells = 2; $('shells').value = 2; $('clearShape').hidden = true; v.build(true); syncTiling(); });
-export const apiCages = async (o = {}) => { const n = await cagesCrystal(o.across ?? 6, !!o.cut); await idle(); return { tiles: n }; };
+export const apiCages = async (o = {}) => {
+  // predict the shape from this tiling's net first if that has not been done (as the button does)
+  if (v.data && !(S.cry?.shape && S.cry.key.startsWith('net:'))) { await window.mofTilerAPI.mode('crystal'); await window.mofTilerAPI.mode('tiles'); }
+  const n = await cagesCrystal(o.across ?? 6, !!o.cut); await idle(); return { tiles: n };
+};
 // ------------------------------------------------------------ surface chemistry of a face
 
 const setStep = step => { if (S.openStep !== step) openPanel(step); };

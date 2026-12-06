@@ -40,6 +40,7 @@ export function showTilingChip() {
   $('chip').textContent = `${v.data.name} · ${v.data.signature}`;
 }
 export function showScene(data, stay = false) {
+  S.opened.tiling = performance.now();
   if (!stay && S.mode !== 'tiles') {
     S.mode = 'tiles'; document.body.dataset.mode = 'tiles';
     document.querySelectorAll('.mode').forEach(b => b.classList.toggle('on', b.dataset.mode === 'tiles'));

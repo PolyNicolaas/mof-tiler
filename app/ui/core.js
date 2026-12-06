@@ -5,6 +5,7 @@ import { Viewer } from '../viewer.js';
 // state shared by several parts of the page
 export const S = {
   busyDepth: 0,
+  opened: { structure: 0, tiling: 0 },   // when each was last opened: the newer one feeds the crystal
   mode: 'atoms',
   openStep: null,
   st: null,

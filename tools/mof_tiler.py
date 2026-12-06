@@ -1,36 +1,57 @@
 """Drive the mof-tiler app headlessly: for agents, scripts and batches of pictures.
 
 The app runs in headless Chrome; each step calls the same API a person's clicks use
-(window.mofTilerAPI, see docs/FIGURES.md). Files returned by `picture`, `model` and `video`
-are written to the output folder.
+(window.mofTilerAPI; reference: docs/API.md, workflow: AGENTS.md). Files returned by
+`picture`, `model`, `video`, `growthVideo` and `project.save` are written to the output folder.
 
-Python:
-    from mof_tiler import MofTiler
+Commands:
+    python3 tools/mof_tiler.py help [call]        the calls, or one call in detail
+    python3 tools/mof_tiler.py recipes            the ready-made recipes and what they need
+    python3 tools/mof_tiler.py RECIPE --set cif=/abs/x.cif --set name=x [--out DIR]
+                                                  run a recipe (a name from `recipes`, or a file)
+    python3 tools/mof_tiler.py steps.json [--out DIR] [--set name=value ...]
+    python3 tools/mof_tiler.py - < steps.json     steps from standard input
+    python3 tools/mof_tiler.py batch CIF_DIR steps.json [--out DIR] [--tile]
+
+Steps are a JSON list of [call, arg, ...]; a last item {"save": "file"} writes the returned
+file; {name} blanks are filled from --set. The step ["screenshot", {"save": "ui.png"}] saves
+the whole interface. A failing step stops the run with the app's message, e.g.
+    error: step 4 ["atoms", {"style": "ballstik"}] failed: atoms(): option style "ballstik"
+    is not one of "ballstick", "stick", "spacefill".
+
+    [["openCIF", "{cif}"],
+     ["cleanup", "suggested"],
+     ["view", {"along": "c", "ortho": true}],
+     ["picture", "png", {"w": 1960, "h": 1960, "dpi": 600, "save": "{name}.png"}]]
+
+Python (one browser for many calls; look at results between them):
+    from mof_tiler import MofTiler, ApiError
     with MofTiler() as app:
-        app.call("openTiling", "examples/nun.json")
-        app.call("labels", {"legend": True, "scale": True})
-        app.save("picture", "pdf", {"w": 2400, "h": 2400}, out="nun.pdf")
+        app.call("openCIF", "/abs/path/x.cif")
+        print(app.call("cleanup", "suggested"))
+        app.save("picture", "png", {"w": 1600, "h": 1600}, out="x.png")
 
-Command line, a JSON list of steps ([method, arg, ...]); "save": "file" writes the returned file:
-    python tools/mof_tiler.py steps.json [--out DIR] [--set name=value ...]
-    [["openTiling", "examples/nun.json"],
-     ["view", {"tileAxis": "vertex", "ortho": true}],
-     ["picture", "pdf", {"w": 2000, "h": 2000, "save": "nun.pdf"}]]
-
-Batch: the same steps for every CIF in a folder (or a glob), one browser for all:
-    python tools/mof_tiler.py batch CIF_DIR steps.json [--out DIR] [--tile]
+Batch: the same steps for every CIF in a folder (or a glob):
 steps.json is {"before": [...], "each": [...], "after": [...]} (or just the "each" list).
 In "each", {cif} is the CIF's absolute path, {name} its name, {tiles} its tiling (made with
---tile by the Julia engine, cached, so repeated runs are quick). Failures are reported and
-skipped. A report, batch_report.tsv, lists every CIF with its net and what was saved.
+--tile by the Julia engine, cached). Failures are reported and skipped; batch_report.tsv lists
+every CIF with its net and what was saved.
 
-Local files: paths are relative to the app folder (put private CIFs in app/local/, which git ignores),
-or absolute paths, which are read here and passed in as text.
+Local files: absolute paths are read here and passed in; other paths are relative to app/
+(put private CIFs in app/local/, which git ignores). tile() needs Julia on PATH or $JULIA.
 """
 import base64, functools, http.server, json, os, socketserver, sys, threading
 
 APP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "app")
 CHROME_ARGS = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
+
+
+class ApiError(RuntimeError):
+    """A call the app refused or that failed; the message says why and what to do."""
+
+
+class StepError(RuntimeError):
+    """A step of a step list failed: which step, and the app's message."""
 
 
 class MofTiler:
@@ -69,42 +90,67 @@ class MofTiler:
             return self.call("openCIF", args[0], timeout=timeout)
         if method == "openTiling" and args and isinstance(args[0], str) and os.path.isabs(args[0]):
             args = (json.load(open(args[0])),)
+        if method == "project.open" and args and isinstance(args[0], str) and os.path.isabs(args[0]):
+            args = (open(args[0]).read(),)
         self.page.set_default_timeout(timeout)
-        return self.page.evaluate(
-            """async ([path, args]) => { let o = window.mofTilerAPI, f = o;
-                 for (const k of path.split('.')) { o = f; f = f[k]; }
-                 if (typeof f !== 'function') throw new Error('no API call ' + path);
-                 return await f.apply(o, args); }""", [method, list(args)])
+        try:
+            return self.page.evaluate(
+                """async ([path, args]) => { let o = window.mofTilerAPI, f = o;
+                     for (const k of path.split('.')) { o = f; f = f?.[k]; }
+                     if (typeof f !== 'function') throw new Error(`no call ${path}; help() lists the calls`);
+                     return await f.apply(o, args); }""", [method, list(args)])
+        except Exception as e:
+            # the app's own message (it names the call and says what to do), without Playwright's wrapping
+            msg = str(e).split("\n")[0]
+            for pre in ("Page.evaluate: ", "Error: "):
+                msg = msg[len(pre):] if msg.startswith(pre) else msg
+            raise ApiError(msg) from None
+
+    @staticmethod
+    def write(result, out):
+        """Write a file returned by a call ({name, type, bytes, base64}) to `out`."""
+        os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+        with open(out, "wb") as fh:
+            fh.write(base64.b64decode(result["base64"]))
+        return out
 
     def save(self, method, *args, out):
         """Call a method that returns a file and write it to `out`."""
-        r = self.call(method, *args)
-        os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
-        with open(out, "wb") as fh:
-            fh.write(base64.b64decode(r["base64"]))
-        return out
+        return self.write(self.call(method, *args), out)
 
     def run(self, steps, out_dir="."):
-        """Run a list of steps; returns the result of each (files are written, not returned)."""
+        """Run a list of steps; returns the result of each (files are written, not returned).
+        A failing step raises StepError naming the step and the app's message."""
         results = []
-        for step in steps:
+        for n, step in enumerate(steps, 1):
+            if not isinstance(step, list) or not step or not isinstance(step[0], str):
+                raise StepError(f"step {n} should be a list like [\"call\", arg, ...], got {json.dumps(step)}")
+            try:
+                results.append(self._step(step, out_dir))
+            except ApiError as e:
+                raise StepError(f"step {n} {json.dumps(step)[:160]} failed: {e}") from None
+        return results
+
+    def _step(self, step, out_dir):
+        if True:
             method, args = step[0], list(step[1:])
             save = None
             if args and isinstance(args[-1], dict) and "save" in args[-1]:
-                opts = dict(args[-1]); save = opts.pop("save"); args[-1] = opts
+                opts = dict(args[-1]); save = opts.pop("save")
+                args = args[:-1] + [opts] if opts else args[:-1]   # {"save": ...} alone is not an option
             if method == "screenshot":
                 path = os.path.join(out_dir, save or "screenshot.png")
                 self.page.wait_for_timeout(300); self.page.screenshot(path=path)
-                results.append({"saved": path}); print("saved", path, flush=True)
-            elif save:
+                print("saved", path, flush=True); return {"saved": path}
+            if save:
                 path = self.save(method, *args, out=os.path.join(out_dir, save))
-                results.append({"saved": path}); print("saved", path, flush=True)
-            else:
-                r = self.call(method, *args)
-                results.append(r)
-                if method in ("help", "methods"):
-                    print(r)
-        return results
+                print("saved", path, flush=True); return {"saved": path}
+            r = self.call(method, *args)
+            if method in ("help", "methods"):
+                print(r)
+            elif method == "state":
+                print(json.dumps(r))
+            return r
 
 
 def _fill(x, values):
@@ -175,24 +221,51 @@ def batch(src, steps, out_dir=".", tile=False):
     return rows
 
 
-if __name__ == "__main__":
-    if len(sys.argv) < 2:
-        print(__doc__); sys.exit(1)
-    out = sys.argv[sys.argv.index("--out") + 1] if "--out" in sys.argv else "."
+RECIPES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "recipes")
+
+
+def list_recipes():
+    for f in sorted(os.listdir(RECIPES)):
+        if f.endswith(".json"):
+            d = json.load(open(os.path.join(RECIPES, f)))
+            needs = " ".join(f"--set {k}=" + ("..." if v in (None, "") else str(v)) for k, v in d.get("needs", {}).items())
+            print(f"{f[:-5]:10} {d.get('about', '')}\n{'':10} needs: {needs}\n")
+
+
+def main(argv):
+    if len(argv) < 2 or argv[1] in ("-h", "--help"):
+        print(__doc__); return 0
+    if argv[1] == "recipes":
+        list_recipes(); return 0
+    if argv[1] == "help":                   # the app's own description of its calls
+        with MofTiler() as app:
+            print(app.call("help", *argv[2:3])); return 0
+    out = argv[argv.index("--out") + 1] if "--out" in argv else "."
     # --set name=value fills {name} in the steps (e.g. --set cif=/path/to/structure.cif)
-    values = dict(sys.argv[i + 1].split("=", 1) for i, x in enumerate(sys.argv) if x == "--set")
-    if sys.argv[1] == "batch":
-        batch(sys.argv[2], json.load(open(sys.argv[3])), out, tile="--tile" in sys.argv)
-        sys.exit(0)
-    steps = json.load(open(sys.argv[1])) if sys.argv[1] != "-" else json.load(sys.stdin)
+    values = dict(argv[i + 1].split("=", 1) for i, x in enumerate(argv) if x == "--set")
+    if argv[1] == "batch":
+        batch(argv[2], json.load(open(argv[3])), out, tile="--tile" in argv); return 0
+    src = argv[1]
+    if src != "-" and not os.path.exists(src) and os.path.exists(os.path.join(RECIPES, src + ".json")):
+        src = os.path.join(RECIPES, src + ".json")          # a recipe by name: mof_tiler.py pores ...
+    steps = json.load(open(src)) if src != "-" else json.load(sys.stdin)
     if isinstance(steps, dict):          # a recipe: {"about": ..., "needs": {...}, "steps": [...]}
         values = {**steps.get("needs", {}), **values}
         missing = [k for k, v in values.items() if v in (None, "")]
         if missing:
-            raise SystemExit(f"this recipe needs --set {' --set '.join(m + '=...' for m in missing)}")
+            print(f"this recipe needs --set {' --set '.join(m + '=...' for m in missing)}", file=sys.stderr); return 2
         steps = steps["steps"]
     steps = _fill(steps, {k: str(v) for k, v in values.items()})
     with MofTiler() as app:
-        app.run(steps, out)
-        if app.errors:
-            print("page errors:", app.errors, file=sys.stderr)
+        try:
+            app.run(steps, out)
+        except StepError as e:
+            print(f"error: {e}", file=sys.stderr); return 1
+        finally:
+            if app.errors:
+                print("page errors:", app.errors, file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

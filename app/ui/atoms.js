@@ -28,7 +28,8 @@ export async function loadCifText(text, name) {
     try { data = await inWorker('readCIF', { text, name }); }
     catch (err) { if (/Worker|module/i.test(err.message)) data = readCIF(text, name, progress).toData(); else throw err; }
     S.st = Structure.fromData(data);
-  } catch (err) { done(); toast('Could not read this CIF: ' + err.message, 6000); return; }
+    S.opened.structure = performance.now();
+  } catch (err) { done(); toast('Could not read this CIF: ' + err.message, 6000); return err; }
   S.sel = new Set(); S.elementColors = {};
   if (S.mode !== 'atoms') setMode('atoms');
   progress(`Drawing ${S.st.atoms.length.toLocaleString()} atoms`); await nextFrame();

@@ -10,47 +10,33 @@ import { setMode } from './modes.js';
 import { apiProject } from './project.js';
 import { computeTiling, showScene, syncTiling } from './tiles.js';
 import { apiSection, apiSee, apiVideo } from './viewTools.js';
+import { API_BY_NAME, API_SPEC, checkCall, helpText } from './apiSpec.js';
 
 // ------------------------------------------------------------ one API for agents and scripts
-// Everything a person can do for a picture, as calls that return plain data. Files come back
+// Everything a person can do for a picture, as calls that return plain data. Every call is
+// described in apiSpec.js; calls are checked against it (unknown options, wrong values, nothing
+// open yet) and fail with a message that says what to do. Files come back
 // as base64 (no download dialogs). window.mofTilerAPI.help() lists the calls; the guide is
 // docs/FIGURES.md. Older objects (mofTiler, mofTilerCrystal, mofTilerSurface, mofTilerGrowth,
 // mofTilerUI) still work.
 function setChecked(id, on) { $(id).checked = !!on; $(id).dispatchEvent(new Event('change')); }
 window.mofTilerAPI = {
   version: '0.3',
-  help: () => `mof-tiler API (all calls async unless noted). Guide: docs/FIGURES.md
-  state()                                   what is loaded and shown
-  openCIF(text, name) | openCIFUrl(url)     a crystal structure (Atoms mode)
-  cleanup('suggested', {keepH})             the usual clean-up of a raw CIF (each edit listed, undoable);
-                                            keepH (default true) keeps hydrogens on disordered sites
-  tile()                                    the natural tiling of the open structure (needs tools/server.py with Julia)
-  openTiling(sceneJson | url)               a tiling made by the engine (Tiles mode)
-  mode('atoms'|'net'|'tiles'|'crystal')
-  view({along:[u,v,w] | 'a'|'b'|'c', tileAxis:'vertex'|'face'|'antiface', ortho:bool, lock:bool, fit:true})
-  tiles({shells, cutFront, centerType, shrink, bulge, edgeWidth, tileOpacity, hidden:[types], colors:[..]})
-  atoms({style:'ballstick'|'stick'|'spacefill', hydrogens:bool, cells:[a,b,c], cellEdges:bool})
-  crystal({model:'bfdh'|'net', rates:{'{111}':0.5,...}, oneColor:'#hex'|false})
-  surface(familyLabel, {termination, view:'top'|'side'|'tilt'})
-  look({finish, bg, palette, background, text, outline, ...})       (look.js LOOK keys)
-  labels({legend, faces, scale, axes, fontPt, legendPos:'tr'|'tl'|'br'|'bl'})
-  picture(fmt='png'|'svg'|'pdf', {w, h, dpi, vector, transparent}) -> {name, type, bytes, base64}
-  model(fmt='stl'|'glb'|'usdz', {size, edges}) -> 3D file (size: mm for STL, cm otherwise)
-  methods(): a methods paragraph for the SI describing the current view (sync)
-  project.save() -> file | project.data() (sync) | project.open(jsonText | object | url)
-  video({motion:'spin'|'rock', degrees, seconds, fps, w, h, labels}) -> {name, type, bytes, base64}
-  growthVideo({w, h, seconds, fps, startCells, endSize, orbit, bob, changeAt, changeRates}) -> MP4 file (Crystal)
-  see(''|'deuter'|'protan'|'tritan'|'grey')  colour-vision preview of the screen (sync)
-  section({on, along:'view'|[h,k,l], depth:-1..1})   cut away part of any view
-  cagesCrystal({across:6, cut:false})       the predicted crystal built from the tiling's cages (Tiles)
-  pores({show, opacity, compute}) -> [{diameter, perCell}]   largest empty spheres (Atoms)`,
+  help: name => helpText(name),
   state: () => ({
     mode: S.mode, loaded: { structure: S.st?.name || null, tiling: v.data?.name || null, signature: v.data?.signature || null, crystal: S.cry?.name || null },
+    structure: S.st ? { atoms: S.st.atoms.length, formula: formulaOf(S.st.atoms), unresolved: unresolvedOf() } : null,
     view: { ortho: v.camera.ortho, locked: !!v.lock, heightAngstrom: +v.visibleHeight().toFixed(2), kind: S.mode === 'crystal' ? S.viewKind : S.mode },
     labels: labelOpts(),
+    crystalFamilies: S.cry?.families ? S.cry.families.map(f => f.label) : null,
     busy: S.busyDepth > 0,
   }),
-  async openCIF(text, name = 'structure.cif') { setMode('atoms'); await loadCifText(text, name); await idle(); return this.state(); },
+  async openCIF(text, name = 'structure.cif') {
+    setMode('atoms');
+    const err = await loadCifText(text, name);
+    if (err) throw new Error(`could not read ${name}: ${err.message}`);
+    await idle(); return this.state();
+  },
   async openCIFUrl(url) { return this.openCIF(await (await fetch(url)).text(), url.split('/').pop()); },
   // find the natural tiling of the open structure with the local engine (tools/server.py)
   async tile() { await computeTiling(); await idle(); return this.state(); },
@@ -80,14 +66,14 @@ window.mofTilerAPI = {
     if (o.keepH != null) $('cuKeepH').checked = o.keepH;
     const did = how === 'suggested' ? await suggestedCleanup() : [];
     await idle();
-    return { edits: did, unresolved: (S.st?.issues || []).filter(i => ['disorder', 'partial', 'clash'].includes(i.kind)).map(i => i.kind), atoms: S.st?.atoms.length };
+    return { edits: did, unresolved: unresolvedOf(), atoms: S.st?.atoms.length };
   },
   async atoms(o = {}) {
     if (o.style) document.querySelector(`input[name=style][value=${o.style}]`).checked = true;
     if (o.hydrogens != null) $('showH').checked = o.hydrogens;
     if (o.cells) ['ra', 'rb', 'rc'].forEach((id, k) => ($(id).value = o.cells[k]));
     if (o.cellEdges != null) $('showCell').checked = o.cellEdges;
-    draw(true); await idle(); return this.state();
+    draw('keep'); await idle(); return this.state();
   },
   async crystal(o = {}) {
     if (S.mode !== 'crystal') await this.mode('crystal');
@@ -99,8 +85,9 @@ window.mofTilerAPI = {
     drawCrystal(true); await idle(); return window.mofTilerCrystal.get();
   },
   async surface(label, o = {}) {
+    if (S.mode !== 'crystal') await this.mode('crystal');
     const i = S.cry.families.findIndex(f => f.label === label || f.hkl.join('') === String(label));
-    if (i < 0) throw new Error('no face family ' + label);
+    if (i < 0) throw new Error(`no face family ${label}; this crystal has ${S.cry.families.map(f => f.label).join(', ')}`);
     openSurface(i); await idle();
     if (o.termination != null) { S.surf.termIndex = o.termination; $('sfTerm').value = o.termination; drawSurface(); }
     if (o.view) { S.surf.view = o.view; v.explicitView = true; drawSurface(true); }
@@ -115,6 +102,46 @@ window.mofTilerAPI = {
   async model(fmt = 'stl', o = {}) { await idle(); return fileOut(await modelFile(fmt, o)); },
   async picture(fmt = 'png', o = {}) { await idle(); return fileOut(await viewFile(fmt, o)); },
   methods: () => methodsText(),
-  project: apiProject, video: apiVideo, growthVideo: async (o = {}) => { await idle(); return fileOut(await growthVideoFile(o)); },
+  project: apiProject, video: apiVideo, growthVideo: async (o = {}) => { if (S.mode !== 'crystal') await window.mofTilerAPI.mode('crystal'); await idle(); return fileOut(await growthVideoFile(o)); },
   see: apiSee, section: apiSection, cagesCrystal: apiCages, pores: apiPores,
 };
+
+// ---------------------------------------------------------------- checks around every call
+const tally = atoms => { const c = {}; for (const a of atoms) c[a.el] = (c[a.el] || 0) + 1; return c; };
+function formulaOf(atoms) {
+  const c = tally(atoms), order = Object.keys(c).sort((a, b) => (a === 'C' ? -2 : a === 'H' ? -1 : 0) - (b === 'C' ? -2 : b === 'H' ? -1 : 0) || a.localeCompare(b));
+  return order.map(e => e + (c[e] > 1 ? c[e] : '')).join(' ');
+}
+function unresolvedOf() { return (S.st?.issues || []).filter(i => ['disorder', 'partial', 'clash'].includes(i.kind)).map(i => i.kind); }
+const NEEDS = {
+  structure: [() => !!S.st, 'no structure is open: call openCIF(path) or openCIFUrl(url) first'],
+  tiling: [() => !!v.data, 'no tiling is open: call tile() after openCIF and cleanup, or openTiling(file)'],
+  crystal: [() => !!(S.cry || S.st || v.data), 'nothing to grow a crystal from: open a structure (openCIF) or a tiling (openTiling) first'],
+  'structure|tiling': [() => !!(S.st || v.data), 'open a structure (openCIF) or a tiling (openTiling) first'],
+  something: [() => !!(S.st || v.data || S.cry), 'nothing is open: call openCIF(path), openTiling(file) or project.open(file) first'],
+};
+{
+  const api = window.mofTilerAPI;
+  const spot = name => { let o = api; const ks = name.split('.'); for (const k of ks.slice(0, -1)) o = o[k]; return [o, ks.at(-1)]; };
+  for (const e of API_SPEC) {
+    const [o, k] = spot(e.name), f = o[k];
+    if (typeof f !== 'function') { console.warn('apiSpec: no call', e.name); continue; }
+    o[k] = function (...args) {
+      checkCall(e.name, args);
+      const need = e.needs && NEEDS[e.needs];
+      if (need && !need[0]()) throw new Error(`${e.name}(): ${need[1]}.`);
+      // every failure names its call, also those thrown deeper in the app
+      const named = err => { if (err instanceof Error && !err.message.startsWith(e.name + '(')) err.message = `${e.name}(): ${err.message}`; return err; };
+      try {
+        const r = f.apply(this, args);
+        return r && typeof r.then === 'function' ? r.catch(err => { throw named(err); }) : r;
+      } catch (err) { throw named(err); }
+    };
+  }
+  // calls without an entry would be undocumented: say so where developers will see it
+  const walk = (o, pre) => Object.entries(o).forEach(([k, x]) => {
+    if (typeof x === 'function' && !API_BY_NAME[pre + k]) console.warn('apiSpec: call without an entry', pre + k);
+    else if (x && typeof x === 'object' && !Array.isArray(x)) walk(x, pre + k + '.');
+  });
+  walk(api, '');
+}

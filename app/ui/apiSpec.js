@@ -1,0 +1,268 @@
+// The calls of window.mofTilerAPI, described once. This file is plain data (no page code), so
+// the app uses it for help() and for checking arguments, and tools/gen_api_docs.mjs turns it
+// into docs/API.md. Every call of the API must have an entry here (scripts/check.sh checks).
+//
+// Entry: { name, args: [{name, type, values?, default?, desc}], options: {key: {type, values?,
+// default?, desc}} (the last argument, an object), returns, needs, sync, desc, example }.
+// Types: 'string' 'number' 'integer' 'boolean' 'array' 'object' 'vec3' (three numbers), or
+// several joined by '|'. needs: what must be open first ('structure', 'tiling', 'crystal',
+// 'something'); the call then fails with a message saying how to open it.
+
+const B = 'boolean', N = 'number', I = 'integer', S = 'string';
+const opt = (type, desc, extra = {}) => ({ type, desc, ...extra });
+
+export const FINISH_NAMES = ['glossy', 'satin', 'matte', 'plastic', 'metallic', 'flat'];
+export const BG_NAMES = ['white', 'transparent', 'light', 'slide', 'black'];
+export const PALETTE_KEYS = ['classic', 'okabeIto', 'pastel', 'bold', 'ocean', 'earth', 'grey'];
+
+export const API_SPEC = [
+  // ---------------------------------------------------------------- reading what is there
+  { name: 'help', sync: true, group: 'Start here',
+    args: [{ name: 'call', type: S, optional: true, desc: 'a call name for its details' }],
+    returns: 'text', desc: 'Lists the calls, or describes one call: its arguments, options, defaults and an example.',
+    example: ['help', 'view'] },
+  { name: 'state', sync: true, group: 'Start here',
+    returns: '{mode, loaded: {structure, tiling, signature, crystal}, structure: {atoms, formula, unresolved}, view: {ortho, locked, heightAngstrom, kind}, labels, crystalFamilies, busy}',
+    desc: 'What is open and how it is shown. Call it after every step that matters, and before deciding what to do next.',
+    example: ['state'] },
+
+  // ---------------------------------------------------------------- opening
+  { name: 'openCIF', group: 'Open',
+    args: [{ name: 'text', type: S, desc: 'the CIF text (the Python driver also takes an absolute path)' },
+           { name: 'name', type: S, optional: true, default: 'structure.cif', desc: 'file name, used in output names' }],
+    returns: 'state()', desc: 'Opens a crystal structure in Atoms mode and lists what needs cleaning up.',
+    example: ['openCIF', '/abs/path/UiO-66.cif'] },
+  { name: 'openCIFUrl', group: 'Open',
+    args: [{ name: 'url', type: S, desc: 'a path relative to app/ (e.g. local/x.cif), or an absolute path with the Python driver' }],
+    returns: 'state()', desc: 'Opens a CIF by URL or path.', example: ['openCIFUrl', 'examples/NU-1000-csq-net.cif'] },
+  { name: 'openTiling', group: 'Open',
+    args: [{ name: 'scene', type: 'string|object', desc: 'a *.tiles.json made by the engine, as a URL/path or the parsed object' }],
+    returns: 'state()', desc: 'Opens a tiling made earlier (Tiles mode). Use it to skip tile() when the tiling already exists.',
+    example: ['openTiling', 'examples/nun.json'] },
+  { name: 'project.open', group: 'Open',
+    args: [{ name: 'project', type: 'string|object', desc: 'a project file (*.moftiler.json) as text, object or URL' }],
+    returns: 'state()', desc: 'Restores everything a project file holds: structure, edits, tiling, look, labels, view.' },
+
+  // ---------------------------------------------------------------- preparing
+  { name: 'cleanup', group: 'Prepare', needs: 'structure',
+    args: [{ name: 'how', type: S, values: ['suggested', 'none'], default: 'suggested', desc: "'suggested' applies the usual clean-up" }],
+    options: { keepH: opt(B, 'keep hydrogens on disordered or half-occupied sites (hydroxyls, water) with the atom they are bonded to', { default: true }) },
+    returns: '{edits: [text], unresolved: [kind], atoms}',
+    desc: 'Keeps the major part of each disorder, keeps atoms at ≥ 0.5 occupancy, removes loose molecules. Every edit is listed and can be undone in the app. `unresolved` must be empty before tile().',
+    example: ['cleanup', 'suggested', { keepH: true }] },
+  { name: 'tile', group: 'Prepare', needs: 'structure',
+    returns: 'state() (loaded.signature is set when it worked)',
+    desc: 'Finds the natural tiling of the open structure with the Julia engine (needs tools/server.py, which the Python driver starts). Seconds to minutes the first time; cached after.',
+    example: ['tile'] },
+  { name: 'pores', group: 'Prepare', needs: 'structure',
+    options: { show: opt(B, 'draw the pores as see-through spheres', { default: false }),
+               opacity: opt(N, 'pore sphere opacity, 0.05–1', { default: 0.2, min: 0.05, max: 1 }),
+               compute: opt(B, 'find the pores without drawing them', { default: false }) },
+    returns: '[{diameter, perCell}]', desc: 'Largest empty spheres to the van der Waals surface (good to about ±0.5 Å). Atoms mode.',
+    example: ['pores', { show: true, opacity: 0.2 }] },
+
+  // ---------------------------------------------------------------- showing
+  { name: 'mode', group: 'Show',
+    args: [{ name: 'mode', type: S, values: ['atoms', 'net', 'tiles', 'crystal'], desc: 'which drawing' }],
+    returns: 'state()', desc: 'Switches between the structure (atoms), its net, its tiling and its predicted crystal.',
+    example: ['mode', 'tiles'] },
+  { name: 'view', group: 'Show', needs: 'something',
+    options: { along: opt('string|vec3', "look down a crystal direction: 'a', 'b', 'c' or [u, v, w]", { values: ['a', 'b', 'c'] }),
+               tileAxis: opt(S, 'Tiles mode: look down the symmetry axis through a vertex, face or the opposite face of the centre tile', { values: ['vertex', 'face', 'antiface'] }),
+               ortho: opt(B, 'orthographic projection (no perspective): use it with a scale bar or pictures to compare'),
+               lock: opt(B, 'keep this direction and scale for the next pictures (a matched series)'),
+               fit: opt(B, 'frame the drawing to fill the view') },
+    returns: '{ortho, locked, heightAngstrom, kind}', desc: 'Sets the viewing direction and projection. A direction also frames the drawing tightly.',
+    example: ['view', { along: 'c', ortho: true }] },
+  { name: 'atoms', group: 'Show', needs: 'structure',
+    options: { style: opt(S, 'how atoms are drawn', { values: ['ballstick', 'stick', 'spacefill'], default: 'ballstick' }),
+               hydrogens: opt(B, 'draw hydrogens', { default: false }),
+               cells: opt('vec3', 'unit cells along a, b, c, e.g. [2, 2, 1]', { default: [1, 1, 1] }),
+               cellEdges: opt(B, 'draw the unit-cell box', { default: true }) },
+    returns: 'state()', desc: 'How the structure is drawn (Atoms mode). Changing cells keeps the viewing direction.',
+    example: ['atoms', { hydrogens: true, cells: [2, 2, 1] }] },
+  { name: 'tiles', group: 'Show', needs: 'tiling',
+    options: { shells: opt(I, 'centre tile plus this many shells of neighbours (0: the whole cluster)', { default: 0 }),
+               cutFront: opt(B, 'drop tiles in front of the centre, to see inside', { default: false }),
+               centerType: opt(I, 'tile type at the centre', { default: 0 }),
+               shrink: opt(N, 'tile size towards its centre (gaps between tiles)', { default: 0.88 }),
+               bulge: opt(N, 'how much faces bow outwards', { default: 0.2 }),
+               edgeWidth: opt(N, 'outline width, pixels', { default: 2 }),
+               tileOpacity: opt(N, 'below 1, tiles are see-through', { default: 1 }),
+               showAtoms: opt(B, 'draw the atoms inside the shown tiles', { default: false }),
+               radius: opt(N, 'cluster radius when shells is 0, in tile sizes', { default: 1.6 }),
+               hidden: opt('array', 'tile types (indices) not drawn', { default: [] }),
+               colors: opt('array', 'colour per tile type, e.g. ["#2e9e45", "#f2e400"]'),
+               typeShells: opt('object', '{type: n}: with shells, draw this type only up to shell n'),
+               hiddenTiles: opt('array', 'single tiles not drawn ("tile@i,j,k")'),
+               clipShape: opt('array|object', 'planes [{n, d}]: draw only tiles inside (set by cagesCrystal)') },
+    returns: '{types: [{i, symbol, color}]}', desc: 'How the tiling is drawn (Tiles mode).',
+    example: ['tiles', { shells: 1, cutFront: false, showAtoms: true, tileOpacity: 0.4 }] },
+  { name: 'crystal', group: 'Show', needs: 'structure|tiling',
+    options: { model: opt(S, "growth rates from interplanar spacing ('bfdh') or from the net ('net')", { values: ['bfdh', 'net'], default: 'bfdh' }),
+               rates: opt('object', "relative growth rate per face family, e.g. {'{111}': 0.5} (slower grows larger)"),
+               oneColor: opt('string|boolean', "one colour for all faces ('#hex'), or false for a colour per family") },
+    returns: '{families: [{label, hkl, n, d, base, mult}], areas}', desc: 'The predicted crystal shape (opens Crystal mode). Fails on a face family the crystal does not have, and names those it has.',
+    example: ['crystal', { model: 'bfdh', rates: { '{100}': 0.5 } }] },
+  { name: 'surface', group: 'Show', needs: 'crystal',
+    args: [{ name: 'family', type: S, desc: "a face family the crystal has, e.g. '{111}' or '111'" }],
+    options: { termination: opt(I, 'which cut through the cell (0 = the first listed)'),
+               view: opt(S, 'look at the face from above, the side or at a tilt', { values: ['top', 'side', 'tilt'] }) },
+    returns: '{terms, cuts, exposed}', desc: 'The atoms at one crystal face, broken bonds marked.',
+    example: ['surface', '{111}', { view: 'tilt' }] },
+  { name: 'section', group: 'Show', needs: 'something',
+    options: { on: opt(B, 'cut away part of the view'),
+               along: opt('string|vec3', "cut across the viewing direction ('view') or a plane [h, k, l]", { values: ['view'] }),
+               depth: opt(N, 'where the cut is, -1 (back) to 1 (front)', { min: -1, max: 1 }) },
+    returns: '{on}', desc: 'A cutaway of any view: whole tiles and atoms are removed in front of the cut.',
+    example: ['section', { on: true, along: 'view', depth: 0 }] },
+  { name: 'cagesCrystal', group: 'Show', needs: 'tiling',
+    options: { across: opt(I, 'cages across the crystal', { default: 6 }), cut: opt(B, 'cut the crystal open at the front', { default: false }) },
+    returns: '{tiles}', desc: 'The predicted crystal shape built from the cages of the tiling (Tiles mode; the tiling must come from this structure).',
+    example: ['cagesCrystal', { across: 8, cut: true }] },
+
+  // ---------------------------------------------------------------- style
+  { name: 'look', group: 'Style',
+    options: { finish: opt(S, 'surface finish', { values: FINISH_NAMES, default: 'glossy' }),
+               bg: opt(S, 'background preset', { values: BG_NAMES, default: 'white' }),
+               palette: opt(S, 'colours of tile types, net vertex types and face families', { values: PALETTE_KEYS, default: 'classic' }),
+               fog: opt(N, 'depth cue: far parts fade, 0–1', { default: 0, min: 0, max: 1 }),
+               ao: opt(N, 'ambient occlusion: shade crevices, 0–1 (PNG only)', { default: 0, min: 0, max: 1 }),
+               shadows: opt(N, 'shadows from the key light, 0–1 (PNG only)', { default: 0, min: 0, max: 1 }),
+               background: opt(S, "background colour '#hex'"), transparent: opt(B, 'transparent background in pictures'),
+               text: opt(S, "label colour '#hex'"), outline: opt(S, "outline colour of tiles and crystals '#hex'"),
+               cellLines: opt(S, "unit-cell box colour '#hex'"),
+               key: opt(N, 'key light strength', { default: 1.4 }), fill: opt(N, 'ambient light', { default: 0.25 }),
+               lightDir: opt('vec3', 'key light direction (moves with the camera)'),
+               roughness: opt(N, 'finish detail'), clearcoat: opt(N, 'finish detail'), clearcoatRoughness: opt(N, 'finish detail'),
+               env: opt(N, 'finish detail: reflections'), metalness: opt(N, 'finish detail'), flat: opt(B, 'no shading at all') },
+    returns: 'the whole look', desc: 'Finish, background, palette and depth cues. One look is shared by every mode.',
+    example: ['look', { finish: 'glossy', bg: 'white', palette: 'okabeIto', ao: 0.6 }] },
+  { name: 'labels', group: 'Style', sync: true,
+    options: { legend: opt(B, 'colour key', { default: true }), faces: opt(B, 'Miller indices on crystal faces', { default: true }),
+               scale: opt(B, 'scale bar (best with ortho)', { default: true }), axes: opt(B, 'cell axes a, b, c', { default: false }),
+               fontPt: opt(N, 'label size in points at the final size: 7–8 journal, 14–18 slide', { default: 7 }),
+               legendPos: opt(S, 'legend corner', { values: ['tr', 'tl', 'br', 'bl'], default: 'tr' }) },
+    returns: 'the label settings', desc: 'Labels drawn into pictures. Pictures make room for them by moving the drawing.',
+    example: ['labels', { legend: true, scale: true, fontPt: 8 }] },
+  { name: 'see', group: 'Style', sync: true,
+    args: [{ name: 'kind', type: S, values: ['', 'deuter', 'protan', 'tritan', 'grey'], default: '', desc: "colour-vision preview of the screen ('' for normal); files keep their colours" }],
+    returns: 'the preview shown', desc: 'Check that colours are told apart by colour-blind readers and in greyscale.', example: ['see', 'grey'] },
+
+  // ---------------------------------------------------------------- saving
+  { name: 'picture', group: 'Save', needs: 'something',
+    args: [{ name: 'fmt', type: S, values: ['png', 'svg', 'pdf'], default: 'png', desc: 'file format' }],
+    options: { w: opt(I, 'width, pixels'), h: opt(I, 'height, pixels'), dpi: opt(N, 'resolution written into the file (sets the physical size and label size)', { default: 300 }),
+               vector: opt(B, 'SVG/PDF as shapes (true) or an embedded image (false; keeps fog, ambient occlusion, shadows)', { default: true }),
+               transparent: opt(B, 'transparent background') },
+    returns: '{name, type, bytes, base64}', desc: 'One picture of the current view with its labels. The Python driver writes it with {"save": "file"}.',
+    example: ['picture', 'png', { w: 1960, h: 1960, dpi: 600 }] },
+  { name: 'model', group: 'Save', needs: 'something',
+    args: [{ name: 'fmt', type: S, values: ['stl', 'glb', 'usdz'], default: 'stl', desc: 'STL for printing, GLB for 3D viewers and slides, USDZ for Apple AR' }],
+    options: { size: opt(N, 'longest side: mm for STL, cm otherwise', { default: 100 }), edges: opt(B, 'tile outlines as thin rods', { default: true }) },
+    returns: '{name, type, bytes, base64}', desc: 'A 3D file of what is shown, made of closed solids.', example: ['model', 'stl', { size: 80 }] },
+  { name: 'video', group: 'Save', needs: 'something',
+    options: { motion: opt(S, 'turn all the way round, or rock to and fro', { values: ['spin', 'rock'], default: 'spin' }),
+               degrees: opt(N, 'how far it turns', { default: 360 }), seconds: opt(N, 'length', { default: 8 }), fps: opt(I, 'frames per second', { default: 30 }),
+               w: opt(I, 'width, pixels', { default: 1920 }), h: opt(I, 'height, pixels', { default: 1080 }),
+               labels: opt(B, 'draw the labels', { default: true }), labelPt: opt(N, 'label size, points', { default: 16 }) },
+    returns: '{name, type, bytes, base64} (MP4)', desc: 'A turntable video of the current view.', example: ['video', { seconds: 6, w: 1280, h: 720 }] },
+  { name: 'growthVideo', group: 'Save', needs: 'crystal',
+    options: { w: opt(I, 'width, pixels', { default: 1920 }), h: opt(I, 'height, pixels', { default: 1080 }),
+               seconds: opt(N, 'length', { default: 12 }), fps: opt(I, 'frames per second', { default: 30 }),
+               startCells: opt(N, 'nucleus size, unit cells', { default: 1 }), endSize: opt(N, 'final size, Å', { default: 1e5 }),
+               orbit: opt(N, 'degrees the camera turns over the video', { default: 0 }), bob: opt(N, 'degrees of up-and-down sweep', { default: 0 }),
+               changeAt: opt(N, 'size (Å) at which the rates change'), changeRates: opt('object', "new rates from changeAt on, e.g. {'{111}': 2}"),
+               cagesUpTo: opt(N, 'cages shown up to this many cells across', { default: 2.5 }), cellsUpTo: opt(N, 'cell blocks up to this many cells across', { default: 40 }),
+               fade: opt(N, 'cross-fade width, decades of size', { default: 0.25 }), view: opt('vec3', 'viewing direction at the start'),
+               fill: opt(N, 'fraction of the frame height the crystal fills', { default: 0.62 }), colors: opt('array', 'colour per face family'),
+               cellColor: opt(S, "colour of unit-cell blocks '#hex'") },
+    returns: '{name, type, bytes, base64} (MP4)', desc: 'The crystal growing from a nucleus, through cages and cells, to its predicted shape (Crystal mode). Slow: minutes.',
+    example: ['growthVideo', { seconds: 8, w: 1280, h: 720 }] },
+  { name: 'methods', group: 'Save', sync: true,
+    returns: 'text', desc: 'A methods paragraph describing how the current view was made, for a paper or SI.', example: ['methods'] },
+  { name: 'project.save', group: 'Save',
+    returns: '{name, type, bytes, base64}', desc: 'A project file: structure, edits, tiling, look, labels and view, to reopen with project.open().', example: ['project.save'] },
+  { name: 'project.data', group: 'Save', sync: true, returns: 'the project as an object', desc: 'The project file contents without writing a file.' },
+];
+
+export const API_BY_NAME = Object.fromEntries(API_SPEC.map(e => [e.name, e]));
+
+// ---------------------------------------------------------------- checking arguments
+const typeOk = (t, x) => t.split('|').some(t1 => {
+  switch (t1) {
+    case 'string': return typeof x === 'string';
+    case 'number': return typeof x === 'number' && isFinite(x);
+    case 'integer': return Number.isInteger(x);
+    case 'boolean': return typeof x === 'boolean';
+    case 'array': return Array.isArray(x);
+    case 'object': return x && typeof x === 'object' && !Array.isArray(x);
+    case 'vec3': return Array.isArray(x) && x.length === 3 && x.every(n => typeof n === 'number' && isFinite(n));
+    default: return true;
+  }
+});
+const show = x => JSON.stringify(x);
+
+// Throws an Error that says what is wrong and what is allowed; returns nothing when all is well.
+export function checkCall(name, args) {
+  const e = API_BY_NAME[name];
+  if (!e) return;
+  const pos = e.args || [];
+  const hasOpts = !!e.options;
+  const max = pos.length + (hasOpts ? 1 : 0);
+  if (args.length > max) throw new Error(`${name}() takes ${max ? 'at most ' + max : 'no'} argument${max === 1 ? '' : 's'}; got ${args.length}. ${usage(e)}`);
+  pos.forEach((a, k) => {
+    const x = args[k];
+    if (x === undefined) { if (!a.optional && a.default === undefined) throw new Error(`${name}() needs ${a.name}: ${a.desc}. ${usage(e)}`); return; }
+    if (hasOpts && k === args.length - 1 && k >= pos.length) return;
+    if (!typeOk(a.type, x)) throw new Error(`${name}(): ${a.name} should be ${a.type}, got ${show(x)}. ${usage(e)}`);
+    if (a.values && !a.values.includes(x)) throw new Error(`${name}(): ${a.name} ${show(x)} is not one of ${a.values.map(show).join(', ')}.`);
+  });
+  const o = args[pos.length];
+  if (!hasOpts || o == null) return;
+  if (typeof o !== 'object' || Array.isArray(o)) throw new Error(`${name}(): the options should be an object like ${show(Object.fromEntries(Object.keys(e.options).slice(0, 2).map(k => [k, e.options[k].default ?? '…'])))}, got ${show(o)}.`);
+  for (const [k, x] of Object.entries(o)) {
+    const s = e.options[k];
+    if (!s) {
+      const near = Object.keys(e.options).filter(c => c.toLowerCase().startsWith(k.toLowerCase().slice(0, 3)));
+      throw new Error(`${name}(): unknown option "${k}"${near.length ? ` (did you mean ${near.map(n => `"${n}"`).join(' or ')}?)` : ''}. Options: ${Object.keys(e.options).join(', ')}.`);
+    }
+    if (x === null) continue;
+    if (!typeOk(s.type, x)) throw new Error(`${name}(): option ${k} should be ${s.type}, got ${show(x)}.`);
+    if (s.values && typeof x === 'string' && !s.type.includes('vec3') && !s.values.includes(x)) throw new Error(`${name}(): option ${k} ${show(x)} is not one of ${s.values.map(show).join(', ')}.`);
+    if (s.values && typeof x === 'string' && s.type.includes('vec3') && !s.values.includes(x)) throw new Error(`${name}(): option ${k} ${show(x)} should be ${s.values.map(show).join(', ')} or [u, v, w].`);
+    if (typeof x === 'number' && ((s.min != null && x < s.min) || (s.max != null && x > s.max))) throw new Error(`${name}(): option ${k} ${x} is outside ${s.min}–${s.max}.`);
+  }
+}
+
+// ---------------------------------------------------------------- help text
+export function usage(e) {
+  const a = (e.args || []).map(x => (x.optional || x.default !== undefined ? `[${x.name}]` : x.name));
+  if (e.options) a.push('{options}');
+  return `Usage: ${e.name}(${a.join(', ')}); help('${e.name}') for details.`;
+}
+export function helpText(name) {
+  if (name) {
+    const e = API_BY_NAME[name];
+    if (!e) throw new Error(`no call "${name}". Calls: ${API_SPEC.map(x => x.name).join(', ')}`);
+    const L = [`${e.name}(${[...(e.args || []).map(x => x.name), ...(e.options ? ['{options}'] : [])].join(', ')})${e.sync ? '' : '   (async)'}`, '', e.desc];
+    if (e.needs) L.push('', `Needs: ${e.needs.replace('|', ' or ')} open${e.needs === 'something' ? ' (a structure, tiling or crystal)' : ''}.`);
+    if (e.args?.length) { L.push('', 'Arguments:'); for (const x of e.args) L.push(`  ${x.name} (${x.type}${x.values ? ': ' + x.values.map(show).join(' | ') : ''}${x.default !== undefined ? `, default ${show(x.default)}` : ''}): ${x.desc}`); }
+    if (e.options) { L.push('', 'Options:'); for (const [k, s] of Object.entries(e.options)) L.push(`  ${k} (${s.type}${s.values ? ': ' + s.values.map(show).join(' | ') : ''}${s.default !== undefined ? `, default ${show(s.default)}` : ''}): ${s.desc}`); }
+    L.push('', `Returns: ${e.returns || 'nothing'}`);
+    if (e.example) L.push('', `Example step: ${show(e.example)}`);
+    return L.join('\n');
+  }
+  const groups = [...new Set(API_SPEC.map(e => e.group))];
+  const L = ['mof-tiler API: window.mofTilerAPI.<call>(...). Every call returns plain data; files come back as base64.',
+    "help('call') describes one call. Agents: AGENTS.md. Reference: docs/API.md.", ''];
+  for (const g of groups) {
+    L.push(g + ':');
+    for (const e of API_SPEC.filter(x => x.group === g)) {
+      const sig = `${e.name}(${[...(e.args || []).map(x => x.name), ...(e.options ? ['{…}'] : [])].join(', ')})`;
+      L.push(`  ${sig.padEnd(34)} ${e.desc.split('. ')[0].replace(/\.$/, '')}`);
+    }
+    L.push('');
+  }
+  return L.join('\n');
+}
