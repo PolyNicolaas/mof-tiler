@@ -4,7 +4,7 @@
   ["openCIF", "{cif}"],
   ["cleanup", "suggested"],
   ["atoms", {"cells": [1, 1, 1], "style": "ballstick"}],
-  ["pores", {"show": true, "opacity": 0.5}],
+  ["pores", {"show": true, "opacity": 0.2}],
   ["view", {"along": "{along}", "ortho": true}],
   ["look", {"finish": "satin", "ao": 0.5, "bg": "white"}],
   ["labels", {"legend": true, "scale": true, "fontPt": 8}],

@@ -79,7 +79,9 @@ python3 tools/mof_tiler.py batch my_cifs/ steps.json --out figs/ --tile
 1. **Open.** `openCIF` (absolute paths are read by the driver) or `openCIFUrl` (relative to
    `app/`). Then call `state()` and check that `loaded.structure` is set.
 2. **Clean up.** `cleanup("suggested")` keeps the major disorder part, drops low-occupancy atoms
-   and loose molecules (solvent), and returns `{edits, unresolved, atoms}`. Read it:
+   and loose molecules (solvent), and returns `{edits, unresolved, atoms}`. Hydrogens on
+   disordered or half-occupied sites (hydroxyls, water) are kept with their atom unless you pass
+   `{"keepH": false}`; whether they are drawn is `atoms({"hydrogens": true})`. Read it:
    - `edits` should be a short list. If it removed a large share of the atoms, look before going
      on.
    - `unresolved` should be empty. If it still lists `disorder`, `partial` or `clash`, the

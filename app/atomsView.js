@@ -92,7 +92,7 @@ export function buildStructure(st, o, selection = new Set()) {
       }
     }
     for (const [k, list] of groupBy(placed, x => x[0])) {
-      const mesh = balls(list.map(x => [x[1], x[2]]), new THREE.MeshPhysicalMaterial({ color: o.pores.colors[k % o.pores.colors.length], transparent: true, opacity: o.pores.opacity ?? 0.45, depthWrite: false, roughness: 0.4, clearcoat: 0.5 }));
+      const mesh = balls(list.map(x => [x[1], x[2]]), new THREE.MeshPhysicalMaterial({ color: o.pores.colors[k % o.pores.colors.length], transparent: true, opacity: o.pores.opacity ?? 0.2, depthWrite: false, roughness: 0.4, clearcoat: 0.5 }));
       mesh.renderOrder = 2;
       group.add(mesh);
     }

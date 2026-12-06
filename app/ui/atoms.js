@@ -209,11 +209,11 @@ export const apiPores = async (o = {}) => {
 };
 
 // the usual clean-up in one go (Structure.suggestedCleanup); every step is in the edit list
-export function suggestedCleanup() {
+export function suggestedCleanup({ keepH = $('cuKeepH').checked } = {}) {
   if (!S.st) return [];
   let did = [];
   return edit('Applying the suggested clean-up…', () => {
-    did = S.st.suggestedCleanup(); S.sel.clear(); draw(false);
+    did = S.st.suggestedCleanup({ keepH }); S.sel.clear(); draw(false);
     toast(did.length ? `${did.length} edits: ${did.slice(0, 3).join('; ')}${did.length > 3 ? '…' : ''}` : 'Nothing to clean up.', 6000);
     return did;
   });

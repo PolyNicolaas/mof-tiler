@@ -278,7 +278,7 @@ with MofTiler() as app:
 | `labels({legend, faces, scale, axes, fontPt, legendPos})` | Labels on pictures |
 | `picture(fmt, {w, h, dpi, vector, transparent})` | One picture: PNG, SVG or PDF |
 | `model(fmt, {size, edges})` | The view as a 3D model: 'stl' (mm), 'glb' or 'usdz' (cm) |
-| `cleanup('suggested')` | The suggested clean-up of a raw CIF (edits listed, undoable) |
+| `cleanup('suggested', {keepH})` | The suggested clean-up of a raw CIF (edits listed, undoable); `keepH` (default on) keeps hydrogens on disordered or half-occupied sites with their atom |
 | `tile()` | Find the natural tiling of the open structure (local server with Julia) |
 | `methods()` | A methods paragraph for the current view |
 | `video({motion, degrees, seconds, fps, w, h, labels, labelPt})` | Turntable MP4 of the current view (`motion`: 'spin' or 'rock') |

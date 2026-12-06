@@ -113,9 +113,10 @@ export function annotationPrims(ctx, frame, o) {
     if (L.title) { out.push({ k: 'text', x, y: yy + fs * 0.95, runs: L.title, size: fs, bold: true, color: text }); yy += row; }
     for (const it of L.items) {
       const cy = yy + row / 2;
+      // a pale swatch (white H) gets a thin grey outline, so it shows on a white background
       if (it.shape === 'line') out.push({ k: 'rect', x, y: cy - fs * 0.14, w: sw, h: fs * 0.28, fill: it.color });
-      else if (it.shape === 'circle') out.push({ k: 'circle', x: x + sw / 2, y: cy, r: sw / 2, fill: it.color });
-      else out.push({ k: 'rect', x, y: cy - sw / 2, w: sw, h: sw, fill: it.color, rx: sw * 0.15 });
+      else if (it.shape === 'circle') out.push({ k: 'circle', x: x + sw / 2, y: cy, r: sw / 2, fill: it.color, ...(luminance(it.color) > 0.8 ? { stroke: '#8c8c8c', sw: fs * 0.06 } : {}) });
+      else out.push({ k: 'rect', x, y: cy - sw / 2, w: sw, h: sw, fill: it.color, rx: sw * 0.15, ...(luminance(it.color) > 0.8 ? { stroke: '#8c8c8c', sw: fs * 0.06 } : {}) });
       out.push({ k: 'text', x: x + sw + gap, y: cy + fs * 0.36, runs: it.runs, size: fs, color: text });
       yy += row;
     }

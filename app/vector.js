@@ -250,7 +250,7 @@ export function toSVG(prims, W, H, { background = null, title = 'mof-tiler figur
             (p.stroke ? ` stroke="${p.stroke}" stroke-width="${f(p.sw)}" stroke-linejoin="round"${opA(p.sop, 'stroke-opacity')}` : '') + '/>');
           break;
         case 'circle':
-          body.push(`${ind}<circle cx="${f(p.x)}" cy="${f(p.y)}" r="${f(p.r)}" fill="${p.grad ? grad('s', p.fill, p.hl ?? 0.5) : p.fill}"${opA(p.op)}/>`);
+          body.push(`${ind}<circle cx="${f(p.x)}" cy="${f(p.y)}" r="${f(p.r)}" fill="${p.grad ? grad('s', p.fill, p.hl ?? 0.5) : p.fill}"${opA(p.op)}${p.stroke ? ` stroke="${p.stroke}" stroke-width="${f(p.sw || 0.5)}"` : ''}/>`);
           break;
         case 'stick': {
           const dx = p.b[0] - p.a[0], dy = p.b[1] - p.a[1], len = Math.hypot(dx, dy), ang = Math.atan2(dy, dx) * 180 / Math.PI;
@@ -397,6 +397,7 @@ export async function toPDF(prims, W, H, { background = null, title = 'mof-tiler
           if (p.op < 0.999) c.push(gs(p.op));
           if (p.grad) c.push(pathCircle(p.x, p.y, p.r) + ' W n', `${n4(2 * p.r)} 0 0 ${n4(2 * p.r)} ${n4(p.x - p.r)} ${n4(p.y - p.r)} cm`, `${shading('s', p.fill, p.hl ?? 0.5)} sh`);
           else c.push(rgbOp(p.fill, 'rg'), pathCircle(p.x, p.y, p.r) + ' f');
+          if (p.stroke) c.push(rgbOp(p.stroke, 'RG'), `${n4(p.sw || 0.5)} w`, pathCircle(p.x, p.y, p.r) + ' S');
           c.push('Q');
           break;
         case 'stick': {
@@ -505,7 +506,8 @@ export function drawPrims(g, prims) {
     switch (p.k) {
       case 'poly': g.beginPath(); p.pts.forEach((q, i) => (i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]))); g.closePath(); g.fillStyle = p.fill; g.fill();
         if (p.stroke) { g.strokeStyle = p.stroke; g.lineWidth = p.sw; g.stroke(); } break;
-      case 'circle': g.beginPath(); g.arc(p.x, p.y, p.r, 0, 2 * Math.PI); g.fillStyle = p.fill; g.fill(); break;
+      case 'circle': g.beginPath(); g.arc(p.x, p.y, p.r, 0, 2 * Math.PI); g.fillStyle = p.fill; g.fill();
+        if (p.stroke) { g.strokeStyle = p.stroke; g.lineWidth = p.sw || 0.5; g.stroke(); } break;
       case 'line': g.beginPath(); g.moveTo(p.a[0], p.a[1]); g.lineTo(p.b[0], p.b[1]); g.strokeStyle = p.color; g.lineWidth = p.w; g.lineCap = 'round'; g.stroke(); break;
       case 'rect': g.beginPath(); if (g.roundRect && p.rx) g.roundRect(p.x, p.y, p.w, p.h, p.rx); else g.rect(p.x, p.y, p.w, p.h);
         if (p.fill) { g.fillStyle = p.fill; g.fill(); } if (p.stroke) { g.globalAlpha = 1; g.strokeStyle = p.stroke; g.lineWidth = p.sw || 1; g.stroke(); } break;

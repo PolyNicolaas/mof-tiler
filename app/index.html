@@ -103,7 +103,9 @@
       <div class="page" data-page="clean">
         <div id="banner"></div>
         <section class="card" id="suggestCard"><h3>Suggested clean-up</h3>
-          <div class="hint">Keeps the major part of each disorder (a minor alternative that overlaps it is removed), keeps partly occupied atoms at ≥ 0.5 occupancy, and removes loose molecules (solvent, counter-ions). Each step is listed below and can be undone. Check charged frameworks: counter-ions may belong to the structure.</div>
+          <div class="hint">Keeps the major part of each disorder (an alternative that overlaps it is removed), keeps partly occupied atoms at ≥ 0.5 occupancy, and removes loose molecules (solvent, counter-ions). Each step is listed below and can be undone. Check charged frameworks: counter-ions may belong to the structure.</div>
+          <label class="check"><input id="cuKeepH" type="checkbox" checked> Keep hydrogens</label>
+          <div class="hint">On: hydrogens on disordered or half-occupied sites (hydroxyls, water) are kept with the atom they are bonded to. Off: they go with their site. Whether hydrogens are drawn is set in Atoms → Show hydrogens.</div>
           <button class="btn primary" id="suggestBtn">Apply the suggested clean-up</button>
         </section>
         <div id="issues" style="display:grid;gap:8px"></div>
@@ -135,7 +137,7 @@
       <div class="page" data-page="pores">
         <section class="card"><h3>Pores</h3>
           <label class="check"><input type="checkbox" id="poShow"> Show the pores</label>
-          <label class="field"><span>Opacity</span><input id="poOp" type="range" min="0.1" max="1" step="0.05" value="0.45"></label>
+          <label class="field"><span>Opacity</span><input id="poOp" type="range" min="0.05" max="1" step="0.05" value="0.2"></label>
           <div id="poInfo" class="hint">The largest empty sphere in each cavity, touching the atoms' van der Waals surfaces. Sizes are diameters (Di), within about 0.5 Å.</div>
           <div id="poKinds" style="display:grid;gap:4px"></div>
         </section>

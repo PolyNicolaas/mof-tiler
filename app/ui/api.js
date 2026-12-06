@@ -22,7 +22,8 @@ window.mofTilerAPI = {
   help: () => `mof-tiler API (all calls async unless noted). Guide: docs/FIGURES.md
   state()                                   what is loaded and shown
   openCIF(text, name) | openCIFUrl(url)     a crystal structure (Atoms mode)
-  cleanup('suggested')                      the usual clean-up of a raw CIF (each edit listed, undoable)
+  cleanup('suggested', {keepH})             the usual clean-up of a raw CIF (each edit listed, undoable);
+                                            keepH (default true) keeps hydrogens on disordered sites
   tile()                                    the natural tiling of the open structure (needs tools/server.py with Julia)
   openTiling(sceneJson | url)               a tiling made by the engine (Tiles mode)
   mode('atoms'|'net'|'tiles'|'crystal')
@@ -75,7 +76,8 @@ window.mofTilerAPI = {
     Object.assign(v.opts, rest); v.build(o.shells != null || o.centerType != null); syncTiling(); await idle(); return { types: v.data.types.map((t, i) => ({ i, symbol: t.symbol, color: v.opts.colors[i] })) };
   },
   // the suggested clean-up (or 'none'); returns the edits made and what is still unresolved
-  async cleanup(how = 'suggested') {
+  async cleanup(how = 'suggested', o = {}) {
+    if (o.keepH != null) $('cuKeepH').checked = o.keepH;
     const did = how === 'suggested' ? await suggestedCleanup() : [];
     await idle();
     return { edits: did, unresolved: (S.st?.issues || []).filter(i => ['disorder', 'partial', 'clash'].includes(i.kind)).map(i => i.kind), atoms: S.st?.atoms.length };
