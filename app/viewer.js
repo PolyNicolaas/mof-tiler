@@ -24,15 +24,24 @@ import { OutputPass } from './vendor/post/OutputPass.js';
 // height at the orbit target is the same as in perspective, so switching keeps the framing;
 // OrbitControls and the raycaster read the is*Camera flags and follow along.
 class ViewCamera extends THREE.PerspectiveCamera {
-  constructor(...a) { super(...a); this.ortho = false; this.targetRef = null; this.left = -1; this.right = 1; this.top = 1; this.bottom = -1; }
+  constructor(...a) { super(...a); this.ortho = false; this.targetRef = null; this.left = -1; this.right = 1; this.top = 1; this.bottom = -1; this.shiftX = 0; }
   setOrtho(on) { this.ortho = on; this.isPerspectiveCamera = !on; this.isOrthographicCamera = on; this.updateProjectionMatrix(); }
   updateProjectionMatrix() {
-    if (!this.ortho) return super.updateProjectionMatrix();
+    if (!this.ortho) { super.updateProjectionMatrix(); return this.applyShift(); }
     const dist = this.targetRef ? this.position.distanceTo(this.targetRef) : 10;
     this.top = dist * Math.tan(this.fov * Math.PI / 360); this.bottom = -this.top;
     this.right = this.top * this.aspect; this.left = -this.right;
     const z = this.zoom;
     this.projectionMatrix.makeOrthographic(this.left / z, this.right / z, this.top / z, this.bottom / z, this.near, this.far);
+    this.projectionMatrixInverse.copy(this.projectionMatrix).invert();
+    this.applyShift();
+  }
+  // move the picture sideways on screen by shiftX (in -1..1 screen units) without moving the
+  // camera: x_clip += shiftX * w_clip, the same for perspective and orthographic projections
+  applyShift() {
+    if (!this.shiftX) return;
+    const e = this.projectionMatrix.elements;
+    for (const col of [0, 1, 2, 3]) e[col * 4] += this.shiftX * e[col * 4 + 3];
     this.projectionMatrixInverse.copy(this.projectionMatrix).invert();
   }
 }
@@ -128,9 +137,13 @@ export class Viewer {
     this.resize();
   }
 
+  // a panel covering the left `px` pixels of the view: draw the picture centred in what is left
+  // (on screen only; saved pictures and videos are centred in their own frame)
+  setCovered(px = 0) { this.coveredPx = px; this.resize(); }
   resize() {
     const w = this.container.clientWidth || 800, h = this.container.clientHeight || 800;
     this.renderer.setSize(w, h, false);
+    this.camera.shiftX = this.split || this.exporting ? 0 : (this.coveredPx || 0) / w;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     for (const m of this.lineMaterials) m.resolution.set(w, h);
@@ -348,7 +361,12 @@ export class Viewer {
     this.group.add(group);
     this.pickables = pickables;
     applyLighting(this);
-    if (resetCamera) this.frame(center, radius, [0.3, 0.2, 1], 1.1);
+    // 'keep': refit for new content (more cells) but keep the direction you are looking from
+    if (resetCamera) {
+      const dir = resetCamera === 'keep' ? this.camera.position.clone().sub(this.controls.target).normalize().toArray() : [0.3, 0.2, 1];
+      this.frame(center, radius, dir, 1.1);
+      if (resetCamera === 'keep') this.fitTight();
+    }
     this.render();
   }
 
@@ -786,13 +804,14 @@ export class Viewer {
   withOutputCamera(width, height, fn) {
     const c = this.camera, w0 = this.container.clientWidth || 800, h0 = this.container.clientHeight || 800;
     const half = this.split ? 0.5 : 1;
-    const old = { aspect: c.aspect, fov: c.fov };
+    const old = { aspect: c.aspect, fov: c.fov, shiftX: c.shiftX };
+    c.shiftX = 0; c.updateProjectionMatrix();       // measure the drawing unshifted
     c.aspect = width * half / height;
     c.fov = this.outputFov(width * half, height, old.fov);
     c.updateProjectionMatrix();
     if (this.split) { this.followCamera(); this.camera2.aspect = c.aspect; this.camera2.updateProjectionMatrix(); }
     try { return fn(); } finally {
-      c.aspect = old.aspect; c.fov = old.fov; c.updateProjectionMatrix();
+      c.aspect = old.aspect; c.fov = old.fov; c.shiftX = old.shiftX; c.updateProjectionMatrix();
       if (this.split) this.followCamera();
     }
   }
@@ -826,7 +845,8 @@ export class Viewer {
     const res = new THREE.Vector2(); 
     r.setPixelRatio(1); r.setSize(width, height, false);
     this.exporting = true;
-    const oldFov = this.camera.fov;
+    const oldFov = this.camera.fov, oldShift = this.camera.shiftX;
+    this.camera.shiftX = 0; this.camera.updateProjectionMatrix();
     this.camera.fov = this.outputFov(width * (this.split ? 0.5 : 1), height, oldFov);
     this.camera.aspect = width * (this.split ? 0.5 : 1) / height;
     this.camera.updateProjectionMatrix();
@@ -838,7 +858,7 @@ export class Viewer {
     let url = null;
     if (canvas) { canvas.width = width; canvas.height = height; const g = canvas.getContext('2d'); g.clearRect(0, 0, width, height); g.drawImage(r.domElement, 0, 0); }
     else url = r.domElement.toDataURL('image/png');
-    this.camera.fov = oldFov; this.camera.aspect = oldAspect; this.camera.updateProjectionMatrix();
+    this.camera.fov = oldFov; this.camera.aspect = oldAspect; this.camera.shiftX = oldShift; this.camera.updateProjectionMatrix();
     if (this.split) this.followCamera();
     this.exporting = false;
     r.setPixelRatio(oldRatio); r.setSize(w0, h0, false);

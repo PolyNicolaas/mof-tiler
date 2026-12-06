@@ -175,7 +175,7 @@ document.addEventListener('keydown', e => {
 $('vShowH').onchange = () => { $('showH').checked = $('vShowH').checked; draw(false); };
 $('vShowCell').onchange = () => { $('showCell').checked = $('vShowCell').checked; draw(false); };
 document.querySelectorAll('input[name=style]').forEach(r => (r.onchange = () => withBusy('Redrawing', () => draw(false))));
-['ra', 'rb', 'rc'].forEach(id => ($(id).onchange = () => withBusy('Drawing the unit cells', () => draw(true))));
+['ra', 'rb', 'rc'].forEach(id => ($(id).onchange = () => withBusy('Drawing the unit cells', () => draw('keep'))));
 $('resetColors').onclick = () => { S.elementColors = {}; draw(false); };
 const saveCif = () => S.st && download(S.st.toCIF(), (S.st.source || 'structure').replace(/\.cif$/i, '') + '_cleaned.cif', 'chemical/x-cif');
 $('saveCif').onclick = saveCif; $('mSaveCif').onclick = saveCif;

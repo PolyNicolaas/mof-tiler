@@ -59,7 +59,7 @@ body:not([data-mode="atoms"]) .atoms-only, body:not([data-mode="tiles"]) .tiles-
 .viewmenu > summary { list-style: none; user-select: none; }
 .viewmenu > summary::-webkit-details-marker { display: none; }
 .viewmenu[open] > summary { border-color: var(--accent); }
-.viewpanel { position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 50; width: 270px; display: grid; gap: calc(10px * var(--space));
+.viewpanel { position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 50; width: 270px; max-width: calc(100vw - 24px); display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(10px * var(--space));
   padding: calc(12px * var(--space)); background: var(--surface); border: 1px solid var(--rule); border-radius: calc(10px * var(--corner)); box-shadow: var(--shadow-menu); }
 .viewpanel.menu { gap: 2px; padding: calc(6px * var(--space)); }
 .mitem { all: unset; box-sizing: border-box; display: grid; gap: 2px; width: 100%; padding: calc(8px * var(--space)) calc(10px * var(--space));
@@ -67,6 +67,10 @@ body:not([data-mode="atoms"]) .atoms-only, body:not([data-mode="tiles"]) .tiles-
 .mitem small { font-weight: 400; font-size: calc(12px * var(--text)); color: var(--muted); }
 .mitem:hover { background: var(--rule); }
 .mitem[aria-disabled="true"] { opacity: .4; pointer-events: none; }
+/* rows fit the panel: long option names are cut, not allowed to widen it */
+.viewpanel .extab { display: grid; grid-template-columns: minmax(0, 1fr); gap: inherit; min-width: 0; }
+.viewpanel select { min-width: 0; max-width: 100%; }
+.viewpanel .field > :last-child { min-width: 0; }
 .viewpanel hr { border: 0; border-top: 1px solid var(--rule); margin: 0; }
 
 /* ---------- the rail of steps (left, floating over the stage) */

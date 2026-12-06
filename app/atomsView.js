@@ -80,7 +80,17 @@ export function buildStructure(st, o, selection = new Set()) {
   if (o.pores && o.pores.list.length) {
     const kindOf = r => Math.max(0, o.pores.kinds.findIndex(k => Math.abs(k.d - 2 * r) < 0.4));
     const placed = [];
-    for (const rep of reps) for (const pr of o.pores.list) { const p = posIn(pr.frac, rep); if (keep(p)) placed.push([kindOf(pr.r), p, pr.r]); }
+    // a pore on a cell face, edge or corner is drawn on every side of the shown cells, as atoms
+    // are, so the picture is symmetric (not only at the low end of each axis)
+    const eps = 1e-3;
+    for (const pr of o.pores.list) {
+      const f = wrapF(pr.frac).map(x => (x > 1 - eps ? 0 : x));
+      const ks = f.map((x, d) => { const out = []; for (let k = 0; k <= o.repeat[d]; k++) if (x + k <= o.repeat[d] + eps) out.push(k); return out; });
+      for (const a of ks[0]) for (const b of ks[1]) for (const c of ks[2]) {
+        const p = cart([org[0] + a + f[0], org[1] + b + f[1], org[2] + c + f[2]]);
+        if (keep(p)) placed.push([kindOf(pr.r), p, pr.r]);
+      }
+    }
     for (const [k, list] of groupBy(placed, x => x[0])) {
       const mesh = balls(list.map(x => [x[1], x[2]]), new THREE.MeshPhysicalMaterial({ color: o.pores.colors[k % o.pores.colors.length], transparent: true, opacity: o.pores.opacity ?? 0.45, depthWrite: false, roughness: 0.4, clearcoat: 0.5 }));
       mesh.renderOrder = 2;

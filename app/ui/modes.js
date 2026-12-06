@@ -31,7 +31,16 @@ export function openPanel(step) {
   document.querySelectorAll('.page').forEach(p => (p.hidden = p.dataset.page !== S.openStep));
   if (S.openStep) { $('panelTitle').textContent = TITLES[S.openStep][0]; $('panelHint').textContent = TITLES[S.openStep][1]; }
   if (S.openStep === 'grow' && typeof fillGrowFamilies === 'function') fillGrowFamilies();
+  coverView();
 }
+// keep the drawing beside an open panel rather than under it
+function coverView() {
+  const p = $('panel'), view = $('view');
+  if (!view || !v) return;
+  const right = p.hidden ? 0 : p.getBoundingClientRect().right - view.getBoundingClientRect().left;
+  v.setCovered(Math.max(0, right));
+}
+window.addEventListener('resize', () => requestAnimationFrame(coverView));
 document.querySelectorAll('.mode').forEach(b => (b.onclick = () => setMode(b.dataset.mode)));
 document.querySelectorAll('.step').forEach(b => (b.onclick = () => openPanel(b.dataset.step)));
 $('panelClose').onclick = () => openPanel(null);

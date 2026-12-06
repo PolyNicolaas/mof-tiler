@@ -163,7 +163,7 @@ export async function viewFile(fmt = 'png', { w, h, dpi, vector, transparent } =
 export async function exportView(fmt = 'png') {
   if (!hasContent()) { toast('Nothing to save yet.'); return; }
   const [w, h] = imgPixels();
-  $('exportMenu').open = false;
+  // the menu stays open, so the same view can be saved in another format or size
   return withBusy(`Making the ${fmt.toUpperCase()} (${w} × ${h} px)`, async () => {
     try {
       const f = await viewFile(fmt);
@@ -203,7 +203,6 @@ export async function modelFile(fmt = 'stl', { size, edges = true } = {}) {
   return { name, data: await toUSDZ(parts, size / 100), type: 'model/vnd.usdz+zip' };
 }
 $('mdSave').onclick = () => {
-  $('exportMenu').open = false;
   const fmt = modelFormat();
   withBusy(`Making the ${fmt.toUpperCase()} model`, async () => {
     try { const f = await modelFile(fmt, { size: +$('mdSize').value, edges: $('mdEdges').checked }); download(f.data, f.name, f.type); toast(`Saved ${f.name}`); }
