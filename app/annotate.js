@@ -173,9 +173,10 @@ export function makeRoom(ctx, frame, o) {
   };
   if (!hits(R)) return null;
   const Cx = frame.x + frame.w / 2, Cy = frame.y + frame.h / 2, rw = R[2] - R[0], rh = R[3] - R[1];
-  // stay inside the frame (or inside the drawing's own extent, if it already ran past the edges)
-  const bx0 = Math.min(frame.x + pad, R[0]), by0 = Math.min(frame.y + pad, R[1]);
-  const bx1 = Math.max(frame.x + frame.w - pad, R[2]), by1 = Math.max(frame.y + frame.h - pad, R[3]);
+  // keep a margin of `pad` from the frame, unless the drawing already ran past the edge there
+  const m0 = Math.max(pad, 0.03 * Math.min(frame.w, frame.h));
+  const bx0 = R[0] < frame.x ? R[0] : frame.x + m0, by0 = R[1] < frame.y ? R[1] : frame.y + m0;
+  const bx1 = R[2] > frame.x + frame.w ? R[2] : frame.x + frame.w - m0, by1 = R[3] > frame.y + frame.h ? R[3] : frame.y + frame.h - m0;
   for (let s = 0.98; s >= 0.45; s -= 0.02) {
     const w = rw * s, h = rh * s, cx0 = Cx + ((R[0] + R[2]) / 2 - Cx) * s, cy0 = Cy + ((R[1] + R[3]) / 2 - Cy) * s;
     let best = null;

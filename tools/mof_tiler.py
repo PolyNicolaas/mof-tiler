@@ -43,6 +43,10 @@ Local files: absolute paths are read here and passed in; other paths are relativ
 import base64, functools, http.server, json, os, socketserver, sys, threading
 
 APP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "app")
+CHROME_PATHS = ("/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser",
+                "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+                "/Applications/Chromium.app/Contents/MacOS/Chromium",
+                r"C:\Program Files\Google\Chrome\Application\chrome.exe")
 CHROME_ARGS = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
 
 
@@ -68,7 +72,9 @@ class MofTiler:
         self.srv = socketserver.ThreadingTCPServer(("127.0.0.1", 0), handler)
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         self.pw = sync_playwright().start()
-        exe = self.chrome or next((p for p in ("/usr/bin/google-chrome", "/usr/bin/chromium") if os.path.exists(p)), None)
+        # a Chrome or Chromium already installed (MOFTILER_CHROME overrides), else Playwright's own
+        # (python3 -m playwright install chromium)
+        exe = self.chrome or os.environ.get("MOFTILER_CHROME") or next((p for p in CHROME_PATHS if os.path.exists(p)), None)
         self.browser = self.pw.chromium.launch(executable_path=exe, args=CHROME_ARGS) if exe else self.pw.chromium.launch(args=CHROME_ARGS)
         self.page = self.browser.new_page(viewport={"width": self.size[0], "height": self.size[1]})
         self.errors = []

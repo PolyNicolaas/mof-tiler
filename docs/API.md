@@ -435,7 +435,7 @@ Check that colours are told apart by colour-blind readers and in greyscale.
 picture([fmt], {options})        // async
 ```
 
-One picture of the current view with its labels. The Python driver writes it with {"save": "file"}.
+One picture of the current view with its labels. Give w, h and dpi together: the physical size is w/dpi by h/dpi inches, and labels are sized in points at that size (1960 px at 600 dpi = an 8.3 cm journal column). The Python driver writes the file with {"save": "file"}.
 
 *Needs:* a structure, tiling or crystal open.
 

@@ -1,138 +1,170 @@
 # Instructions for agents
 
-mof-tiler turns a MOF crystal structure (a CIF) into figures: the framework, its net, the
-natural tiling (the cages), the predicted crystal shape and its surfaces. It saves pictures
-(PNG, SVG, PDF), one at a time, 3D models (STL, GLB, USDZ) and videos (MP4). It does not
-compose multi-panel figures; save each panel as its own picture and leave the layout to the
-person.
+mof-tiler turns a MOF crystal structure (a CIF) into pictures for papers and slides: the
+framework, its pores, its net, its natural tiling (the cages), the predicted crystal shape and
+the atoms at a crystal face. It saves one picture at a time (PNG, SVG, PDF), 3D models (STL,
+GLB, USDZ) and videos (MP4). It does not lay out multi-panel figures: save each panel as its
+own picture and leave the layout to the person.
 
-You drive the same app a person uses. Every button is also a call on `window.mofTilerAPI`, and
-`tools/mof_tiler.py` runs those calls in headless Chrome and writes the files. A person's guide
-and the full list of calls are in [docs/FIGURES.md](docs/FIGURES.md).
+You drive the same app a person uses: every button is a call on `window.mofTilerAPI`, and
+`tools/mof_tiler.py` runs those calls in headless Chrome and writes the files. The aim is
+pictures good enough to use as they come out, so **look at every file you make before you hand
+it over.**
 
-The aim is figures that are good enough to use as they come out. Look at every file you make
-before you hand it over.
+| Read | For |
+|---|---|
+| this file | the workflow, what to check, what to leave to a person |
+| [docs/API.md](docs/API.md) | every call: arguments, options, allowed values, defaults (generated from the code) |
+| [docs/SCRIPTING.md](docs/SCRIPTING.md) | the driver, step lists, recipes, Python, batches |
+| [docs/GUIDE.md](docs/GUIDE.md) | what each setting does on screen (the person's guide) |
+| [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | when something fails |
+| [docs/DEVELOPING.md](docs/DEVELOPING.md) | changing mof-tiler itself |
 
-## Setup
-
-```bash
-scripts/setup.sh      # Julia packages and the webGavrog embedder (once)
-scripts/check.sh      # the app loads, the driver runs, files are valid (add --engine for Julia)
-```
-
-The driver needs Python with Playwright and Chrome or Chromium. Finding a tiling (`tile`) needs
-Julia. Everything else runs without Julia. If you only have a tiling file (`*.tiles.json`), use
-`openTiling` and skip `tile`.
-
-## The quickest path: a recipe
-
-`tools/recipes/` holds tested step lists for the usual figures. Each one says what it makes
-(`about`) and what it needs (`needs`). Fill in the blanks with `--set`:
+## 1. Check the setup
 
 ```bash
-python3 tools/mof_tiler.py tools/recipes/cages.json --out figs/ \
-    --set cif=$PWD/app/local/UiO-66.cif --set name=UiO-66
+python3 tools/mof_tiler.py help          # prints the calls: the driver and the app work
+python3 tools/mof_tiler.py recipes       # the ready-made recipes
 ```
 
-| Recipe | Makes | Extra settings |
-|---|---|---|
-| `cages.json` | The cages around one cage, down the 3-fold axis, framework inside (PNG and PDF) | |
-| `pores.json` | Framework with its pores and a pore-size legend | `along` (a, b, c or [u,v,w]) |
-| `habits.json` | Three predicted crystal shapes, one picture each, all at the same direction and scale | `face`, e.g. `{100}` |
-| `surface.json` | The atoms at one crystal face, broken bonds marked | `face`, e.g. `{111}` |
-| `overview.json` | Three square pictures with slide-sized labels: framework with pores, cages, crystal built from cages | |
-| `model.json` | The cages as STL (one piece, for printing) and GLB (with colours) | |
-| `videos.json` | A turntable of the cages and a crystal growth video (MP4, slow: minutes) | |
+If `help` fails, see [docs/INSTALL.md](docs/INSTALL.md) (Playwright, Chrome). Finding a tiling
+(`tile`) also needs Julia on `PATH` or in `$JULIA`; without it you can still draw structures,
+pores, crystal shapes and surfaces, and open tilings made elsewhere (`openTiling`).
 
-`name` sets the file names. `face` must be a face family the crystal has; if it does not, the
-call fails and names the families it does have. Use a recipe as it is, or copy it and change
-steps.
+## 2. Choose how to drive it
 
-## Your own steps
-
-A step is `[method, arg, …]`. A last argument `{"save": "file"}` writes the returned file.
-`{name}`-style blanks are filled from `--set`. Run a file of steps, or pipe them in with `-`:
-
-```bash
-python3 tools/mof_tiler.py my_steps.json --out figs/ --set cif=/abs/path/x.cif
-```
-
-From Python, `MofTiler` keeps one browser open, so you can look at results between calls:
+- **A recipe** when the request matches one: one command, tested.
+- **A step list** (JSON) for a fixed set of pictures.
+- **A Python session** when you need to look at results and decide: one browser stays open,
+  you read `state()`, save a picture, look at it, adjust, save again. Prefer this for any
+  structure you have not seen before.
 
 ```python
 import sys; sys.path.insert(0, "tools")
-from mof_tiler import MofTiler
+from mof_tiler import MofTiler, ApiError
 with MofTiler() as app:
-    print(app.call("openCIFUrl", "local/UiO-66.cif"))
+    print(app.call("openCIF", "/abs/path/MOF.cif")["structure"])
     print(app.call("cleanup", "suggested"))
-    app.save("picture", "png", {"w": 1600, "h": 1600}, out="figs/check.png")
+    app.call("view", {"along": "c", "ortho": True})
+    app.save("picture", "png", {"w": 1600, "h": 1600}, out="figs/check.png")   # then look at it
 ```
 
-For many CIFs, use `batch` (one browser, a report of what each CIF gave):
+Calls are checked. A misspelt option, a wrong value or a call made before anything is open
+fails at once with a message that names the call and says what is allowed or what to open
+first, e.g. `atoms(): option style "ballstik" is not one of "ballstick", "stick",
+"spacefill".` Read the message and fix the call; `help('call')` describes any call.
 
-```bash
-python3 tools/mof_tiler.py batch my_cifs/ steps.json --out figs/ --tile
+## 3. The workflow
+
+1. **Open** the CIF: `openCIF("/abs/path.cif")`. `state()["structure"]` gives the atom count,
+   formula and `unresolved` problems. A CIF that cannot be read fails with the reason.
+2. **Clean up**: `cleanup("suggested")` returns `{edits, unresolved, atoms}`.
+   - `edits` should be a short list. If it removed a large share of the atoms, look before
+     going on.
+   - `unresolved` must be empty before tiling. If it still lists `disorder`, `partial` or
+     `clash`, say so rather than guessing.
+   - Hydrogens on disordered or half-occupied sites (hydroxyls, water) are kept with their
+     atom (`{"keepH": false}` drops them). Whether hydrogens are drawn is separate:
+     `atoms({"hydrogens": true})`.
+3. **Tile** (only for cages, nets and cage-built crystals): `tile()`, then check that
+   `state()["loaded"]["signature"]` is set. Seconds to minutes the first time, cached after.
+4. **Show** what was asked (table below), then `view`, `look` and `labels`. Settings stay until
+   you change them, across pictures and modes: pores, hydrogens, labels, look and the lock.
+   Pores, for instance, are drawn wherever atoms are, also inside tiles. Before each picture,
+   turn off what it should not show (`pores({"show": false})`).
+5. **Save**: `picture`, `model`, `video` or `growthVideo` with `{"save": "file"}` (step lists)
+   or `app.save(...)` (Python).
+6. **Look** at every file (section 5), fix and save again.
+7. **Report** (section 7), with `methods()` text the person can paste into their methods.
+
+## 4. From a request to calls
+
+| The person asks for | Calls |
+|---|---|
+| The framework | `atoms({"cells": [2,2,1]})`, `view({"along": "c", "ortho": true})` |
+| Its pores | add `pores({"show": true})` (opacity 0.2 by default; the legend lists diameters) |
+| The cages (natural tiling) | `tile()`, `mode("tiles")`, `tiles({"shells": 1})`, `view({"tileAxis": "vertex", "ortho": true})`; framework inside: `tiles({"showAtoms": true, "tileOpacity": 0.4})` |
+| One cage type alone | `tiles({"shells": 0, "hidden": [i, ...]})` with indices from `tiles()["types"]` |
+| The crystal shape | `crystal({"model": "bfdh"})`; a slower-growing face family gets larger: `crystal({"rates": {"{111}": 0.5}})` (only families in `state()["crystalFamilies"]`) |
+| A crystal face's chemistry | `surface("{111}", {"view": "tilt"})` |
+| A crystal made of its cages | after `tile()`: `cagesCrystal({"across": 8, "cut": true})` |
+| Pictures to compare (series, before/after) | first view `view({..., "ortho": true, "lock": true})`, then one `picture` per case; `view({"lock": false})` after |
+| Inside of a cluster | `section({"on": true, "along": "view", "depth": 0})` |
+| Slide pictures | `labels({"fontPt": 16})`, `picture("png", {"w": 1600, "h": 1600, "dpi": 300})` |
+| Journal pictures | `labels({"fontPt": 7})`, `picture("pdf", {"w": 1960, "h": 1960, "dpi": 600})` (8.3 cm column) |
+| Dark slides | `look({"bg": "slide"})`, or `picture(..., {"transparent": true})` |
+| 3D print / 3D file | `model("stl", {"size": 80})` (mm) / `model("glb")` |
+| A turning view | `video({"seconds": 8})`; growth: `growthVideo({"seconds": 12})` (minutes) |
+| Colour-blind check | `see("deuter")`, `see("grey")`, then `see("")`; or `look({"palette": "okabeIto"})` |
+
+Run on the example files, this list makes a framework picture with pores and a crystal shape:
+
+<!-- run: AGENTS example -->
+```json
+[["openCIF", "{cif}"],
+ ["cleanup", "suggested"],
+ ["pores", {"show": true}],
+ ["view", {"along": "c", "ortho": true}],
+ ["labels", {"legend": true, "scale": true, "fontPt": 7}],
+ ["picture", "png", {"w": 1960, "h": 1960, "dpi": 600, "save": "{name}_pores.png"}],
+ ["crystal", {"model": "bfdh"}],
+ ["picture", "pdf", {"w": 1960, "h": 1960, "dpi": 600, "save": "{name}_crystal.pdf"}],
+ ["methods"]]
 ```
 
-## The standard pipeline
+## 5. Look at what you made
 
-1. **Open.** `openCIF` (absolute paths are read by the driver) or `openCIFUrl` (relative to
-   `app/`). Then call `state()` and check that `loaded.structure` is set.
-2. **Clean up.** `cleanup("suggested")` keeps the major disorder part, drops low-occupancy atoms
-   and loose molecules (solvent), and returns `{edits, unresolved, atoms}`. Hydrogens on
-   disordered or half-occupied sites (hydroxyls, water) are kept with their atom unless you pass
-   `{"keepH": false}`; whether they are drawn is `atoms({"hydrogens": true})`. Read it:
-   - `edits` should be a short list. If it removed a large share of the atoms, look before going
-     on.
-   - `unresolved` should be empty. If it still lists `disorder`, `partial` or `clash`, the
-     structure is not clean enough to tile; say so rather than guessing.
-3. **Tile.** `tile()` runs the engine (seconds to a minute, cached after). Check that
-   `state().loaded.signature` is set. Large cells can take minutes the first time.
-4. **Set up the view.** `mode`, then `view` (`tileAxis: "vertex"` for the 3-fold view of a cubic
-   net; `along` for a crystal direction; `ortho: true` for anything with a scale bar or pictures to
-   compare; add `lock: true` to keep one scale across a series), `tiles`, `atoms`, `look` and `labels`.
-5. **Export.** `picture`, `model`, `video` or `growthVideo`. Add `methods()` text for the
-   person to paste into their methods.
-
-## Look at what you made
-
-Open every picture (or a frame of a video) before you report it. Check that:
+Open every picture (or a frame of a video) with your image viewer before you report it:
 
 - the subject fills the frame and nothing is cut off at the edges;
+- nothing is left over from an earlier picture (pores in a tiling picture, a section, a lock);
 - the legend and scale bar do not cover the structure. Pictures make room for them by shrinking
-  the drawing; if that leaves it too small, move the legend (`labels({legendPos})`) or drop it;
-- labels are readable at the final size: `fontPt` 7–8 for journal figures, 14–18 for slides;
-- face labels sit inside their faces and the colours are told apart; `see("deuter")` and
-  `see("grey")` preview colour-blind and greyscale versions;
-- the picture size suits its use: `w`, `h` and `dpi` at the final size (a 8.3 cm journal column
-  at 600 dpi is about 1960 px wide);
-- the vector PDF looks right. Vector output flattens see-through tiles and has no shadows or
-  ambient occlusion; for those, use PNG or `{"vector": false}`.
+  the drawing; if that leaves it too small, move the legend (`labels({"legendPos": "bl"})`) or
+  turn it off;
+- labels are readable at the final size: `fontPt` 7–8 for journals, 14–18 for slides;
+- face labels sit inside their faces; colours are told apart (`see("grey")`);
+- the size suits its use. **Always pass `dpi` with `w` and `h`**: together they set the physical
+  size (`w / dpi` inches), and labels are drawn in points at that size. 1960 px at 600 dpi is an
+  8.3 cm column; the same 1960 px at the default 300 dpi is 16.6 cm, and 7 pt labels look tiny;
+- a vector PDF/SVG looks like the PNG. Vector output flattens see-through tiles and has no
+  shadows or ambient occlusion; for those, use PNG or `{"vector": false}`.
 
-## Decisions to leave to a person
+`["screenshot", {"save": "ui.png"}]` saves the whole interface when you need to see what the
+app shows.
+
+## 6. Decisions to leave to a person
 
 Say what you did and ask, rather than deciding silently, when:
 
-- a framework is charged and the clean-up removed counter-ions or would have to;
-- the clean-up left disorder, partial occupancy or clashes unresolved;
+- the framework is charged and the clean-up removed counter-ions, or would have to;
+- `unresolved` is not empty after the clean-up;
 - the tiling signature or net differs from what the person expects or what is published;
-- the CIF is licensed (CSD/CCDC). Keep such files in `app/local/`, which git ignores, and do not
-  commit, upload or share them or the derived atom positions.
+- the CIF is licensed (CSD/CCDC): keep it in `app/local/` (git ignores it) and do not commit,
+  upload or share it, its derived atom positions, or project files that contain it.
 
-State limits plainly in what you hand over:
+## 7. Report
 
-- Crystal shapes are models (BFDH or net-based growth rates), not predictions of a real habit.
-- Pore diameters are largest empty spheres to van der Waals surfaces, good to about ±0.5 Å, and
-  usually a little smaller than published values from other methods.
-- Net names come from matching against RCSR. Cite RCSR when a net name appears in a figure.
+Tell the person, briefly: the files and what each shows; the clean-up edits that matter (and
+anything left unresolved); the net and tiling signature if you tiled; and these limits where
+they apply:
 
-## Troubleshooting
+- crystal shapes are models (BFDH or net-based growth rates), not predictions of a real habit;
+- pore diameters are largest empty spheres to van der Waals surfaces, good to about ±0.5 Å, and
+  usually a little smaller than values from other methods;
+- net names come from matching against RCSR; cite RCSR when a net name appears in a figure;
+- the `methods()` paragraph, for their methods section.
 
-| Problem | What to do |
+## Errors
+
+| Message or symptom | What to do |
 |---|---|
-| `tile()` fails with no engine | Julia must be on `PATH`, or set `JULIA=/path/to/julia`. If it is missing or `scripts/setup.sh` was not run, use a ready `*.tiles.json` with `openTiling`, or ask for the engine to be set up. |
-| A step times out | Large cells are slow. Tile first with `engine/bin/moftiler.jl cif file.cif` (cached), then `openTiling`. |
-| Page errors in the driver output | Run `scripts/check.sh`; report the error with the step that caused it. |
-| `no face family …` | Use one of the families the message lists. |
-| A blank or tiny picture | `view({"fit": true})`, and check `state().loaded` for what is actually open. |
-| Files differ from the screen | The view is rendered again at the export size; set `w`, `h` and `dpi` to the final size. |
+| `…: unknown option "x" (did you mean "y"?)`, `… is not one of …` | Fix the call; `help('call')` |
+| `…: no structure is open` / `no tiling is open` | Open it first: `openCIF`, `tile()` or `openTiling` |
+| `crystal(): no face family {hkl}; this crystal has …` | Use a family from the list (`state()["crystalFamilies"]`) |
+| `tile(): … no natural tiling found` | The engine could not tile this net: say so; draw the framework, pores and crystal instead |
+| `tile()` fails: engine not found | Julia on `PATH` or `JULIA=/path/to/julia`; or a ready `*.tiles.json` with `openTiling` |
+| A step times out | Large cells are slow: tile first on the command line (SCRIPTING.md, "The engine on its own"), then `openTiling` |
+| A blank or tiny picture | `view({"fit": true})`; check `state()["loaded"]` for what is open |
+| Page errors printed by the driver | Run `scripts/check.sh`; report the error with the step that caused it |
+
+More in [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).

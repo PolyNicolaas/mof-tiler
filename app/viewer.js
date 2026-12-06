@@ -634,7 +634,7 @@ export class Viewer {
   }
   // fit what is drawn to the view as seen from the current direction: the outline of the
   // drawing on screen, not its bounding sphere (looking down a cube axis the sphere is ~1.7x too wide)
-  fitTight(margin = 1.08) {
+  fitTight(margin = 1.12) {
     if (this.lock || this.split) return;
     const c = this.camera; c.updateMatrixWorld();
     const right = new THREE.Vector3().setFromMatrixColumn(c.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(c.matrixWorld, 1);

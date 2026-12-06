@@ -1,4 +1,4 @@
-// window.mofTilerAPI: every figure step as a call for agents and scripts (guide: docs/FIGURES.md).
+// window.mofTilerAPI: every picture step as a call for agents and scripts (reference: docs/API.md).
 import { LOOK, setLook } from '../look.js';
 import { apiPores, draw, loadCifText, suggestedCleanup } from './atoms.js';
 import { $, S, fileOut, idle, nextFrame, v } from './core.js';
@@ -16,8 +16,8 @@ import { API_BY_NAME, API_SPEC, checkCall, helpText } from './apiSpec.js';
 // Everything a person can do for a picture, as calls that return plain data. Every call is
 // described in apiSpec.js; calls are checked against it (unknown options, wrong values, nothing
 // open yet) and fail with a message that says what to do. Files come back
-// as base64 (no download dialogs). window.mofTilerAPI.help() lists the calls; the guide is
-// docs/FIGURES.md. Older objects (mofTiler, mofTilerCrystal, mofTilerSurface, mofTilerGrowth,
+// as base64 (no download dialogs). window.mofTilerAPI.help() lists the calls; the reference is
+// docs/API.md. Older objects (mofTiler, mofTilerCrystal, mofTilerSurface, mofTilerGrowth,
 // mofTilerUI) still work.
 function setChecked(id, on) { $(id).checked = !!on; $(id).dispatchEvent(new Event('change')); }
 window.mofTilerAPI = {

@@ -155,7 +155,7 @@ export const API_SPEC = [
     options: { w: opt(I, 'width, pixels'), h: opt(I, 'height, pixels'), dpi: opt(N, 'resolution written into the file (sets the physical size and label size)', { default: 300 }),
                vector: opt(B, 'SVG/PDF as shapes (true) or an embedded image (false; keeps fog, ambient occlusion, shadows)', { default: true }),
                transparent: opt(B, 'transparent background') },
-    returns: '{name, type, bytes, base64}', desc: 'One picture of the current view with its labels. The Python driver writes it with {"save": "file"}.',
+    returns: '{name, type, bytes, base64}', desc: 'One picture of the current view with its labels. Give w, h and dpi together: the physical size is w/dpi by h/dpi inches, and labels are sized in points at that size (1960 px at 600 dpi = an 8.3 cm journal column). The Python driver writes the file with {"save": "file"}.',
     example: ['picture', 'png', { w: 1960, h: 1960, dpi: 600 }] },
   { name: 'model', group: 'Save', needs: 'something',
     args: [{ name: 'fmt', type: S, values: ['stl', 'glb', 'usdz'], default: 'stl', desc: 'STL for printing, GLB for 3D viewers and slides, USDZ for Apple AR' }],
@@ -224,7 +224,8 @@ export function checkCall(name, args) {
   for (const [k, x] of Object.entries(o)) {
     const s = e.options[k];
     if (!s) {
-      const near = Object.keys(e.options).filter(c => c.toLowerCase().startsWith(k.toLowerCase().slice(0, 3)));
+      const lk = k.toLowerCase();
+      const near = Object.keys(e.options).filter(c => { const lc = c.toLowerCase(); return lc.startsWith(lk.slice(0, 3)) || lc.includes(lk) || lk.includes(lc); });
       throw new Error(`${name}(): unknown option "${k}"${near.length ? ` (did you mean ${near.map(n => `"${n}"`).join(' or ')}?)` : ''}. Options: ${Object.keys(e.options).join(', ')}.`);
     }
     if (x === null) continue;
