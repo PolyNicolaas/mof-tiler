@@ -13,10 +13,12 @@ import { syncTiling } from './tiles.js';
 // Growth-face families and the Wulff shape for per-family growth rates.
 
 function crystalSource() {
-  // the framework net of the tiling, or the structure's atoms and bonds: whichever was opened
-  // last (a tiling found for this structure is newer than it; a CIF opened after a tiling is newer)
+  // the structure's atoms and bonds whenever a structure is open: its lattice is the crystal's.
+  // The net of a tiling alone can repeat more finely than the crystal (MOF-5: the Zn4O centres
+  // repeat every a/2, losing the F centring), which halves every d-spacing. So the net is used
+  // only when no structure is open (a tiling opened by itself).
   const net = v.data?.nets?.crystal;
-  if (net && (!S.st || S.opened.tiling >= S.opened.structure)) return {
+  if (net && !S.st) return {
     key: 'net:' + (v.data.name || ''), name: v.data.name, what: `the net of ${v.data.name} (${net.frac.length} vertices per cell)`,
     cell: net.cell, points: net.frac, types: net.types || null,
     segments: net.edges.map(([i, j, o]) => [net.frac[i], net.frac[j].map((x, k) => x + o[k])]),
@@ -69,7 +71,7 @@ export function crystalSetup(force = false) {
   withBusy('Finding growth faces', async () => {
     await nextFrame();
     const { ops, families } = faceFamilies(src.cell, { points: src.points, types: src.types, segments: src.segments, maxIndex });
-    S.cry = { key, name: src.name, cell: src.cell, families, ops, mult: families.map(() => 1), colors: families.map((_, i) => FACE_COLORS[i % FACE_COLORS.length]) };
+    S.cry = { key, name: src.name, from: src.key.startsWith('net:') ? 'net' : 'structure', what: src.what, cell: src.cell, families, ops, mult: families.map(() => 1), colors: families.map((_, i) => FACE_COLORS[i % FACE_COLORS.length]) };
     setCrystalModel();
     $('crySource').textContent = `From ${src.what}. ${ops.length} symmetry operations, ${families.length} face families up to index ${maxIndex}.`;
     updateEmpty();
@@ -142,7 +144,15 @@ document.querySelectorAll('[data-cdir]').forEach(b => (b.onclick = () => {
 // for headless rendering and the agent
 window.mofTilerCrystal = {
   setup: () => crystalSetup(true),
-  get: () => S.cry && { families: S.cry.families.map((f, i) => ({ label: f.label, hkl: f.hkl, n: f.n, d: f.d, cuts: f.cuts, base: S.cry.base[i], mult: S.cry.mult[i] })), areas: S.cry.shape?.areaByFamily },
+  // families with their spacing, relative growth rate (1 = the model's own) and share of the
+  // surface (%); source: what the shape was predicted from ('structure': its atoms, or 'net')
+  get: () => {
+    if (!S.cry) return null;
+    const a = S.cry.shape?.areaByFamily || [], tot = a.reduce((x, y) => x + y, 0) || 1;
+    return { source: S.cry.from, from: S.cry.what,
+      families: S.cry.families.map((f, i) => ({ label: f.label, hkl: f.hkl.map(x => x + 0), d: +f.d.toFixed(3), rate: S.cry.mult[i], surfacePercent: +(100 * (a[i] || 0) / tot).toFixed(1) }))
+        .sort((x, y) => y.surfacePercent - x.surfacePercent) };
+  },
   setRate: (label, mult) => { const i = S.cry.families.findIndex(f => f.label === label || f.hkl.join('') === label); if (i >= 0) { S.cry.mult[i] = mult; $('families').dataset.key = ''; drawCrystal(); } return i; },
   draw: reset => drawCrystal(reset),
 };
@@ -151,7 +161,10 @@ window.mofTilerCrystal = {
 // number of cages across, optionally cut open at the front.
 async function cagesCrystal(across = 6, cut = false) {
   if (!S.cry?.shape) throw new Error('predict the crystal shape first (Crystal mode)');
-  if (!v.data || v.data.frame !== 'crystal' || !S.cry.key.startsWith('net:')) throw new Error('needs a tiling made from this structure (crystal frame), open in Tiles');
+  // the shape and the tiling must share a frame: the tiling's own net, or a tiling found from
+  // the open structure (crystal frame, the structure's own cell)
+  if (!v.data || (!S.cry.key.startsWith('net:') && !(v.data.frame === 'crystal' && S.st && v.data.fromStructure === S.st)))
+    throw new Error('needs a tiling made from this structure (Tiles → Find the natural tiling), open in Tiles');
   const dists = S.cry.families.map((_, i) => S.cry.base[i] * S.cry.mult[i]);
   const seen = new Set(), planes = [];
   for (const f of S.cry.shape.faces) {
@@ -181,7 +194,7 @@ $('cgBuild').onclick = () => cagesCrystal(+$('cgAcross').value, $('cgCut').check
 $('clearShape').onclick = () => withBusy('Building the cluster', () => { v.opts.clipShape = null; v.opts.shells = 2; $('shells').value = 2; $('clearShape').hidden = true; v.build(true); syncTiling(); });
 export const apiCages = async (o = {}) => {
   // predict the shape from this tiling's net first if that has not been done (as the button does)
-  if (v.data && !(S.cry?.shape && S.cry.key.startsWith('net:'))) { await window.mofTilerAPI.mode('crystal'); await window.mofTilerAPI.mode('tiles'); }
+  if (v.data && !S.cry?.shape) { await window.mofTilerAPI.mode('crystal'); await window.mofTilerAPI.mode('tiles'); }
   const n = await cagesCrystal(o.across ?? 6, !!o.cut); await idle(); return { tiles: n };
 };
 // ------------------------------------------------------------ surface chemistry of a face

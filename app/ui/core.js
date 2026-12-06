@@ -5,7 +5,6 @@ import { Viewer } from '../viewer.js';
 // state shared by several parts of the page
 export const S = {
   busyDepth: 0,
-  opened: { structure: 0, tiling: 0 },   // when each was last opened: the newer one feeds the crystal
   mode: 'atoms',
   openStep: null,
   st: null,
@@ -81,4 +80,4 @@ export const b64 = async data => {
   return btoa(s);
 };
 export const idle = async () => { await nextFrame(); while (S.busyDepth > 0) await new Promise(r => setTimeout(r, 50)); await nextFrame(); };
-export const fileOut = async f => ({ name: f.name, type: f.type, bytes: (f.data.size ?? f.data.length), base64: await b64(f.data) });
+export const fileOut = async f => ({ name: f.name, type: f.type, bytes: (f.data.size ?? f.data.length), ...(f.info ? { info: f.info } : {}), base64: await b64(f.data) });

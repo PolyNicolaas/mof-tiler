@@ -49,7 +49,7 @@ class ViewCamera extends THREE.PerspectiveCamera {
 export const DEFAULTS = {
   radius: 1.6,          // cluster radius, in units of the largest tile size
   shells: 0,            // if > 0: centre tile plus this many shells of face-sharing neighbours
-  cutFront: false,      // drop tiles in front of the centre (relative to the view direction)
+  cutFront: true,       // drop tiles in front of the centre (relative to the view direction), as the Tiles panel starts
   centerType: 0,        // tile type at the centre of the cluster
   shrink: 0.88,         // tile scale towards its centre (3dt-like gaps)
   bulge: 0.2,          // how much each face bows outwards
@@ -382,7 +382,7 @@ export class Viewer {
     if (this.mode === 'structure') {
       const dist = this.camera.position.distanceTo(this.controls.target);
       this.camera.position.copy(this.controls.target).add(v.multiplyScalar(dist));
-      this.controls.update(); this.applyLock(); this.fitTight(); this.render();
+      this.controls.update(); this.applyLock(); this.applyUp(); this.fitTight(); this.render();
     } else this.build(true);
   }
 
@@ -526,6 +526,18 @@ export class Viewer {
     c.near = dist / 200; c.far = dist * 100; c.zoom = 1; c.updateProjectionMatrix();
     this.controls.update();
     this.applyLock();
+    this.applyUp();
+  }
+  // which way is up on screen: a direction in space (e.g. the c axis), or null for the default.
+  // Only its part across the line of sight counts; looking straight along it, the default is kept.
+  setUp(dir) { this.upDir = dir ? (dir.isVector3 ? dir.clone() : new THREE.Vector3(...dir)).normalize() : null; this.applyUp(); this.render(); }
+  applyUp() {
+    const c = this.camera, t = this.controls.target, d = c.position.clone().sub(t).normalize();
+    const want = this.lock?.up || this.upDir;
+    if (!want) return;
+    const u = want.clone().addScaledVector(d, -want.dot(d));
+    if (u.length() < 1e-3) return;
+    c.up.copy(u.normalize()); c.lookAt(t); this.controls.update();
   }
 
   // ---------------------------------------------------------------- projection and view lock
@@ -664,7 +676,7 @@ export class Viewer {
   lockView(on) {
     if (!on) { this.lock = null; return; }
     const dir = this.camera.position.clone().sub(this.controls.target).normalize();
-    this.lock = { dir, height: this.visibleHeight() };
+    this.lock = { dir, height: this.visibleHeight(), up: this.upDir ? this.camera.up.clone() : null };
   }
   applyLock() {
     const L = this.lock; if (!L) return;

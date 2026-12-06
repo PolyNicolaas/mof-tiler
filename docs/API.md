@@ -211,6 +211,7 @@ Sets the viewing direction and projection. A direction also frames the drawing t
 |---|---|---|---|---|
 | `along` | string\|vec3 | "a", "b", "c" |  | look down a crystal direction: 'a', 'b', 'c' or [u, v, w] |
 | `tileAxis` | string | "vertex", "face", "antiface" |  | Tiles mode: look down the symmetry axis through a vertex, face or the opposite face of the centre tile |
+| `up` | string\|vec3 | "a", "b", "c" |  | which crystal direction points up on screen: 'a', 'b', 'c' or [u, v, w] (its part across the line of sight); null for the default |
 | `ortho` | boolean |  |  | orthographic projection (no perspective): use it with a scale bar or pictures to compare |
 | `lock` | boolean |  |  | keep this direction and scale for the next pictures (a matched series) |
 | `fit` | boolean |  |  | frame the drawing to fill the view |
@@ -253,7 +254,7 @@ How the tiling is drawn (Tiles mode).
 | Option | Type | Values | Default | Meaning |
 |---|---|---|---|---|
 | `shells` | integer |  | 0 | centre tile plus this many shells of neighbours (0: the whole cluster) |
-| `cutFront` | boolean |  | false | drop tiles in front of the centre, to see inside |
+| `cutFront` | boolean |  | true | drop the tiles in front of the centre tile (for the current viewing direction), to see inside |
 | `centerType` | integer |  | 0 | tile type at the centre |
 | `shrink` | number |  | 0.88 | tile size towards its centre (gaps between tiles) |
 | `bulge` | number |  | 0.2 | how much faces bow outwards |
@@ -277,7 +278,7 @@ How the tiling is drawn (Tiles mode).
 crystal({options})        // async
 ```
 
-The predicted crystal shape (opens Crystal mode). Fails on a face family the crystal does not have, and names those it has.
+The predicted crystal shape (opens Crystal mode), from the open structure's atoms (source "structure"), or from the net when only a tiling is open (source "net"). Families are listed largest first. Fails on a face family the crystal does not have, and names those it has.
 
 *Needs:* structure or tiling open.
 
@@ -287,7 +288,7 @@ The predicted crystal shape (opens Crystal mode). Fails on a face family the cry
 | `rates` | object |  |  | relative growth rate per face family, e.g. {'{111}': 0.5} (slower grows larger) |
 | `oneColor` | string\|boolean |  |  | one colour for all faces ('#hex'), or false for a colour per family |
 
-*Returns:* {families: [{label, hkl, n, d, base, mult}], areas}
+*Returns:* {source, from, families: [{label, hkl, d, rate, surfacePercent}]}
 
 *Step:* `["crystal",{"model":"bfdh","rates":{"{100}":0.5}}]`
 
@@ -404,7 +405,7 @@ Labels drawn into pictures. Pictures make room for them by moving the drawing.
 | `faces` | boolean |  | true | Miller indices on crystal faces |
 | `scale` | boolean |  | true | scale bar (best with ortho) |
 | `axes` | boolean |  | false | cell axes a, b, c |
-| `fontPt` | number |  | 7 | label size in points at the final size: 7–8 journal, 14–18 slide |
+| `fontPt` | number |  | 12 | label size in points at the final size: 7–8 journal, 14–18 slide (starts at 12; the Export size presets set it) |
 | `legendPos` | string | "tr", "tl", "br", "bl" | "tr" | legend corner |
 
 *Returns:* the label settings
@@ -447,11 +448,11 @@ One picture of the current view with its labels. Give w, h and dpi together: the
 |---|---|---|---|---|
 | `w` | integer |  |  | width, pixels |
 | `h` | integer |  |  | height, pixels |
-| `dpi` | number |  | 300 | resolution written into the file (sets the physical size and label size) |
-| `vector` | boolean |  | true | SVG/PDF as shapes (true) or an embedded image (false; keeps fog, ambient occlusion, shadows) |
+| `dpi` | number |  | 144 | resolution: with w and h it sets the physical size and so the label size. Always give it (the Export menu starts at 144) |
+| `vector` | boolean |  |  | SVG/PDF as shapes (true) or an embedded image (false; keeps see-through tiles and pores, ambient occlusion, shadows). Not given: shapes, unless the view has any of those |
 | `transparent` | boolean |  |  | transparent background |
 
-*Returns:* {name, type, bytes, base64}
+*Returns:* {name, type, bytes, info: {widthCm, heightCm, dpi, fontPt, vector}, base64}
 
 *Step:* `["picture","png",{"w":1960,"h":1960,"dpi":600}]`
 

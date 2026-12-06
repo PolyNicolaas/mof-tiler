@@ -1,4 +1,4 @@
-{"about": "The atoms at one crystal face: the slab cut at the cheapest termination, broken bonds in magenta.",
+{"about": "The atoms at one crystal face: the slab cut at the cheapest termination, broken bonds in magenta. 8.3 × 5.5 cm at 600 dpi (one journal column), 7 pt labels.",
  "needs": {"cif": null, "name": "structure", "face": "{111}"},
  "steps": [
   ["openCIF", "{cif}"],
@@ -6,6 +6,6 @@
   ["mode", "crystal"],
   ["surface", "{face}", {"view": "tilt"}],
   ["look", {"finish": "satin", "ao": 0.4, "bg": "white"}],
-  ["labels", {"legend": true, "scale": true, "fontPt": 8}],
-  ["picture", "png", {"w": 2400, "h": 1600, "dpi": 600, "save": "{name}_surface.png"}],
+  ["labels", {"legend": true, "scale": true, "fontPt": 7}],
+  ["picture", "png", {"w": 1960, "h": 1310, "dpi": 600, "save": "{name}_surface.png"}],
   ["methods"]]}

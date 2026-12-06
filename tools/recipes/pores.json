@@ -1,4 +1,4 @@
-{"about": "The framework with its pores (largest empty spheres), orthographic, with element and pore-size legend.",
+{"about": "The framework with its pores (largest empty spheres), orthographic, with element and pore-size legend. Sized for one journal column: 8.3 cm at 600 dpi, 7 pt labels.",
  "needs": {"cif": null, "name": "structure", "along": "c"},
  "steps": [
   ["openCIF", "{cif}"],
@@ -7,5 +7,5 @@
   ["pores", {"show": true, "opacity": 0.2}],
   ["view", {"along": "{along}", "ortho": true}],
   ["look", {"finish": "satin", "ao": 0.5, "bg": "white"}],
-  ["labels", {"legend": true, "scale": true, "fontPt": 8}],
-  ["picture", "png", {"w": 2400, "h": 2400, "dpi": 600, "save": "{name}_pores.png"}]]}
+  ["labels", {"legend": true, "scale": true, "fontPt": 7}],
+  ["picture", "png", {"w": 1960, "h": 1960, "dpi": 600, "save": "{name}_pores.png"}]]}

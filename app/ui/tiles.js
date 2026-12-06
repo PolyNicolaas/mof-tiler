@@ -40,7 +40,6 @@ export function showTilingChip() {
   $('chip').textContent = `${v.data.name} · ${v.data.signature}`;
 }
 export function showScene(data, stay = false) {
-  S.opened.tiling = performance.now();
   if (!stay && S.mode !== 'tiles') {
     S.mode = 'tiles'; document.body.dataset.mode = 'tiles';
     document.querySelectorAll('.mode').forEach(b => b.classList.toggle('on', b.dataset.mode === 'tiles'));
@@ -243,7 +242,8 @@ export async function computeTiling() {
       const j = await (await fetch(`api/job/${job}`)).json();
       const last = (j.log || []).filter(l => l.trim()).at(-1) || '';
       progress(j.waiting ? 'Waiting for another tiling to finish' : `Finding the tiling: ${Math.round(j.seconds)} s${last ? ' · ' + last.trim().slice(0, 80) : ''}`);
-      if (j.state === 'done') { j.result.name = name; showScene(j.result); toast(`${name}: ${j.result.signature}`, 6000); return j.result; }
+      // remember which open structure this tiling was found from (it shares that structure's frame)
+      if (j.state === 'done') { j.result.name = name; Object.defineProperty(j.result, 'fromStructure', { value: S.st, enumerable: false }); showScene(j.result); toast(`${name}: ${j.result.signature}`, 6000); return j.result; }
       if (j.state === 'failed') throw new Error((j.log || []).filter(l => l.trim()).slice(-2).join(' ') || 'the engine failed');
     }
   } finally { done(); }

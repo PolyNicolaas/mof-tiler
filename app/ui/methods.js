@@ -1,5 +1,6 @@
 // A draft methods paragraph for the supporting information.
 import { $, S, v } from './core.js';
+import { shownPores } from './atoms.js';
 
 // ------------------------------------------------------------ methods text for the supporting information
 // A draft methods paragraph for the supporting information, describing the current view.
@@ -9,7 +10,9 @@ export function methodsText() {
   const tool = 'mof-tiler (https://github.com/PolyNicolaas/mof-tiler)';
   if (S.mode === 'tiles' && v.data) {
     const types = v.data.types.map(t => t.symbol).join(', ');
-    return `The underlying net of ${v.data.name} was identified with CrystalNets.jl (Zoubritzky and Coudert, 2022) and its natural tiling ` +
+    // the net's RCSR symbol when the engine matched one ("SingleNodes: fcu")
+    const net = (v.data.net || '').split(':').pop().trim();
+    return `The underlying net of ${v.data.name}${net && !/unknown|^UNKNOWN/i.test(net) ? `, ${net} (RCSR symbol; O'Keeffe et al., 2008),` : ''} was identified with CrystalNets.jl (Zoubritzky and Coudert, 2022) and its natural tiling ` +
       `(Blatov, Delgado-Friedrichs, O'Keeffe and Proserpio, 2007) was computed with ${tool}. The tiling has the signature ${v.data.signature} ` +
       `and the tile types ${types}. Tiles are drawn shrunk to ${Math.round(v.opts.shrink * 100)}% about their centres, with ${proj}.`;
   }
@@ -23,11 +26,16 @@ export function methodsText() {
     const tot = S.cry.shape.areaByFamily.reduce((a, b) => a + b, 0);
     const faces = S.cry.order.filter(i => S.cry.shape.areaByFamily[i] / tot > 0.01).map(i => `${S.cry.families[i].label} (${(100 * S.cry.shape.areaByFamily[i] / tot).toFixed(0)}% of the surface)`).join(', ');
     const changed = S.cry.families.filter((f, i) => Math.abs(S.cry.mult[i] - 1) > 1e-6).map(f => `${f.label} ×${+S.cry.mult[S.cry.families.indexOf(f)].toPrecision(2)}`);
-    return `The crystal shape of ${S.cry.name} was predicted with ${tool} as the Wulff construction (Wulff, 1901) of face families up to Miller index ${$('cryMax').value}, ` +
+    return `The crystal shape of ${S.cry.name} was predicted with ${tool} from ${S.cry.what} as the Wulff construction (Wulff, 1901) of face families up to Miller index ${$('cryMax').value}, ` +
       `with growth rates ${model === 'bfdh' ? 'proportional to 1/d_hkl, including systematic absences (Donnay and Harker, 1937)' : 'from the number of framework links made per growth slice (Hartman and Perdok, 1955)'}` +
       `${changed.length ? `, adjusted for ${changed.join(', ')}` : ''}. The predicted crystal is bounded by ${faces}.`;
   }
   if (S.mode === 'net' && v.data?.nets) return `The underlying net of ${v.data.name} was identified with CrystalNets.jl (Zoubritzky and Coudert, 2022) and drawn with ${tool} next to its reference embedding, with ${proj}.`;
-  if (S.mode === 'atoms' && S.st) return `The structure of ${S.st.name} is drawn with ${tool} from its CIF${S.st.history?.length ? ` after ${S.st.history.length} recorded clean-up edits (listed in the exported CIF)` : ''}, with ${proj}.`;
+  if (S.mode === 'atoms' && S.st) {
+    const p = shownPores();
+    const pores = p && p.kinds.length ? ` Pores are drawn as the largest spheres that fit between the atoms' van der Waals surfaces (Bondi radii, ${p.spacing.toFixed(2)} Å grid): ` +
+      p.kinds.map(k => `${k.d.toFixed(1)} Å (${k.count} per cell)`).join(', ') + '.' : '';
+    return `The structure of ${S.st.name} is drawn with ${tool} from its CIF${S.st.history?.length ? ` after ${S.st.history.length} recorded clean-up edits (listed in the exported CIF)` : ''}, with ${proj}.${pores}`;
+  }
   return '';
 }

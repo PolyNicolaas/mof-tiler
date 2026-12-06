@@ -91,7 +91,7 @@ class MofTiler:
         The driver's own step "screenshot" saves the whole interface: ["screenshot", {"save": "ui.png"}]."""
         # absolute local files: hand their contents to the page
         if method == "openCIF" and args and os.path.isabs(str(args[0])) and os.path.exists(args[0]):
-            args = (open(args[0]).read(), os.path.basename(args[0]))
+            args = (open(args[0]).read(), args[1] if len(args) > 1 else os.path.basename(args[0]))
         if method == "openCIFUrl" and args and os.path.isabs(str(args[0])):
             return self.call("openCIF", args[0], timeout=timeout)
         if method == "openTiling" and args and isinstance(args[0], str) and os.path.isabs(args[0]):

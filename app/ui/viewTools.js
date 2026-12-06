@@ -10,6 +10,8 @@ import { redraw } from './lookPanel.js';
 
 // ------------------------------------------------------------ orthographic view and the view lock
 $('vOrtho').onchange = () => v.setOrtho($('vOrtho').checked);
+// Up: which cell axis points up on screen (its part across the line of sight)
+$('vUp').onchange = () => window.mofTilerAPI.view({ up: $('vUp').value || null }).catch(err => toast(err.message, 6000));
 $('vLock').onchange = () => { v.lockView($('vLock').checked); toast($('vLock').checked ? `Locked: this direction, ${(v.visibleHeight() / 10).toFixed(1)} nm tall` : 'View unlocked'); };
 // ------------------------------------------------------------ section (cutaway) of any view
 function currentCell() {

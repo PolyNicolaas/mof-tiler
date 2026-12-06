@@ -56,7 +56,8 @@ A worked example: the framework of UiO-66 with its pores, for a one-column journ
    ![Pores shown: 8.5 Å and 6.7 Å in UiO-66](img/ui-pores.png)
 
 4. Choose a direction (**a**, **b**, **c**, **[111]**), the number of cells (**Size**), and
-   **View ▾ → Orthographic** for a crystallographic view with an exact scale bar. **Atoms →
+   **View ▾ → Orthographic** for a crystallographic view with an exact scale bar. **View ▾ →
+   Up** turns the picture so a cell axis points up. **Atoms →
    Show hydrogens** draws the hydrogens.
 5. **Look**: the finish (glossy to flat), palette, depth (fog, ambient occlusion, shadows),
    background and labels.
@@ -78,8 +79,9 @@ turns a cage to its 3-fold axis. Without the local server, run the engine yourse
 (`julia --project=engine engine/bin/moftiler.jl cif FILE.cif`) and open the result with
 **File → Open tiling**.
 
-In **Crystal**, the predicted shape comes from the structure (or its net); the **⊥** button
-next to a face family shows that face's surface chemistry.
+In **Crystal**, the predicted shape comes from the structure's atoms (from the net only when a
+tiling is open on its own); the panel says which. The **⊥** button next to a face family shows
+that face's surface chemistry.
 
 ## 2. Labels drawn for you
 

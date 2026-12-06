@@ -39,6 +39,9 @@ pores, crystal shapes and surfaces, and open tilings made elsewhere (`openTiling
   you read `state()`, save a picture, look at it, adjust, save again. Prefer this for any
   structure you have not seen before.
 
+`MofTiler()` starts the app and its local server; `tile()` then runs Julia, so Julia must be on
+the `PATH` of your Python process, or in `$JULIA`.
+
 ```python
 import sys; sys.path.insert(0, "tools")
 from mof_tiler import MofTiler, ApiError
@@ -82,12 +85,13 @@ first, e.g. `atoms(): option style "ballstik" is not one of "ballstick", "stick"
 | The person asks for | Calls |
 |---|---|
 | The framework | `atoms({"cells": [2,2,1]})`, `view({"along": "c", "ortho": true})` |
-| Its pores | add `pores({"show": true})` (opacity 0.2 by default; the legend lists diameters) |
+| Its pores | add `pores({"show": true})` (opacity 0.2 by default; the legend lists diameters). Looking down a cell axis, cavities of different sizes can lie behind one another, so the colours mix: say so in the caption, or look along another direction (e.g. `[1,1,0]`) |
 | The cages (natural tiling) | `tile()`, `mode("tiles")`, `tiles({"shells": 1})`, `view({"tileAxis": "vertex", "ortho": true})`; framework inside: `tiles({"showAtoms": true, "tileOpacity": 0.4})` |
 | One cage type alone | `tiles({"shells": 0, "hidden": [i, ...]})` with indices from `tiles()["types"]` |
-| The crystal shape | `crystal({"model": "bfdh"})`; a slower-growing face family gets larger: `crystal({"rates": {"{111}": 0.5}})` (only families in `state()["crystalFamilies"]`) |
+| The crystal shape | `crystal({"model": "bfdh"})` or `{"model": "net"}` (growth rates from the links made per slice); a slower-growing family gets larger: `crystal({"rates": {"{111}": 0.5}})` (only families in `state()["crystalFamilies"]`). The two models can disagree: say which one you used. The result's `source` says what the shape came from (the structure's atoms when one is open) |
 | A crystal face's chemistry | `surface("{111}", {"view": "tilt"})` |
 | A crystal made of its cages | after `tile()`: `cagesCrystal({"across": 8, "cut": true})` |
+| A crystal axis pointing up | `view({"along": [1,1,0], "up": "c"})` (also keeps a series upright; works in every mode) |
 | Pictures to compare (series, before/after) | first view `view({..., "ortho": true, "lock": true})`, then one `picture` per case; `view({"lock": false})` after |
 | Inside of a cluster | `section({"on": true, "along": "view", "depth": 0})` |
 | Slide pictures | `labels({"fontPt": 16})`, `picture("png", {"w": 1600, "h": 1600, "dpi": 300})` |
@@ -125,9 +129,17 @@ Open every picture (or a frame of a video) with your image viewer before you rep
 - face labels sit inside their faces; colours are told apart (`see("grey")`);
 - the size suits its use. **Always pass `dpi` with `w` and `h`**: together they set the physical
   size (`w / dpi` inches), and labels are drawn in points at that size. 1960 px at 600 dpi is an
-  8.3 cm column; the same 1960 px at the default 300 dpi is 16.6 cm, and 7 pt labels look tiny;
-- a vector PDF/SVG looks like the PNG. Vector output flattens see-through tiles and has no
-  shadows or ambient occlusion; for those, use PNG or `{"vector": false}`.
+  8.3 cm column; without `dpi` the Export menu's 144 dpi applies, the same 1960 px is 34.6 cm,
+  and 7 pt labels look tiny. Each picture's result has `info` (`widthCm`, `heightCm`, `dpi`,
+  `fontPt`, `vector`) to check this;
+- a vector PDF/SVG looks like the PNG. Vector shapes cannot show see-through tiles or pores,
+  ambient occlusion or shadows, so `picture` embeds an image in the SVG/PDF when the view has
+  any of those, unless you pass `vector` (`info.vector` says which it made). PDFs use the
+  standard Helvetica font without embedding it; if a journal requires embedded fonts, send the
+  PNG or save the PDF again in Illustrator or Inkscape;
+- tiles with the framework inside: `tiles()` frames the drawing again when what is shown
+  changes; if atoms still touch the edge, `view({"fit": true})`. Faces bow outwards by default
+  (`bulge` 0.2): for strictly flat faces, `tiles({"bulge": 0})`.
 
 `["screenshot", {"save": "ui.png"}]` saves the whole interface when you need to see what the
 app shows.

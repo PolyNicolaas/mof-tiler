@@ -63,6 +63,8 @@ async function openProject(p) {
     S.elementColors = p.elementColors || {}; S.sel = new Set();
     // tiling: the scene, then its options (colours, hidden tiles, cluster)
     if (p.tiling) {
+      // a tiling in the crystal frame saved with a structure was found from it
+      if (S.st && p.tiling.scene.frame === 'crystal') Object.defineProperty(p.tiling.scene, 'fromStructure', { value: S.st, enumerable: false });
       showScene(p.tiling.scene, true);
       Object.assign(v.opts, p.tiling.opts);
       $('types').querySelectorAll('.type').forEach((row, i) => {

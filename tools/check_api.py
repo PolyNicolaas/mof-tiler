@@ -39,6 +39,7 @@ TOUR = [
     ["atoms", {"style": "ballstick", "hydrogens": False, "cells": [1, 1, 2], "cellEdges": True}],
     ["pores", {"show": True, "opacity": 0.2}],
     ["view", {"along": "c", "ortho": True, "fit": True}],
+    ["view", {"along": [1, 1, 0], "up": "c"}], ["view", {"up": None}],
     ["picture", "pdf", {"w": 900, "h": 900, "save": "tour_pores.pdf"}],
     ["openCIF", TOY, "ENGINE"], ["cleanup", "suggested", "ENGINE"],
     ["tile"],
@@ -100,6 +101,10 @@ def main():
             if name == "tile":
                 sig = app.call("state")["loaded"]["signature"]
                 if sig != "[4^6]": bad.append(f"toy-pcu tiling is {sig}, expected [4^6]")
+                # a crystal predicted with the tiling open still comes from the structure's atoms
+                src = app.call("crystal", {})["source"]
+                if src != "structure": bad.append(f"crystal after tile() came from {src}, expected the structure")
+                app.call("mode", "tiles")
         if app.errors: bad.append(f"page errors: {app.errors}")
     if bad:
         print("\n".join(["API check failed:"] + ["  - " + b for b in bad])); sys.exit(1)

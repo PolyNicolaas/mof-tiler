@@ -80,7 +80,8 @@ const num = s => {
   const m = String(s).match(/^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?/);
   return m ? parseFloat(m[0]) : NaN;
 };
-const isNull = s => s === undefined || s === '.' || s === '?' || s === '';
+// empty CIF values: missing, '.', '?' or blank (also as a ;-delimited text field holding only '?')
+const isNull = s => s === undefined || ['.', '?', ''].includes(String(s).trim());
 
 // "x+1/2,-y,z" -> {R: 3x3, t: [3]}
 export function parseSymop(s) {
@@ -500,7 +501,9 @@ export function readCIF(text, sourceName = 'input.cif', progress = () => {}) {
   }
   const named = ['_chemical_name_common', '_chemical_name_systematic'].map(k => it[k]).find(x => !isNull(x));
   const ccdc = !isNull(it['_database_code_depnum_ccdc_archive']) ? it['_database_code_depnum_ccdc_archive'] : null;
-  const name = named || ccdc || blk.name || sourceName;
+  // a data block that is only a database number (COD, CSD) names nothing: the file name does better
+  const fileName = sourceName ? String(sourceName).replace(/\.cif$/i, '') : '';
+  const name = String(named || ccdc || (blk.name && !/^\d+$/.test(blk.name) ? blk.name : '') || fileName || blk.name || 'structure').trim();
   const bl = blk.loops.find(l => l.tags.includes('_geom_bond_atom_site_label_1'));
   const listedBonds = [];
   if (bl) {

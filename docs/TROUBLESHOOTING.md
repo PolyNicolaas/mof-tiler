@@ -39,6 +39,10 @@
 | The PDF/SVG looks different from the PNG | Vector files flatten see-through tiles and drop shadows and ambient occlusion: use **Embedded image** for those, or PNG |
 | A journal wants embedded fonts | Open the PDF in Illustrator or Inkscape and save it again, or submit the PNG |
 | A series of pictures is not at the same scale | Turn on **View ▾ → Lock** before the first picture |
+| The picture is turned the wrong way | **View ▾ → Up** (or `view({"up": "c"})`) puts a cell axis up |
+| A face-on view of tiles shows the sides of the cages | The faces bow outwards (**Bulge**); set it to 0 for flat faces |
+| Pore colours mix, or do not match the legend | Looking down a cell axis, cavities of different sizes lie behind one another. Look along another direction, or say so in the caption |
+| An SVG/PDF of see-through tiles or pores looks muddy | Use **Embedded image** (scripts choose it automatically for such views) |
 
 ## Agents and scripts
 

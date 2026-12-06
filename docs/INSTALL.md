@@ -37,6 +37,10 @@ Install [Julia](https://julialang.org/downloads/) 1.10 or newer (`juliaup` is th
 scripts/setup.sh                 # Julia packages and the webGavrog embedder (a few minutes)
 ```
 
+It installs the Julia packages of `engine/` and clones webGavrog into `vendor/webGavrog`
+(ignored by git), with a small patch and its npm packages. Run it again after updating
+mof-tiler.
+
 The server finds Julia on `PATH`, or set `JULIA=/path/to/julia`. Restart `scripts/serve.sh`
 after installing it. Test the engine on its own:
 

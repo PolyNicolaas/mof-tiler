@@ -142,15 +142,25 @@ export function viewPicture(w, h, { vector, transparent }) {
   } finally { v.fitContent = false; LOOK.transparent = oldT; redraw(); }
 }
 // the view as a file: {name, data (Blob | string | bytes), type}
-export async function viewFile(fmt = 'png', { w, h, dpi, vector, transparent } = {}) {
+// what flat vector shapes cannot show: see-through tiles or pores, ambient occlusion, shadows
+export function needsImage() {
+  const seeThrough = (S.mode === 'tiles' && v.data && v.opts.tileOpacity < 1) || ((S.mode === 'atoms' || (S.mode === 'tiles' && v.opts.showAtoms)) && $('poShow').checked);
+  return seeThrough || LOOK.ao > 0 || LOOK.shadows > 0;
+}
+// auto: true (the API) chooses an embedded image when the view needs one, unless vector is given
+export async function viewFile(fmt = 'png', { w, h, dpi, vector, transparent, auto = false } = {}) {
   const [pw, ph] = imgPixels();
   w = w || pw; h = h || ph; dpi = dpi || +$('imgDpi').value;
-  if (vector == null) vector = $('imgVector').value === 'vector';
+  if (vector == null) vector = auto ? !needsImage() : $('imgVector').value === 'vector';
   transparent = transparent ?? ($('imgTransparent').checked || LOOK.transparent);
   const oldDpi = $('imgDpi').value; $('imgDpi').value = dpi;
   try {
     const name = `${exportBase()}_${w}x${h}.${fmt}`;
     const pic = viewPicture(w, h, { vector: fmt !== 'png' && vector, transparent });
+    // the physical size and label size this file has: what a reader of the API needs to check
+    const cm = x => +((x / dpi) * 2.54).toFixed(2);
+    const info = { widthCm: cm(w), heightCm: cm(h), dpi, fontPt: labelOpts().fontPt, vector: fmt !== 'png' && vector };
+    const r = await (async () => {
     const bg = transparent ? null : LOOK.background;
     if (fmt === 'png') {
       const url = pic.labels.length ? await svgToPng(toSVG(pic.prims, pic.W, pic.H), w, h) : pic.url;
@@ -158,6 +168,8 @@ export async function viewFile(fmt = 'png', { w, h, dpi, vector, transparent } =
     }
     if (fmt === 'svg') return { name, data: toSVG(pic.prims, pic.W, pic.H, { background: bg, title: exportBase() }), type: 'image/svg+xml' };
     return { name, data: await toPDF(pic.prims, pic.W, pic.H, { background: bg, title: exportBase() }), type: 'application/pdf' };
+    })();
+    return { ...r, info };
   } finally { $('imgDpi').value = oldDpi; }
 }
 export async function exportView(fmt = 'png') {

@@ -50,6 +50,13 @@ window.mofTilerAPI = {
       else v.viewAlong(d);
     }
     if (o.tileAxis && S.mode === 'tiles') v.viewTileAxis(o.tileAxis);
+    if (o.up !== undefined) {
+      $('vUp').value = typeof o.up === 'string' ? o.up : '';
+      // a crystal direction ('a', 'b', 'c' or [u, v, w]) in the cell of what is shown
+      const d = typeof o.up === 'string' ? { a: [1, 0, 0], b: [0, 1, 0], c: [0, 0, 1] }[o.up] : o.up;
+      const cell = S.mode === 'crystal' && S.cry ? S.cry.cell : S.mode === 'atoms' && S.st ? S.st.cellRows() : v.data?.cell || S.st?.cellRows();
+      v.setUp(d && cell ? [0, 1, 2].map(k => d[0] * cell[0][k] + d[1] * cell[1][k] + d[2] * cell[2][k]) : null);
+    }
     if (o.along || o.tileAxis) { await idle(); v.fitTight(); }
     if (o.fit) $('fit').click();
     if (o.lock != null) { $('vLock').checked = !!o.lock; v.lockView(!!o.lock); }
@@ -59,7 +66,9 @@ window.mofTilerAPI = {
     const ui = { shells: 'shells', cutFront: 'cutFront', centerType: 'centerType' };
     for (const [k, id] of Object.entries(ui)) if (o[k] != null) { if (k === 'cutFront') $(id).checked = o[k]; else $(id).value = o[k]; v.opts[k] = k === 'cutFront' ? !!o[k] : +o[k]; }
     const rest = Object.fromEntries(Object.entries(o).filter(([k]) => !(k in ui)));
-    Object.assign(v.opts, rest); v.build(o.shells != null || o.centerType != null); syncTiling(); await idle(); return { types: v.data.types.map((t, i) => ({ i, symbol: t.symbol, color: v.opts.colors[i] })) };
+    Object.assign(v.opts, rest); v.build(o.shells != null || o.centerType != null); syncTiling(); await idle();
+    // what is shown changed (more tiles, atoms inside): frame it again, unless the view is locked
+    if (['shells', 'cutFront', 'centerType', 'showAtoms', 'radius', 'hidden', 'hiddenTiles', 'typeShells'].some(k => k in o)) { v.fitTight(); await idle(); } return { types: v.data.types.map((t, i) => ({ i, symbol: t.symbol, color: v.opts.colors[i] })) };
   },
   // the suggested clean-up (or 'none'); returns the edits made and what is still unresolved
   async cleanup(how = 'suggested', o = {}) {
@@ -100,7 +109,7 @@ window.mofTilerAPI = {
     saveLabels(); return labelOpts();
   },
   async model(fmt = 'stl', o = {}) { await idle(); return fileOut(await modelFile(fmt, o)); },
-  async picture(fmt = 'png', o = {}) { await idle(); return fileOut(await viewFile(fmt, o)); },
+  async picture(fmt = 'png', o = {}) { await idle(); return fileOut(await viewFile(fmt, { ...o, auto: true })); },
   methods: () => methodsText(),
   project: apiProject, video: apiVideo, growthVideo: async (o = {}) => { if (S.mode !== 'crystal') await window.mofTilerAPI.mode('crystal'); await idle(); return fileOut(await growthVideoFile(o)); },
   see: apiSee, section: apiSection, cagesCrystal: apiCages, pores: apiPores,

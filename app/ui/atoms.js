@@ -28,7 +28,6 @@ export async function loadCifText(text, name) {
     try { data = await inWorker('readCIF', { text, name }); }
     catch (err) { if (/Worker|module/i.test(err.message)) data = readCIF(text, name, progress).toData(); else throw err; }
     S.st = Structure.fromData(data);
-    S.opened.structure = performance.now();
   } catch (err) { done(); toast('Could not read this CIF: ' + err.message, 6000); return err; }
   S.sel = new Set(); S.elementColors = {};
   if (S.mode !== 'atoms') setMode('atoms');
@@ -182,6 +181,10 @@ const saveCif = () => S.st && download(S.st.toCIF(), (S.st.source || 'structure'
 $('saveCif').onclick = saveCif; $('mSaveCif').onclick = saveCif;
 // ------------------------------------------------------------ pores
 let poreData = null;        // {key, pores, kinds}
+// the pores shown now (for the methods text), or null
+export function shownPores() {
+  return $('poShow').checked && poreData && poreData.key === poreKey() ? { kinds: poreData.kinds, spacing: poreData.spacing } : null;
+}
 function poreKey() { return S.st ? `${S.st.name}:${S.st.atoms.length}:${S.st.history.length}` : ''; }
 async function computePores() {
   if (!S.st) return null;
