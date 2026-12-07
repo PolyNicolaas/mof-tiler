@@ -61,6 +61,8 @@ window.mofTilerAPI = {
     }
     if (o.along || o.tileAxis) { await idle(); v.fitTight(); }
     if (o.fit) $('fit').click();
+    // the centre of rotation: the middle of what is drawn, or a point (A, in the drawing's frame)
+    if (o.center === true) v.centreRotation(); else if (Array.isArray(o.center)) v.rotateAbout(o.center);
     if (o.lock != null) { $('vLock').checked = !!o.lock; v.lockView(!!o.lock); }
     await idle(); return this.state().view;
   },

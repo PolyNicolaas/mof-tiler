@@ -1,7 +1,7 @@
 // The toolbar view buttons and the Image menu: output size, units and resolution.
 import { setLook } from '../look.js';
 import { draw } from './atoms.js';
-import { $, S, v } from './core.js';
+import { $, S, toast, v } from './core.js';
 import { drawCrystal } from './crystal.js';
 import { exportView, imgFormat, saveLabels } from './labels.js';
 import { drawNets } from './tiles.js';
@@ -11,6 +11,8 @@ document.querySelectorAll('[data-dir]').forEach(b => (b.onclick = () => v.viewAl
 // Tiles: along a cell axis, then framed by the drawing's outline
 document.querySelectorAll('[data-tdir]').forEach(b => (b.onclick = () => { v.viewAlong(b.dataset.tdir.split(',').map(Number)); if (!v.lock) v.fitTight(); }));
 document.querySelectorAll('[data-axis]').forEach(b => (b.onclick = () => v.viewTileAxis(b.dataset.axis)));
+// turn about the middle of what is shown (double-click in the view: about the point clicked)
+$('centreRot').onclick = () => { if (!v.centreRotation()) toast('Nothing is shown yet.'); };
 $('fit').onclick = () => { S.mode === 'atoms' ? draw(true) : S.mode === 'net' ? drawNets(true) : S.mode === 'crystal' ? drawCrystal(true) : v.build(true); v.fitTight(); };
 // ------------------------------------------------------------ image size
 const PRESETS = {

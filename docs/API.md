@@ -235,6 +235,7 @@ Sets the viewing direction and projection. A direction also frames the drawing t
 
 | Option | Type | Values | Default | Meaning |
 |---|---|---|---|---|
+| `center` | boolean\|vec3 |  |  | turn about the middle of what is shown (true), or about a point [x, y, z] in Å; the view moves so that point is in the middle |
 | `along` | string\|vec3 | "a", "b", "c" |  | look down a crystal direction: 'a', 'b', 'c' or [u, v, w] |
 | `tileAxis` | string | "vertex", "twofold", "threefold", "fourfold", "sixfold", "face", "antiface" |  | Tiles mode: look down a rotation axis of the centre tile. 'vertex': its 3-fold axis (the classic view), or its highest-order axis; 'twofold' / 'threefold' / 'fourfold' / 'sixfold': an axis of that order; 'face': through the middle of its largest face; 'antiface': the same axis from the other side |
 | `up` | string\|vec3 | "a", "b", "c" |  | which crystal direction points up on screen: 'a', 'b', 'c' or [u, v, w] (its part across the line of sight); null for the default |

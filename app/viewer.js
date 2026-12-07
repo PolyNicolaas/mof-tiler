@@ -135,9 +135,46 @@ export class Viewer {
       if (this.mode === 'tiling') { if (this.onPickTile) this.onPickTile(hit ? hit.object.userData.tileKeys[hit.faceIndex] : null, e); }
       else if (this.onPick) this.onPick(hit ? hit.object.userData.atomIndex[hit.instanceId] : null, e);
     });
+    // double-click: turn about the point under the cursor (on empty space: about the drawing's middle)
+    this.renderer.domElement.addEventListener('dblclick', e => {
+      const r = this.renderer.domElement.getBoundingClientRect();
+      const half = this.split ? r.width / 2 : r.width, right = this.split && e.clientX - r.left > half;
+      const x = ((e.clientX - r.left - (right ? half : 0)) / half) * 2 - 1, y = -((e.clientY - r.top) / r.height) * 2 + 1;
+      this.raycaster.setFromCamera(new THREE.Vector2(x, y), right ? this.camera2 : this.camera);
+      const objs = []; (right ? this.group2 : this.group).traverse(o => { if (o.isMesh && o.visible) objs.push(o); });
+      const hit = this.raycaster.intersectObjects(objs, false)[0];
+      // an atom (an instance of a sphere) is turned about at its centre, anything else where it was hit
+      let at = hit?.point;
+      if (hit?.object.isInstancedMesh && hit.instanceId != null && hit.object.geometry.type === 'SphereGeometry') {
+        const m = new THREE.Matrix4(); hit.object.getMatrixAt(hit.instanceId, m); m.premultiply(hit.object.matrixWorld);
+        at = new THREE.Vector3().setFromMatrixPosition(m);
+      }
+      if (at && !right) this.rotateAbout(at); else this.centreRotation();
+    });
     new ResizeObserver(() => this.resize()).observe(container);
     this.resize();
   }
+
+  // ---------------------------------------------------------------- centre of rotation
+  // Turn about this point from now on: the view moves (without turning or zooming) so the point
+  // is in the middle, and dragging rotates about it.
+  rotateAbout(point) {
+    const p = point.clone ? point.clone() : new THREE.Vector3(...point);
+    const d = p.clone().sub(this.controls.target);
+    this.camera.position.add(d); this.controls.target.copy(p);
+    this.controls.update();
+    if (this.split) this.followCamera();
+    this.render();
+    if (this.onCentre) this.onCentre(p);
+  }
+  // the middle of what is drawn (the centre of its bounding box), or null when nothing is
+  drawingCentre() {
+    const lo = new THREE.Vector3(Infinity, Infinity, Infinity), hi = new THREE.Vector3(-Infinity, -Infinity, -Infinity), e = new THREE.Vector3();
+    let any = false;
+    this.eachDrawnPoint((q, r) => { e.set(r, r, r); lo.min(q.clone().sub(e)); hi.max(q.clone().add(e)); any = true; });
+    return any ? lo.add(hi).multiplyScalar(0.5) : null;
+  }
+  centreRotation() { const c = this.drawingCentre(); if (c) this.rotateAbout(c); return c; }
 
   // a panel covering the left `px` pixels of the view: draw the picture centred in what is left
   // (on screen only; saved pictures and videos are centred in their own frame)

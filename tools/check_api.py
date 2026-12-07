@@ -40,7 +40,7 @@ TOUR = [
     ["atoms", {"hiddenElements": [], "bondColor": None}],
     ["pores", {"show": True, "opacity": 0.2, "colors": ["#ff8800"], "hidden": []}],
     ["view", {"along": "c", "ortho": True, "fit": True}],
-    ["view", {"along": [1, 1, 0], "up": "c"}], ["view", {"up": None}],
+    ["view", {"along": [1, 1, 0], "up": "c"}], ["view", {"up": None}], ["view", {"center": True}], ["view", {"center": [1.0, 2.0, 3.0]}],
     ["picture", "pdf", {"w": 900, "h": 900, "save": "tour_pores.pdf"}],
     ["openCIF", TOY, "ENGINE"], ["cleanup", "suggested", "ENGINE"],
     ["tile"],

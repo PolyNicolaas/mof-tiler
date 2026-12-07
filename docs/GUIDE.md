@@ -30,8 +30,12 @@ down the left, the view, and the direction buttons and Export along the bottom](
   colours, sheen, lighting, depth, background and labels for every view. A step opens its
   panel; the drawing moves over so the panel does not hide it.
 - **Along the bottom:** the viewing direction (a, b, c, [111], or a cage's 3-fold axis),
-  **Fit** and **View ▾** (perspective or orthographic, section, lock, hydrogens, cell edges)
-  on the left; **Export ▾** (picture, 3D model, video) on the right.
+  **Fit**, **Centre** and **View ▾** (perspective or orthographic, section, lock, hydrogens,
+  cell edges) on the left; **Export ▾** (picture, 3D model, video, methods) on the right.
+- **Turning the view:** drag to turn, scroll to zoom, right-drag (or two-finger drag) to move.
+  The view turns about one point: **Centre** puts that point in the middle of what is shown;
+  **double-click** an atom, tile or face to turn about it instead (double-click empty space:
+  the middle again).
 - **Tools** (bottom line): what you can do with the atoms or tiles you have clicked on.
 
 ## 1. From a CIF to a picture
