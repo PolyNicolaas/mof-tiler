@@ -66,6 +66,11 @@ A worked example: the framework of UiO-66 with its pores, for a one-column journ
    and PDF in turn.
 
    ![Export ▾ → Picture, set for a one-column journal figure](img/ui-export.png)
+7. **Export ▾ → Methods**: a methods paragraph for your paper or SI, for this view or for
+   everything open (structure and pores, tiling and windows, crystal), with **Copy** and
+   **Save as .txt**. File names of saved pictures say what they show (`ZIF-8-cages-windows_…`).
+
+The cleaned structure itself is saved with **Save CIF** (the last step of Structure).
 
 The result, with the legend and scale bar drawn at 7 pt for an 8.5 cm column:
 
@@ -74,8 +79,9 @@ The result, with the legend and scale bar drawn at 7 pt for an 8.5 cm column:
 For tilings: **Tiles → Find the natural tiling** runs the engine on your computer (it needs
 Julia; see [INSTALL.md](INSTALL.md)). It takes seconds to many minutes for very large cells,
 and is instant the next time. Then **Cluster / Style** chooses the centre cage, how many
-shells, a cut-away front, see-through tiles or the framework inside the tiles; **3-fold**
-turns a cage to its 3-fold axis. Without the local server, run the engine yourself
+shells, a cut-away front, see-through tiles or the framework inside the tiles (**The centre
+tile alone** and **With its neighbours** are one click each); **3-fold**, **Face** and the
+**a**, **b**, **c** buttons turn the view to a cage's or the cell's axes. Without the local server, run the engine yourself
 (`julia --project=engine engine/bin/moftiler.jl cif FILE.cif`) and open the result with
 **File → Open tiling**.
 

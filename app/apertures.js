@@ -9,6 +9,7 @@
 // No flexibility, no probe radius: a window narrower than a guest can still let it through when
 // the linkers swing (ZIF-8's 3.4 A six-ring windows admit larger molecules).
 import { vdwRadius } from './pores.js';
+import { PointIndex } from './pointIndex.js';
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -37,20 +38,21 @@ export function findApertures(tiling, st, { step = 0.25 } = {}) {
   const fracOf = x => mv(Ainv, x);
   const cartOf = f => add(add(mul(A[0], f[0]), mul(A[1], f[1])), mul(A[2], f[2]));
   const M = st.cell, atoms = st.atoms.map(a => ({ x: mv(M, a.frac), r: vdwRadius(a.el) }));
-  const wrapKey = x => fracOf(x).map(f => { let g = f - Math.floor(f); if (g > 0.9995) g = 0; return Math.round(g * 2000); }).join(',');
-  // which tiles share each face (by its centroid, modulo the lattice)
-  const faceOwners = new Map();
+  // faces by centroid modulo the lattice, found again within a tolerance (a face's centroid
+  // from its two tiles differs in the last digits)
+  const periodic = periodicIndex(fracOf);
   const faces = [];
   tiling.tiles.forEach((t, ti) => t.faces.forEach((f, fi) => {
-    const c = mul(f.reduce((s, p) => add(s, p), [0, 0, 0]), 1 / f.length), k = wrapKey(c);
-    if (!faceOwners.has(k)) faceOwners.set(k, []);
-    faceOwners.get(k).push(ti);
-    faces.push({ ti, fi, f, c, k });
+    const c = mul(f.reduce((s, p) => add(s, p), [0, 0, 0]), 1 / f.length);
+    const k = periodic.find(c);
+    const id = k ?? periodic.add(c, { owners: [] });
+    periodic.value(id).owners.push(ti);
+    faces.push({ ti, fi, f, c, id });
   }));
   const seen = new Set(), windows = [];
-  for (const { ti, fi, f, c, k } of faces) {
-    if (seen.has(k)) continue; seen.add(k);
-    const own = faceOwners.get(k), types = own.map(i => tiling.tiles[i].type).sort((x, y) => x - y);
+  for (const { ti, fi, f, c, id } of faces) {
+    if (seen.has(id)) continue; seen.add(id);
+    const own = periodic.value(id).owners, types = own.map(i => tiling.tiles[i].type).sort((x, y) => x - y);
     if (types.length === 1) types.push(types[0]);
     // the face's plane (Newell normal) and an in-plane basis
     let n = [0, 0, 0];
@@ -132,7 +134,7 @@ export function findApertures(tiling, st, { step = 0.25 } = {}) {
     }
     if (!swept.length) long = short = Math.max(0, 2 * bv);
     const to3 = ([x, y]) => add(c, add(mul(u, x), mul(w, y)));
-    windows.push({ key: k, ring: f.length, types, center: c, normal: n, ringRadius: ringR, point: to3([bs, bt]), d: Math.max(0, 2 * bv),
+    windows.push({ key: id, ring: f.length, types, center: c, normal: n, ringRadius: ringR, point: to3([bs, bt]), d: Math.max(0, 2 * bv),
       outline: outline2.map(to3),
       // the opening without its cusps: the probe's centres widened by the probe, within the outline
       smooth: swept.length ? swept.map(([x, y], a) => {
@@ -151,5 +153,28 @@ export function findApertures(tiling, st, { step = 0.25 } = {}) {
   }
   for (const K of kinds) { K.d = K.sum / K.count; K.long = K.sl / K.count; K.short = K.ss / K.count; K.area = K.sa / K.count; for (const x of ['sum', 'sl', 'ss', 'sa']) delete K[x]; K.between = K.types.map(i => tiling.types?.[i]?.symbol ?? `tile ${i}`); }
   windows.forEach(wd => (wd.kind = kinds.findIndex(K => K.ring === wd.ring && K.types[0] === wd.types[0] && K.types[1] === wd.types[1] && wd.d >= K.dMin - 1e-9 && wd.d <= K.dMax + 1e-9)));
-  return { windows, kinds };
+  const byId = new Map(windows.map(w => [w.key, w]));
+  // the window of a face, from any copy of it (its centroid, Cartesian), or undefined
+  const windowAt = c => { const id = periodic.find(c); return id == null ? undefined : byId.get(id); };
+  return { windows, kinds, windowAt };
+}
+
+// points modulo the lattice: add(cart, value) -> id, find(cart) -> id or null, value(id)
+function periodicIndex(fracOf) {
+  const idx = new PointIndex(0.002, 0.0004), values = [];
+  const wrap = f => f.map(x => x - Math.floor(x));
+  // a point near a cell face may wrap to either side: try both
+  const variants = g => {
+    let out = [g];
+    for (let d = 0; d < 3; d++) {
+      if (g[d] < 0.001) out = out.concat(out.map(v => v.map((x, e) => (e === d ? x + 1 : x))));
+      else if (g[d] > 0.999) out = out.concat(out.map(v => v.map((x, e) => (e === d ? x - 1 : x))));
+    }
+    return out;
+  };
+  return {
+    add(c, value) { const id = values.length; values.push(value); idx.add(wrap(fracOf(c)), id); return id; },
+    find(c) { for (const v of variants(wrap(fracOf(c)))) { const r = idx.first(v); if (r != null) return r; } return null; },
+    value: id => values[id],
+  };
 }

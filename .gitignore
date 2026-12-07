@@ -6,3 +6,7 @@ node_modules/
 engine/Manifest.toml
 app/local/
 __pycache__/
+desktop/node_modules/
+desktop/dist/
+desktop/engine/
+desktop/julia-engine/

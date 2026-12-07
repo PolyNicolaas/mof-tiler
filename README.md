@@ -26,6 +26,10 @@ cages and the larger cavities around it. Rendered by mof-tiler.*
 
 ## Quick start
 
+**On a Mac:** download the app (`mof-tiler-…-arm64.dmg`) from
+[Releases](https://github.com/PolyNicolaas/mof-tiler/releases) and drag it to Applications;
+the tiling engine is built in ([DESKTOP](docs/DESKTOP.md)). **From the code**, anywhere:
+
 ```bash
 git clone https://github.com/PolyNicolaas/mof-tiler.git && cd mof-tiler
 scripts/serve.sh                  # the app: open http://localhost:8000
@@ -43,7 +47,7 @@ python3 tools/mof_tiler.py pores --set cif=$PWD/app/examples/NU-1000-csq-net.cif
 ## Documentation
 
 [docs/README.md](docs/README.md) lists everything. The main pages:
-[INSTALL](docs/INSTALL.md) · [GUIDE](docs/GUIDE.md) (making pictures) ·
+[INSTALL](docs/INSTALL.md) · [DESKTOP](docs/DESKTOP.md) (the Mac app) · [GUIDE](docs/GUIDE.md) (making pictures) ·
 [SCRIPTING](docs/SCRIPTING.md) · [AGENTS](AGENTS.md) (for AI agents) ·
 [API](docs/API.md) · [TROUBLESHOOTING](docs/TROUBLESHOOTING.md) ·
 [DEVELOPING](docs/DEVELOPING.md)

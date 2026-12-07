@@ -7,7 +7,9 @@ import { drawCrystal, drawSurface, openSurface } from './crystal.js';
 import { imgInfo } from './image.js';
 import { saveLabels } from './labels.js';
 import { syncLookUI } from './lookPanel.js';
-import { setMode, updateEmpty } from './modes.js';
+import { applyCamera, cameraNow, setMode, updateEmpty } from './modes.js';
+import { apiPores } from './atoms.js';
+import { apertureSettings, apiApertures } from './apertures.js';
 import { atomsAvailability, showScene, syncTiling, tileRefresh } from './tiles.js';
 
 // ------------------------------------------------------------ project files
@@ -45,6 +47,10 @@ function projectData() {
     net: { typeColors: { ...S.nTypeColors } },
     crystal: S.cry ? { name: S.cry.name, labels: S.cry.families.map(f => f.label), mult: S.cry.mult, colors: S.cry.colors, view: S.cry.view || null } : null,
     surface: S.surf && S.viewKind === 'surface' ? { fam: S.surf.fam, termIndex: S.surf.termIndex, view: S.surf.view } : null,
+    // what is drawn on top: pores and windows with their colours and hidden kinds, hidden elements
+    pores: { show: $('poShow').checked, opacity: +$('poOp').value, colors: S.poreColors, hidden: [...S.poreHidden] },
+    apertures: apertureSettings(), hiddenElements: [...S.hiddenElements],
+    cameras: { ...S.cams, [S.mode]: cameraNow() },
     camera: { position: c.position.toArray(), target: t.toArray(), fov: c.fov, zoom: c.zoom, ortho: c.ortho,
       lock: v.lock ? { dir: v.lock.dir.toArray(), height: v.lock.height } : null },
   };
@@ -53,6 +59,7 @@ async function openProject(p) {
   if (typeof p === 'string') p = JSON.parse(p);
   if (p.format !== PROJECT_FORMAT) throw new Error('not a mof-tiler project file');
   busy('Opening the project');
+  S.idleFloor = 1;       // the steps below wait for their own work, not for this badge
   // wait for the work this starts (our own busy badge stays up)
   const settle = async () => { await nextFrame(); while (S.busyDepth > 1) await new Promise(r => setTimeout(r, 50)); await nextFrame(); };
   try {
@@ -61,6 +68,13 @@ async function openProject(p) {
     // structure (with its edit history, so undo still works)
     S.st = p.structure ? Structure.fromData(p.structure) : null;
     S.elementColors = p.elementColors || {}; S.sel = new Set();
+    S.hiddenElements = new Set(p.hiddenElements || []);
+    S.cams = {}; S.restoreCams = p.cameras ? { ...p.cameras } : null;
+    // pores: found again (they are not stored), with their colours and hidden kinds
+    if (S.st && p.pores) {
+      $('poShow').checked = false;
+      await apiPores({ compute: !!p.pores.show, show: !!p.pores.show, opacity: p.pores.opacity, colors: p.pores.colors || undefined, hidden: p.pores.hidden || [] });
+    }
     // tiling: the scene, then its options (colours, hidden tiles, cluster)
     if (p.tiling) {
       // a tiling in the crystal frame saved with a structure was found from it
@@ -76,10 +90,15 @@ async function openProject(p) {
     } else v.data = null;
     S.nTypeColors = p.net?.typeColors || {};
     atomsAvailability?.();
+    // windows between cages, measured again, with their colours and hidden kinds (Tiles mode)
+    if (p.apertures?.show && v.data && S.st) { setMode('tiles'); await settle(); await apiApertures(p.apertures); }
+    // the crystal's rates, colours and surface wait for Crystal to open (now, or later)
+    S.pendingCrystal = p.crystal ? { crystal: p.crystal, surface: p.surface } : null;
     // mode; Crystal recomputes the faces, then takes the saved rates and colours
     setMode(p.mode || 'atoms');
     await settle();
     if (p.mode === 'crystal' && p.crystal) {
+      S.pendingCrystal = null;
       for (let k = 0; k < 600 && !S.cry?.shape; k++) await new Promise(r => setTimeout(r, 100));
       if (S.cry) {
         p.crystal.labels.forEach((lab, j) => {
@@ -94,19 +113,20 @@ async function openProject(p) {
         }
       }
     }
-    // camera, projection and lock
-    const cam = p.camera;
+    // camera, projection and lock (the mode's own camera when the project has one per mode)
+    const cam = p.cameras?.[p.mode] ? { ...p.camera, ...p.cameras[p.mode] } : p.camera;
+    if (S.restoreCams) delete S.restoreCams[p.mode];
     if (cam) {
       $('vOrtho').checked = !!cam.ortho; v.camera.zoom = 1; v.setOrtho(!!cam.ortho);
       v.camera.position.fromArray(cam.position); v.controls.target.fromArray(cam.target);
-      v.camera.fov = cam.fov; v.camera.zoom = cam.zoom || 1; v.camera.updateProjectionMatrix(); v.controls.update();
+      v.camera.fov = cam.fov; v.camera.zoom = cam.zoom || 1; if (cam.up) v.camera.up.fromArray(cam.up); v.camera.updateProjectionMatrix(); v.controls.update();
       v.lock = cam.lock ? { dir: new THREE_V(...cam.lock.dir), height: cam.lock.height } : null; $('vLock').checked = !!cam.lock;
       if (v.split) v.followCamera();
       v.render();
     }
     saveLabels(); imgInfo(); updateEmpty();
     toast(`Opened the project (saved ${new Date(p.saved).toLocaleString()})`, 4000);
-  } finally { done(); }
+  } finally { S.idleFloor = 0; done(); }
 }
 const projectName = () => (S.st?.name || v.data?.name || S.cry?.name || 'picture') + '.moftiler.json';
 $('mSaveProject').onclick = () => { $('fileMenu').open = false; download(JSON.stringify(projectData()), projectName(), 'application/json'); toast(`Saved ${projectName()}`); };

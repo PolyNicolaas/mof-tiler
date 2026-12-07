@@ -15,6 +15,7 @@ import { buildStructure, ATOM_DEFAULTS } from './atomsView.js';
 import { buildNet, NET_DEFAULTS } from './netView.js';
 import { sceneToPrims } from './vector.js';
 import { shapeFaces, balls, sticks } from './meshes.js';
+import { PointIndex } from './pointIndex.js';
 import { EffectComposer } from './vendor/post/EffectComposer.js';
 import { RenderPass } from './vendor/post/RenderPass.js';
 import { GTAOPass } from './vendor/post/GTAOPass.js';
@@ -211,24 +212,17 @@ export class Viewer {
       });
     }
     if (o.shells > 0) {
-      // face-sharing neighbours, found through matching face centroids
-      const key = (face, s) => {
-        const c = face.reduce((a, p) => a.add(new THREE.Vector3(...p)), new THREE.Vector3()).multiplyScalar(1 / face.length).add(s);
-        return [c.x, c.y, c.z].map(x => Math.round(x * 1000)).join(',');
-      };
-      const byFace = new Map();
-      out.forEach((inst, i) => inst.tile.faces.forEach(f => {
-        const k = key(f, inst.shift);
-        if (!byFace.has(k)) byFace.set(k, []);
-        byFace.get(k).push(i);
-      }));
+      // face-sharing neighbours, found through matching face centroids (within 0.01 A)
+      const cen = (face, s) => face.reduce((a, p) => a.add(new THREE.Vector3(...p)), new THREE.Vector3()).multiplyScalar(1 / face.length).add(s).toArray();
+      const faces = new PointIndex(0.02, 0.01);
+      out.forEach((inst, i) => inst.tile.faces.forEach(f => faces.add(cen(f, inst.shift), i)));
       const start = out.reduce((best, inst, i) => inst.dist < out[best].dist ? i : best, 0);
       const shell = new Map([[start, 0]]);
       let frontier = [start];
       for (let d = 1; d <= o.shells; d++) {
         const next = [];
         for (const i of frontier) for (const f of out[i].tile.faces)
-          for (const j of byFace.get(key(f, out[i].shift)) || [])
+          for (const j of faces.get(cen(f, out[i].shift)))
             if (!shell.has(j)) { shell.set(j, d); next.push(j); }
         frontier = next;
       }
@@ -386,32 +380,32 @@ export class Viewer {
   // outline in the shared face out to the atoms' surfaces, filled, coloured by kind. With necks,
   // each window is lofted out to the pore sphere of the tiles on both sides (or a point at the
   // tile's centre), and those pores are drawn too, so pores and windows read as one void network.
-  // ap: {byKey, keyOf, kinds, colors, opacity, necks, hidden (kind indices), tilePore, poreColor}
+  // ap: {windowAt(centroid), kinds, colors, opacity, necks, hidden (kind indices), tilePore, poreColor}
   apertureGroup(ap) {
     const g = new THREE.Group(); g.userData.apertures = true;
-    const fills = new Map(), lofts = new Map(), rims = new Map(), seen = new Set(), pores = new Map();
+    const fills = new Map(), lofts = new Map(), rims = new Map(), pores = new Map();
     const push = (m, k, ...xs) => { if (!m.has(k)) m.set(k, []); m.get(k).push(...xs); };
     const hidden = new Set(ap.hidden || []);
     const col = k => ap.colors[k % ap.colors.length];
     // with more than one tile shown, only the windows between shown tiles (not the outer faces,
     // whose other cage is not drawn), unless ap.outer
-    const wkey = (f, shift) => f.reduce((a, p) => a.add(new THREE.Vector3(...p)), new THREE.Vector3()).multiplyScalar(1 / f.length).add(shift).toArray().map(x => Math.round(x * 100)).join(',');
-    const faceCount = new Map();
-    for (const { tile, shift } of this.shownTiles) for (const f of tile.faces) { const k = wkey(f, shift); faceCount.set(k, (faceCount.get(k) || 0) + 1); }
+    const wcen = (f, shift) => f.reduce((a, p) => a.add(new THREE.Vector3(...p)), new THREE.Vector3()).multiplyScalar(1 / f.length).add(shift).toArray();
+    const shownFaces = new PointIndex(0.02, 0.01);
+    for (const { tile, shift } of this.shownTiles) for (const f of tile.faces) shownFaces.add(wcen(f, shift), 1);
+    const drawnWindows = new PointIndex(0.02, 0.01);
     const onlyShared = this.shownTiles.length > 1 && !ap.outer;
     for (const { tile, shift } of this.shownTiles) {
       const ti = this.data.tiles.indexOf(tile);
       for (const f of tile.faces) {
         const c = f.reduce((a, p) => a.add(new THREE.Vector3(...p)), new THREE.Vector3()).multiplyScalar(1 / f.length);
-        const w = ap.byKey.get(ap.keyOf(c.toArray()));
+        const w = ap.windowAt(c.toArray());
         if (!w || !w.outline.length || hidden.has(w.kind)) continue;
-        if (onlyShared && (faceCount.get(wkey(f, shift)) || 0) < 2) continue;
+        if (onlyShared && shownFaces.get(wcen(f, shift)).length < 2) continue;
         // the window was found on one copy of this face: move it here
         const move = c.clone().sub(new THREE.Vector3(...w.center)).add(shift);
         const pt = new THREE.Vector3(...w.point).add(move), ring = w.outline.map(p => new THREE.Vector3(...p).add(move));
-        const wk = pt.toArray().map(x => Math.round(x * 100)).join(',');
-        if (!seen.has(wk)) {
-          seen.add(wk);
+        if (!drawnWindows.get(pt.toArray()).length) {
+          drawnWindows.add(pt.toArray(), 1);
           for (let i = 0; i < ring.length; i++) {
             const a = ring[i], b = ring[(i + 1) % ring.length];
             push(fills, w.kind, pt.x, pt.y, pt.z, a.x, a.y, a.z, b.x, b.y, b.z);

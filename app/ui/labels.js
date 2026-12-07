@@ -7,6 +7,7 @@ import { svgToPng, toPDF, toSVG } from '../vector.js';
 import { Vector3 as THREE_V } from '../vendor/three.module.js';
 import { atomOpts } from './atoms.js';
 import { kindText, shownApertures } from './apertures.js';
+import { methodsText } from './methods.js';
 import { $, S, download, toast, v, withBusy } from './core.js';
 import { imgPixels, withDpi } from './image.js';
 import { redraw } from './lookPanel.js';
@@ -142,8 +143,15 @@ function drawLabels() {
 v.onRender = scheduleLabels;
 new ResizeObserver(scheduleLabels).observe($('view'));
 // ---- saving the view: PNG (labels drawn on), SVG and PDF (vector shapes or the rendered image)
+// file names say what the picture shows, so a set of panels does not overwrite itself
 export function exportBase() {
-  return S.mode === 'atoms' ? (S.st?.source || 'structure').replace(/\.cif$/i, '') : S.mode === 'crystal' ? (S.cry?.name || 'crystal') + (S.viewKind === 'surface' ? '-surface' : '-shape') : (v.data?.name || 'tiling') + (S.mode === 'net' ? '-net' : '');
+  const safe = t => String(t).replace(/[{}()\s/]+/g, '').replace(/[^\w.-]/g, '_');
+  if (S.mode === 'atoms') return (S.st?.source || 'structure').replace(/\.cif$/i, '') + ($('poShow').checked ? '-pores' : '') + (v.section ? '-section' : '');
+  if (S.mode === 'crystal') return (S.cry?.name || 'crystal') + (S.viewKind === 'surface' && S.surf ? `-surface-${safe(S.cry.families[S.surf.fam]?.label || '')}` : '-shape');
+  if (S.mode === 'net') return (v.data?.name || 'tiling') + '-net';
+  const ap = shownApertures();
+  return (v.data?.name || 'tiling') + (v.opts.clipShape ? '-cage-crystal' : v.shownTiles?.length === 1 ? '-cage' : '-cages')
+    + (v.opts.showAtoms ? '-framework' : '') + (ap ? (ap.necks ? '-necks' : '-windows') : '') + (v.section ? '-section' : '');
 }
 // one picture of the view: {prims (document units), W, H (points)} plus the raster url when made
 export function viewPicture(w, h, { vector, transparent }) {
@@ -210,7 +218,14 @@ export async function exportView(fmt = 'png') {
 
 
 // ---- the Export menu's tabs, and 3D models of the view (export3d.js)
+// the Methods tab: the paragraph for this view, or for everything open
+function fillMethods() { $('mtText').value = methodsText({ all: $('mtAll').checked }) || 'Open a structure or a tiling first.'; }
+document.querySelectorAll('input[name=mtFor]').forEach(r => (r.onchange = fillMethods));
+$('exportMenu').addEventListener('toggle', () => { if ($('exportMenu').open && $('exMethods').checked) fillMethods(); });
+$('mtCopy').onclick = async () => { fillMethods(); try { await navigator.clipboard.writeText($('mtText').value); toast('Copied the methods text'); } catch { $('mtText').select(); document.execCommand('copy'); toast('Copied the methods text'); } };
+$('mtSave').onclick = () => { fillMethods(); download($('mtText').value, exportBase() + '_methods.txt', 'text/plain'); };
 document.querySelectorAll('input[name=exTab]').forEach(r => (r.onchange = () => {
+  if (r.value === 'methods') fillMethods();
   document.querySelectorAll('.extab').forEach(t => (t.hidden = t.dataset.tab !== r.value));
 }));
 const MODEL_INFO = {

@@ -34,7 +34,7 @@
         <button class="mitem" id="mSaveCif" aria-disabled="true">Save cleaned CIF<small>P1, with your edits listed at the top</small></button>
       </div>
     </details>
-<a class="btn mini" href="https://github.com/PolyNicolaas/mof-tiler#readme" target="_blank" rel="noopener" title="How it works, and what to cite">?</a></span>
+<a class="btn mini" href="https://github.com/PolyNicolaas/mof-tiler/blob/main/docs/GUIDE.md" target="_blank" rel="noopener" title="The guide: what each step and setting does (opens in your browser)">?</a></span>
 </header>
 
 <div class="stage">
@@ -66,7 +66,7 @@
         <button class="step atoms-only" data-step="pores" title="The cavities: largest empty spheres"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8"/></svg><span class="cap">Pores</span></button>
         <button class="step atoms-only" data-step="colors" title="Element colours"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1.5-1.6 0-1.2-1-1.4-1-2.4 0-.8.6-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4-4-7.5-9-7.5z M7.5 11.5h.01 M10 7.5h.01 M14.5 7.5h.01"/></svg><span class="cap">Colours</span></button>
         <span class="step-sep atoms-only"></span>
-        <button class="step atoms-only" data-step="export" title="Cleaned CIF and the list of your edits"><svg class="ic" viewBox="0 0 24 24"><path d="M12 4v11 M8 11l4 4 4-4 M5 19h14"/></svg><span class="cap">Export</span></button>
+        <button class="step atoms-only" data-step="export" title="Save the cleaned CIF, with the list of your edits (pictures: the Export menu, bottom right)"><svg class="ic" viewBox="0 0 24 24"><path d="M12 4v11 M8 11l4 4 4-4 M5 19h14"/></svg><span class="cap">Save CIF</span></button>
         <!-- net -->
         <button class="step net-only" data-step="nscene" title="Open a scene made by the engine from a CIF"><svg class="ic" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z M15 3v4h4 M9 14l3-3 3 3 M12 11v7"/></svg><span class="cap">Open</span></button>
         <button class="step net-only" data-step="ndraw" title="How the nets are drawn"><svg class="ic" viewBox="0 0 24 24"><path d="M7 7a2 2 0 1 1-4 0a2 2 0 1 1 4 0 M21 7a2 2 0 1 1-4 0a2 2 0 1 1 4 0 M14 18a2 2 0 1 1-4 0a2 2 0 1 1 4 0 M7 7h10 M6 8.5l5 8 M18 8.5l-5 8"/></svg><span class="cap">Net</span></button>
@@ -207,8 +207,11 @@
         <section class="card"><h3>Around the centre</h3>
           <label class="field"><span>Centre tile</span><select id="centerType"></select></label>
           <label class="field"><span>Shells of neighbours</span><input id="shells" type="number" min="0" max="8" value="2"></label>
+          <div class="hint">1: the centre tile and the tiles sharing a face with it; 2: and theirs. 0: every tile within the radius below.</div>
           <label class="check"><input id="cutFront" type="checkbox" checked> Cut away the front half</label>
-          <label class="field"><span>Radius</span><input id="radius" type="range" min="0.5" max="4" step="0.05"></label>
+          <label class="field"><span>Radius <small>(with shells 0)</small></span><input id="radius" type="range" min="0.5" max="4" step="0.05"></label>
+          <div class="row" style="gap:6px"><button class="btn mini" id="centreOnly">The centre tile alone</button><button class="btn mini" id="centreShell">With its neighbours</button></div>
+          <div class="hint">Any tiles alone: click them in the view, then <b>Show only these</b> in the tools line below it.</div>
           <button class="btn mini" id="clearShape" hidden>Clear shape (crystal of cages)</button>
         </section>
         <section class="card"><h3>Atoms</h3>
@@ -396,6 +399,9 @@
     <span class="tiles-only row" title="Look along an axis of the centre tile">
       <button class="btn mini" data-axis="vertex">3-fold</button><button class="btn mini" data-axis="face">Face</button><button class="btn mini" data-axis="antiface">Opposite face</button>
     </span>
+    <span class="tiles-only row" title="Look along a cell axis">
+      <button class="btn mini" data-tdir="1,0,0">a</button><button class="btn mini" data-tdir="0,1,0">b</button><button class="btn mini" data-tdir="0,0,1">c</button><button class="btn mini" data-tdir="1,1,1">[111]</button>
+    </span>
     <button class="btn mini" id="fit" title="Fit everything in the view">Fit</button>
     <details class="viewmenu left" id="viewMenu">
       <summary class="btn" title="What the view shows">View ▾</summary>
@@ -420,6 +426,7 @@
           <input type="radio" name="exTab" id="exPic" value="picture" checked><label for="exPic">Picture</label>
           <input type="radio" name="exTab" id="exModel" value="model"><label for="exModel">3D model</label>
           <input type="radio" name="exTab" id="exVideo" value="video"><label for="exVideo">Video</label>
+          <input type="radio" name="exTab" id="exMethods" value="methods"><label for="exMethods">Methods</label>
         </div>
         <div class="extab" data-tab="picture">
         <label class="field"><span>For</span><select id="imgPreset">
@@ -474,6 +481,15 @@
         <label class="field"><span>Label size (slide pt)</span><input id="vdPt" type="number" min="6" max="60" value="16" style="width:72px"></label>
         <div class="row" style="gap:6px"><button class="btn" id="vdPlay">Preview</button><button class="btn primary" id="vdRec">Record MP4</button><button class="btn" id="vdStop">Stop</button></div>
         <div class="hint">Turns about the view's vertical axis, through the centre of the view. Spin loops seamlessly; Rock swings back and forth. Set up the view, look and labels first; a cluster cut away at the front shows its open side as it turns (Tiles → Cluster).</div>
+        </div>
+        <div class="extab" data-tab="methods" hidden>
+        <div class="seg" role="radiogroup" aria-label="Methods text for">
+          <input type="radio" name="mtFor" id="mtView" value="view" checked><label for="mtView">This view</label>
+          <input type="radio" name="mtFor" id="mtAll" value="all"><label for="mtAll">Everything open</label>
+        </div>
+        <textarea id="mtText" readonly rows="10" style="width:100%;font-size:0.85em;resize:vertical"></textarea>
+        <div class="row" style="gap:6px"><button class="btn primary" id="mtCopy">Copy</button><button class="btn" id="mtSave">Save as .txt</button></div>
+        <div class="hint">A methods paragraph for your paper or SI: how the picture was made, with the references to cite (RCSR for net names). It follows what is shown, so set up the view first.</div>
         </div>
       </div>
     </details>

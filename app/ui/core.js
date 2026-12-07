@@ -17,6 +17,9 @@ export const S = {
   poreHidden: new Set(),
   apColors: null,       // per window kind (default APERTURE_COLORS)
   onPoresChanged: null, // set by apertures.js (the necks draw the pores)
+  cams: {},             // the camera of each mode as last left (project files)
+  restoreCams: null,    // cameras to put back from a project, by mode
+  pendingCrystal: null, // a project's crystal rates, colours and surface, applied when Crystal opens
   tsel: new Set(),
   cry: null,
   viewKind: 'shape',
@@ -115,5 +118,7 @@ export const b64 = async data => {
   let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
   return btoa(s);
 };
-export const idle = async () => { await nextFrame(); while (S.busyDepth > 0) await new Promise(r => setTimeout(r, 50)); await nextFrame(); };
+// wait until the work in progress is done (above S.idleFloor: work that calls API steps itself,
+// as opening a project does, holds its own badge meanwhile)
+export const idle = async () => { await nextFrame(); while (S.busyDepth > (S.idleFloor || 0)) await new Promise(r => setTimeout(r, 50)); await nextFrame(); };
 export const fileOut = async f => ({ name: f.name, type: f.type, bytes: (f.data.size ?? f.data.length), ...(f.info ? { info: f.info } : {}), base64: await b64(f.data) });

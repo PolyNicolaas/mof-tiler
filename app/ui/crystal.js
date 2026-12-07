@@ -76,7 +76,24 @@ export function crystalSetup(force = false) {
     $('crySource').textContent = `From ${src.what}. ${ops.length} symmetry operations, ${families.length} face families up to index ${maxIndex}.`;
     updateEmpty();
     drawCrystal(true);
+    applyPendingCrystal();
   });
+}
+// a reopened project's crystal: its rates, colours, view and the surface it showed
+function applyPendingCrystal() {
+  const p = S.pendingCrystal; if (!p || !S.cry) return;
+  S.pendingCrystal = null;
+  p.crystal.labels.forEach((lab, j) => {
+    const i = S.cry.families.findIndex(f => f.label === lab);
+    if (i >= 0) { S.cry.mult[i] = p.crystal.mult[j]; S.cry.colors[i] = p.crystal.colors[j]; }
+  });
+  S.cry.view = p.crystal.view || undefined;
+  $('families').dataset.key = ''; drawCrystal(true);
+  if (p.surface) {
+    openSurface(p.surface.fam);
+    const wait = () => { if (!S.surf?.terms) return setTimeout(wait, 100); S.surf.termIndex = p.surface.termIndex; $('sfTerm').value = p.surface.termIndex; S.surf.view = p.surface.view; drawSurface(true); };
+    wait();
+  }
 }
 export function setCrystalModel() {
   const model = document.querySelector('input[name=cryModel]:checked').value;

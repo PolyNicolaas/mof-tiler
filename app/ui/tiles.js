@@ -83,6 +83,15 @@ export function showScene(data, stay = false) {
 }
 for (const k of sliders) $(k).oninput = () => v.set({ [k]: parseFloat($(k).value) });
 $('shells').onchange = () => withBusy('Building the cluster', () => { v.opts.shells = +$('shells').value; v.build(true); });
+// the centre tile alone (every type up to shell 0), or with its first shell of neighbours
+$('centreOnly').onclick = () => withBusy('Building the cluster', () => {
+  const ts = Object.fromEntries(v.data.types.map((_, i) => [i, 0]));
+  v.opts.shells = 1; $('shells').value = 1; v.set({ typeShells: ts }); syncTypeShells(); v.fitTight();
+});
+$('centreShell').onclick = () => withBusy('Building the cluster', () => {
+  v.opts.shells = 1; $('shells').value = 1; v.set({ typeShells: {} }); syncTypeShells(); v.fitTight();
+});
+function syncTypeShells() { document.querySelectorAll('#types .tshell').forEach((el, i) => (el.value = i in (v.opts.typeShells || {}) ? v.opts.typeShells[i] : '')); }
 $('cutFront').onchange = () => withBusy('Building the cluster', () => { v.opts.cutFront = $('cutFront').checked; v.build(true); });
 $('centerType').onchange = () => withBusy('Building the cluster', () => { v.opts.centerType = +$('centerType').value; v.build(true); });
 $('file').onchange = e => withBusy('Loading the tiling', async () => showScene(JSON.parse(await e.target.files[0].text())));

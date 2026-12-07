@@ -8,7 +8,7 @@ import { currentPores, ensurePores, poreColors } from './atoms.js';
 import { framesMatch } from './tiles.js';
 import { setMode } from './modes.js';
 
-let apData = null;          // {key, windows, kinds, byKey, keyOf, tilePore}
+let apData = null;          // {key, windows, kinds, windowAt, tilePore}
 let hiddenKinds = new Set(); // window kinds not drawn (indices into kinds)
 const apKey = () => (v.data && S.st ? `${v.data.signature}:${v.data.tiles.length}:${S.st.name}:${S.st.atoms.length}:${S.st.history.length}` : '');
 export const apertureReady = () => !!(v.data && S.st && framesMatch());
@@ -17,14 +17,8 @@ function compute() {
   if (apData?.key === apKey()) return apData;
   const st = { cell: S.st.cell, atoms: S.st.atoms };
   const r = findApertures(v.data, st);
-  // look up a face (any copy) by its centroid modulo the lattice, as findApertures keys them
-  const A = v.data.cell, det = (a, b, c) => a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
-  const D = det(A[0], A[1], A[2]);
-  const frac = x => [det(x, A[1], A[2]) / D, det(A[0], x, A[2]) / D, det(A[0], A[1], x) / D];   // Cramer: x = f0 a + f1 b + f2 c
-  const keyOf = x => frac(x).map(f => { let g = f - Math.floor(f); if (g > 0.9995) g = 0; return Math.round(g * 2000); }).join(',');
-  const byKey = new Map(r.windows.map(w => [w.key, w]));
   if (apData?.key !== apKey()) hiddenKinds = new Set();
-  apData = { key: apKey(), ...r, byKey, keyOf, tilePore: null };
+  apData = { key: apKey(), ...r, tilePore: null };
   return apData;
 }
 // each tile's pore: the largest found pore whose centre lies within the tile, as an offset from
@@ -74,7 +68,7 @@ export function poreCages() {
 }
 export function apertureOpts() {
   if (!$('apShow').checked || !apData || apData.key !== apKey()) return null;
-  return { byKey: apData.byKey, keyOf: apData.keyOf, kinds: apData.kinds, colors: apColors(), opacity: +$('apOp').value, necks: $('apNecks').checked,
+  return { windowAt: apData.windowAt, kinds: apData.kinds, colors: apColors(), opacity: +$('apOp').value, necks: $('apNecks').checked,
     hidden: [...hiddenKinds], outer: $('apOuter').checked, neckColor: $('apNeckColor').value === 'one' ? $('apNeckOne').value : $('apNeckColor').value, tilePore: $('apNecks').checked ? apData.tilePore : null,
     // the pores drawn with the necks keep the Pores colours and visibility
     poreKinds: currentPores()?.kinds || [], poreColors: poreColors(), poreHidden: [...S.poreHidden], poreOpacity: +$('poOp').value };
@@ -129,6 +123,9 @@ $('apOuter').onchange = () => redraw();
 $('apNeckColor').onchange = () => redraw();
 $('apNeckOne').oninput = () => { $('apNeckColor').value = 'one'; redraw(); };
 
+// the settings a project file keeps
+export const apertureSettings = () => ({ show: $('apShow').checked, necks: $('apNecks').checked, outer: $('apOuter').checked, opacity: +$('apOp').value,
+  colors: S.apColors || undefined, hidden: [...hiddenKinds], neckColor: $('apNeckColor').value === 'one' ? $('apNeckOne').value : $('apNeckColor').value });
 export const apiApertures = async (o = {}) => {
   if (!apertureReady()) throw new Error('needs the tiling found from the open structure: tile() first (with the structure open)');
   if (S.mode !== 'tiles') { setMode('tiles'); await idle(); }

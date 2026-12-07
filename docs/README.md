@@ -2,7 +2,7 @@
 
 | I want to | Read |
 |---|---|
-| Install it | [INSTALL.md](INSTALL.md) |
+| Install it | [INSTALL.md](INSTALL.md); on a Mac, the app: [DESKTOP.md](DESKTOP.md) |
 | Make pictures in the app | [GUIDE.md](GUIDE.md): from a CIF to a picture, labels, saving, views, videos, pores, 3D models |
 | Script it, or make pictures for a series of MOFs | [SCRIPTING.md](SCRIPTING.md): the driver, step lists, recipes, Python, batches |
 | Let an AI agent make pictures | [../AGENTS.md](../AGENTS.md): the workflow, what to check, what to leave to a person |

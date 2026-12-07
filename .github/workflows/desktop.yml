@@ -1,0 +1,55 @@
+# Build the desktop app for macOS (Apple Silicon): mof-tiler.dmg with the tiling engine built in
+# (Julia and the engine's packages, precompiled: desktop/scripts/bundle-engine.sh).
+# Runs when a version tag is pushed (git tag v0.1.0 && git push origin v0.1.0), or by hand
+# (Actions -> desktop -> Run workflow). The .dmg is attached to the run, and to a release for tags.
+name: desktop
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  mac:
+    runs-on: macos-14
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2      # for scripts/setup.sh; the app bundles its own Julia
+        with: { version: "1.11" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - name: Engine packages and the webGavrog embedder
+        run: scripts/setup.sh
+      - name: Bundle the engine (Julia, its packages precompiled, webGavrog)
+        run: desktop/scripts/bundle-engine.sh
+      - name: Test the bundled engine
+        run: |
+          P=/Users/Shared/mof-tiler/engine-$(node -p "require('./desktop/package.json').version")
+          JULIA_DEPOT_PATH="$RUNNER_TEMP/depot:$P/depot" MOFTILER_WEBGAVROG=$P/webgavrog \
+            $P/julia/bin/julia --project=$P/engine $P/engine/bin/moftiler.jl cif app/examples/toy-pcu.cif --out /tmp/toy.json --no-cache
+          grep -q '4^6' /tmp/toy.json
+      - name: Build the app
+        working-directory: desktop
+        # signed ad hoc (identity "-" in package.json): Apple Silicon runs only signed code; a
+        # Developer ID (CSC_LINK, CSC_KEY_PASSWORD and notarization secrets) would replace it
+        run: |
+          npm ci --no-audit --no-fund
+          npx electron-builder --mac --publish never
+      - name: Self-test the packaged app (open, clean up, tile, screenshot)
+        run: |
+          APP=$(ls -d desktop/dist/mac*/mof-tiler.app | head -1)
+          rm -rf /Users/Shared/mof-tiler          # as on a new Mac: the app places its engine itself
+          MOFTILER_SELFTEST=$PWD/selftest "$APP/Contents/MacOS/mof-tiler"
+          cat selftest/selftest.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mof-tiler-mac
+          path: |
+            desktop/dist/*.dmg
+            selftest/
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: desktop/dist/*.dmg

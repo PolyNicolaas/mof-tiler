@@ -7,6 +7,8 @@ include("Embedding.jl")
 include("SymmetricEmbedding.jl")
 include("Export.jl")
 include("CrystalInput.jl")
+using JSON3
+include("CLI.jl")
 
 export crystal_net, tile_crystal, natural_tiling, signature, face_symbol, scene_dict, scene_json, tiling_cgd,
        net_by_name, tile_net

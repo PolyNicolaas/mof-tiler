@@ -8,6 +8,8 @@ import { drawNets } from './tiles.js';
 
 // ------------------------------------------------------------ toolbar
 document.querySelectorAll('[data-dir]').forEach(b => (b.onclick = () => v.viewAlong(b.dataset.dir.split(',').map(Number))));
+// Tiles: along a cell axis, then framed by the drawing's outline
+document.querySelectorAll('[data-tdir]').forEach(b => (b.onclick = () => { v.viewAlong(b.dataset.tdir.split(',').map(Number)); if (!v.lock) v.fitTight(); }));
 document.querySelectorAll('[data-axis]').forEach(b => (b.onclick = () => v.viewTileAxis(b.dataset.axis)));
 $('fit').onclick = () => { S.mode === 'atoms' ? draw(true) : S.mode === 'net' ? drawNets(true) : S.mode === 'crystal' ? drawCrystal(true) : v.build(true); v.fitTight(); };
 // ------------------------------------------------------------ image size

@@ -7,13 +7,28 @@ import { atomsAvailability, drawNets, showTilingChip } from './tiles.js';
 // ------------------------------------------------------------ rail, mode and panel
 const TITLES = {
   open: ['Open', 'a CIF'], clean: ['Clean up', 'you decide every change'], size: ['Size', 'unit cells'],
-  atoms: ['Atoms', 'how they are drawn'], colors: ['Colours', 'by element'], export: ['Export', ''],
+  atoms: ['Atoms', 'how they are drawn'], colors: ['Colours', 'by element'], export: ['Save CIF', 'the cleaned structure'],
   faces: ['Faces', 'growth rates'], pores: ['Pores', 'largest empty spheres'], cstyle: ['Style', 'crystal'], grow: ['Grow', 'a video'], look: ['Look', 'colours, sheen, light'], surface: ['Surface', 'chemistry of a face'],
   scene: ['Tiling', 'from the engine'], types: ['Tiles', 'kinds of tile'], cluster: ['Cluster', 'what is shown'],
   style: ['Style', 'tiles, outlines and the style file'],
   nscene: ['Open', 'a scene made from a CIF'], ndraw: ['Net', 'how it is drawn'], ncompare: ['Compare', 'structure and reference'],
 };
+// the camera of each mode as last left, for project files (so every view reopens as it was)
+export function cameraNow() {
+  const c = v.camera;
+  return { position: c.position.toArray(), target: v.controls.target.toArray(), up: c.up.toArray(), fov: c.fov, zoom: c.zoom, ortho: !!c.ortho };
+}
+export function applyCamera(cam) {
+  const c = v.camera;
+  if (!!cam.ortho !== !!c.ortho) { $('vOrtho').checked = !!cam.ortho; v.setOrtho(!!cam.ortho); }
+  c.position.fromArray(cam.position); v.controls.target.fromArray(cam.target);
+  if (cam.up) c.up.fromArray(cam.up);
+  c.fov = cam.fov; c.zoom = cam.zoom || 1; c.updateProjectionMatrix(); v.controls.update();
+  if (v.split) v.followCamera();
+  v.render();
+}
 export function setMode(m) {
+  if (S.mode && S.mode !== m && (S.st || v.data)) S.cams[S.mode] = cameraNow();
   S.mode = m; document.body.dataset.mode = m;
   document.querySelectorAll('.mode').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
   openPanel(null);
@@ -23,10 +38,31 @@ export function setMode(m) {
   else if (m === 'crystal') { crystalSetup(); }
   else if (v.data) { atomsAvailability(); v.build(true); showTilingChip(); } else $('chip').hidden = true;
   updateEmpty();
-  // frame what is drawn by its outline, once it is drawn (crystal shapes are found in a moment)
-  if (m !== 'atoms') requestAnimationFrame(() => requestAnimationFrame(() => { if (S.mode === m && !v.lock) v.fitTight(); }));
+  // frame what is drawn by its outline, once it is drawn (crystal shapes are found in a moment);
+  // a reopened project puts back the camera each mode had instead
+  const keep = S.restoreCams?.[m];
+  if (keep) delete S.restoreCams[m];
+  if (keep || m !== 'atoms') requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (S.mode !== m) return;
+    if (keep) applyCamera(keep); else if (!v.lock) v.fitTight();
+  }));
 }
+// sliders show their value next to their name (updated on use and when a panel opens)
+const fmtVal = el => { const x = +el.value, st = +el.step || 1; return st >= 1 ? String(Math.round(x)) : x.toFixed(Math.min(3, Math.max(0, Math.ceil(-Math.log10(st))))); };
+function readouts() {
+  document.querySelectorAll('label.field > input[type=range]').forEach(el => {
+    let o = el.parentElement.querySelector('output.val');
+    if (!o) {
+      o = document.createElement('output'); o.className = 'val';
+      el.parentElement.querySelector('span')?.appendChild(o);
+      el.addEventListener('input', () => (o.textContent = fmtVal(el)));
+    }
+    o.textContent = fmtVal(el);
+  });
+}
+readouts();
 export function openPanel(step) {
+  readouts();
   S.openStep = step && S.openStep !== step ? step : null;
   document.querySelectorAll('.step').forEach(b => b.classList.toggle('open', b.dataset.step === S.openStep));
   $('panel').hidden = !S.openStep;

@@ -1,0 +1,77 @@
+{
+  "name": "mof-tiler",
+  "productName": "mof-tiler",
+  "version": "0.1.0",
+  "description": "Pictures of MOFs from their CIFs: framework, pores, natural tiling, windows, crystal shape",
+  "main": "main.js",
+  "author": "Nicolaas",
+  "license": "SEE LICENSE IN ../LICENSE",
+  "scripts": {
+    "start": "electron .",
+    "dist:mac": "electron-builder --mac",
+    "dist:dir": "electron-builder --dir"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "io.github.polynicolaas.moftiler",
+    "productName": "mof-tiler",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "server.js",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../app",
+        "to": "web",
+        "filter": [
+          "**/*",
+          "!local/**"
+        ]
+      },
+      {
+        "from": "julia-engine",
+        "to": "julia-engine",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.education",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "icon": "icon.png",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "signIgnore": [
+        "julia-engine/"
+      ]
+    },
+    "linux": {
+      "target": [
+        "dir"
+      ]
+    },
+    "dmg": {
+      "title": "mof-tiler"
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/PolyNicolaas/mof-tiler.git"
+  }
+}
