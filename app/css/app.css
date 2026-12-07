@@ -238,3 +238,9 @@ body[data-see="grey"] #view canvas, body[data-see="grey"] .labels { filter: url(
 
 /* a slider's value, after its name */
 output.val { margin-left: 6px; color: var(--muted); font: 500 calc(11px * var(--text))/1 var(--font-mono); }
+
+/* the 3D view's canvas fills its box: the renderer draws at the screen's pixel ratio (2 on a
+   Retina Mac) without setting the canvas's size, which would otherwise be twice the box and
+   cover the toolbar below it */
+#view { overflow: hidden; }
+#view canvas { display: block; width: 100% !important; height: 100% !important; }
