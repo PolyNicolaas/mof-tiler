@@ -4,7 +4,7 @@
   ["openCIF", "{cif}"],
   ["cleanup", "suggested"],
   ["tile"],
-  ["tiles", {"shells": 1, "cutFront": false, "showAtoms": true, "tileOpacity": 0.4}],
+  ["tiles", {"shells": 1, "cutFront": true, "showAtoms": true, "tileOpacity": 0.4}],
   ["view", {"tileAxis": "vertex", "ortho": true}],
   ["look", {"finish": "glossy", "ao": 0.6, "fog": 0.15, "bg": "white"}],
   ["labels", {"legend": true, "scale": true, "axes": false, "faces": false, "fontPt": 7}],

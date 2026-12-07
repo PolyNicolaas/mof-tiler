@@ -151,7 +151,7 @@ Keeps the major part of each disorder (for a group disordered about a symmetry e
 tile()        // async
 ```
 
-Finds the natural tiling of the open structure with the Julia engine (needs tools/server.py, which the Python driver starts). Seconds to minutes the first time; cached after.
+Finds the natural tiling of the open structure with the Julia engine (needs tools/server.py, which the Python driver starts, and scripts/setup.sh run once). Seconds to minutes the first time; cached after. Stays in the mode it was called from: tiles(), apertures() and cagesCrystal() open Tiles mode.
 
 *Needs:* structure open.
 
@@ -165,7 +165,7 @@ Finds the natural tiling of the open structure with the Julia engine (needs tool
 pores({options})        // async
 ```
 
-Largest empty spheres to the van der Waals surface (good to about ±0.5 Å). Atoms mode.
+Largest empty spheres to the van der Waals surfaces (Bondi radii), found on a grid and refined off it, so pores the same by symmetry come out the same size. cage: the tile type each pore kind sits in, once a tiling has been found from this structure. Drawn in Atoms mode, and inside tiles shown with their framework.
 
 *Needs:* structure open.
 
@@ -177,7 +177,7 @@ Largest empty spheres to the van der Waals surface (good to about ±0.5 Å). Ato
 | `hidden` | array |  | [] | pore kinds (indices from the result) not drawn; [] shows all |
 | `compute` | boolean |  | false | find the pores without drawing them |
 
-*Returns:* [{i, diameter, perCell, color, shown}]
+*Returns:* [{i, diameter, perCell, color, shown, cage}]
 
 *Step:* `["pores",{"show":true,"opacity":0.2}]`
 
@@ -197,6 +197,7 @@ The windows between neighbouring cages of a tiling found from the open structure
 | `necks` | boolean |  | false | also loft each window out to the pore of the cages on either side, and draw those pores: the void network |
 | `hidden` | array |  | [] | window kinds not drawn: indices from the result, or ring sizes such as "4-ring"; [] shows all |
 | `colors` | array |  |  | colour per window kind (in the order of the result) |
+| `outer` | boolean |  | false | with several tiles shown, also the windows on the outside of the cluster, to cages not drawn (one tile alone shows all its windows) |
 | `opacity` | number | 0.1–1 | 0.85 | window opacity, 0.1–1 (necks are at most 0.45) |
 
 *Returns:* [{i, ring, between, diameter, range, long, short, area, perCell, color, shown}]
@@ -274,7 +275,7 @@ How the structure is drawn (Atoms mode, and the atoms inside tiles). Changing ce
 tiles({options})        // async
 ```
 
-How the tiling is drawn (Tiles mode).
+How the tiling is drawn (opens Tiles mode). shown lists the tiles drawn (up to 300), centre first, by key for hiddenTiles and atomTiles.
 
 *Needs:* tiling open.
 
@@ -292,10 +293,11 @@ How the tiling is drawn (Tiles mode).
 | `hidden` | array |  | [] | tile types (indices) not drawn |
 | `colors` | array |  |  | colour per tile type, e.g. ["#2e9e45", "#f2e400"] |
 | `typeShells` | object |  |  | {type: n}: with shells, draw this type only up to shell n |
-| `hiddenTiles` | array |  |  | single tiles not drawn ("tile@i,j,k") |
+| `hiddenTiles` | array |  |  | single tiles not drawn, by key ("3@0,1,0": tile index @ cell shift), as the result lists them |
+| `atomTiles` | string\|array |  | "all" | with showAtoms, which tiles get the framework: 'all', 'centre', or a list of tile type indices and tile keys |
 | `clipShape` | array\|object |  |  | planes [{n, d}]: draw only tiles inside (set by cagesCrystal) |
 
-*Returns:* {types: [{i, symbol, color}]}
+*Returns:* {types: [{i, symbol, color}], shownCount, shown: [{key, type, shell, distance}]}
 
 *Step:* `["tiles",{"shells":1,"cutFront":false,"showAtoms":true,"tileOpacity":0.4}]`
 
@@ -315,13 +317,13 @@ How the nets are drawn (opens Net mode): the net found in the structure beside i
 | `vertexSize` | number | 0.02–0.25 | 0.07 | vertex size |
 | `edgeSize` | number | 0.005–0.08 | 0.025 | edge thickness |
 | `edgeColor` | string |  | "#7a7f87" | edge colour ('#hex') |
-| `vertexColors` | object |  |  | colour per vertex type, as the result lists them |
+| `vertexColors` | object |  |  | colour per vertex type, e.g. {'1': '#e07a1f'}; the result lists the types |
 | `edges` | string | "inside", "stubs" | "inside" | edges whole inside the cells, or every edge as a stub |
 | `cellEdges` | boolean |  | true | draw the unit-cell box |
 | `atoms` | boolean |  | false | draw the structure's atoms behind its net (needs that structure open) |
 | `atomOpacity` | number | 0.05–1 | 0.3 | opacity of those atoms |
 
-*Returns:* {vertexTypes}
+*Returns:* {net, sameGraph, vertexTypes: [{type, color}]}
 
 *Step:* `["net",{"cells":[2,2,2],"edgeColor":"#444444"}]`
 
@@ -376,7 +378,7 @@ The atoms at one crystal face, broken bonds marked. terms are the possible cuts,
 section({options})        // async
 ```
 
-A cutaway of any view: whole tiles and atoms are removed in front of the cut.
+A cutaway of any view: whole tiles, atoms and pore spheres are removed when their centre is in front of the cut (depth 0 is through the middle of what is drawn). A pore centred on the cut stays: cavities often sit on the middle of a cell, so move the cut a little (depth -0.1) to remove the front layer.
 
 *Needs:* a structure, tiling or crystal open.
 
@@ -540,7 +542,7 @@ A 3D file of what is shown, made of closed solids.
 video({options})        // async
 ```
 
-A turntable video of the current view. Slow: rendering takes roughly half a minute per second of 1080p video.
+A turntable video of the current view. Slow without a GPU (as in headless Chrome): about 40 s per second of 1080p video, a quarter of that at 960 × 540; a GPU is much faster. Progress is printed while it records.
 
 *Needs:* a structure, tiling or crystal open.
 

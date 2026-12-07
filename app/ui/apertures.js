@@ -6,6 +6,7 @@ import { APERTURE_COLORS } from '../look.js';
 import { $, S, idle, nextFrame, v, withBusy } from './core.js';
 import { currentPores, ensurePores, poreColors } from './atoms.js';
 import { framesMatch } from './tiles.js';
+import { setMode } from './modes.js';
 
 let apData = null;          // {key, windows, kinds, byKey, keyOf, tilePore}
 let hiddenKinds = new Set(); // window kinds not drawn (indices into kinds)
@@ -50,12 +51,33 @@ function tilePores() {
   });
 }
 export const apColors = () => APERTURE_COLORS.map((c, i) => S.apColors?.[i] || c);
+// which tile type each pore kind sits in (nearest tile centre, periodic), when the tiling was
+// found from this structure: [symbol | null] by kind index
+export function poreCages() {
+  const P = currentPores(); if (!P || !apertureReady()) return null;
+  const M = S.st.cell, A = v.data.cell, cart = f => [0, 1, 2].map(i => M[i][0] * f[0] + M[i][1] * f[1] + M[i][2] * f[2]);
+  const near = x => {
+    let best = null;
+    for (const t of v.data.tiles) {
+      const d0 = [0, 1, 2].map(c => x[c] - t.center[c]);
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
+        const d = Math.hypot(...[0, 1, 2].map(c => d0[c] + i * A[0][c] + j * A[1][c] + k * A[2][c]));
+        if (!best || d < best.d) best = { d, type: t.type };
+      }
+    }
+    return best;
+  };
+  return P.kinds.map(K => {
+    const p = P.pores.find(q => Math.abs(2 * q.r - K.d) < 0.4); if (!p) return null;
+    const b = near(cart(p.frac)); return b ? v.data.types[b.type]?.symbol ?? null : null;
+  });
+}
 export function apertureOpts() {
   if (!$('apShow').checked || !apData || apData.key !== apKey()) return null;
   return { byKey: apData.byKey, keyOf: apData.keyOf, kinds: apData.kinds, colors: apColors(), opacity: +$('apOp').value, necks: $('apNecks').checked,
-    hidden: [...hiddenKinds], tilePore: $('apNecks').checked ? apData.tilePore : null,
+    hidden: [...hiddenKinds], outer: $('apOuter').checked, tilePore: $('apNecks').checked ? apData.tilePore : null,
     // the pores drawn with the necks keep the Pores colours and visibility
-    poreKinds: currentPores()?.kinds || [], poreColors: poreColors(), poreHidden: [...S.poreHidden] };
+    poreKinds: currentPores()?.kinds || [], poreColors: poreColors(), poreHidden: [...S.poreHidden], poreOpacity: +$('poOp').value };
 }
 // what is shown now (legend, methods), or null
 export function shownApertures() { const o = apertureOpts(); return o && S.mode === 'tiles' ? o : null; }
@@ -103,11 +125,14 @@ S.onPoresChanged = () => { v.apertures = apertureOpts(); };
 $('apShow').onchange = () => update();
 $('apNecks').onchange = () => update();
 $('apOp').oninput = () => redraw();
+$('apOuter').onchange = () => redraw();
 
 export const apiApertures = async (o = {}) => {
   if (!apertureReady()) throw new Error('needs the tiling found from the open structure: tile() first (with the structure open)');
+  if (S.mode !== 'tiles') { setMode('tiles'); await idle(); }
   if (o.show != null) $('apShow').checked = !!o.show;
   if (o.necks != null) $('apNecks').checked = !!o.necks;
+  if (o.outer != null) $('apOuter').checked = !!o.outer;
   if (o.opacity != null) $('apOp').value = o.opacity;
   if (o.colors) S.apColors = APERTURE_COLORS.map((c, i) => o.colors[i] || S.apColors?.[i] || c);
   if (o.hidden) {

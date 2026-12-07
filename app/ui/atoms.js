@@ -207,7 +207,7 @@ function showPoreKinds() {
   if (!poreData || poreData.key !== poreKey()) { box.innerHTML = ''; return; }
   const pc = poreColors();
   box.innerHTML = poreData.kinds.length ? poreData.kinds.map((k, i) => `<label class="check" style="gap:8px"><input type="checkbox" data-pk="${i}" ${S.poreHidden.has(i) ? '' : 'checked'}><input type="color" data-pc="${i}" value="${pc[i % pc.length]}" style="width:22px;height:18px;padding:0;border:0">Ø ${k.d.toFixed(1)} Å <span class="hint">× ${k.count} per cell</span></label>`).join('') +
-    `<div class="hint">Grid spacing ${poreData.spacing.toFixed(2)} Å.</div>` : '<div class="hint">No cavity wider than 2.4 Å.</div>';
+    `<div class="hint">Found on a ${poreData.spacing.toFixed(2)} Å grid, then refined off it.</div>` : '<div class="hint">No cavity wider than 2.4 Å.</div>';
   box.querySelectorAll('input[data-pk]').forEach(el => (el.onchange = () => { const k = +el.dataset.pk; if (el.checked) S.poreHidden.delete(k); else S.poreHidden.add(k); redrawPores(); }));
   box.querySelectorAll('input[data-pc]').forEach(el => (el.oninput = () => { S.poreColors = poreColors(); S.poreColors[+el.dataset.pc] = el.value; redrawPores(); }));
 }
@@ -223,8 +223,9 @@ export const apiPores = async (o = {}) => {
   if (o.show != null) $('poShow').checked = !!o.show;
   if (o.opacity != null) $('poOp').value = o.opacity;
   if (o.colors) S.poreColors = PORE_COLORS.map((c, i) => o.colors[i] || S.poreColors?.[i] || c);
+  const d = $('poShow').checked || o.compute || o.hidden ? await computePores() : poreData;
+  // after the pores are found (finding them resets what is hidden)
   if (o.hidden) S.poreHidden = new Set(o.hidden);
-  const d = $('poShow').checked || o.compute ? await computePores() : poreData;
   showPoreKinds();
   // redraw what is shown: the structure, or the tiles with the framework (and pores) inside
   if (S.mode === 'tiles' && v.data) { v.atomOpts = { ...(v.atomOpts || {}), ...atomOpts() }; S.onPoresChanged?.(); v.build(false); await idle(); if (v.opts.showAtoms) v.fitTight(); }

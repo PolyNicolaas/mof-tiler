@@ -50,7 +50,13 @@ export function labelContext(project, view) {
       if (po) ctx.legend.items.push(...po.kinds.map((k, i) => ({ i, k })).filter(({ i }) => !po.hidden.includes(i)).map(({ i, k }) => ({ color: po.colors[i % po.colors.length], runs: `pore Ø ${k.d.toFixed(1)} Å`, shape: 'circle' })));
     }
     const ap = shownApertures();
-    if (ap) ctx.legend.items.push(...ap.kinds.map((k, i) => ({ i, k })).filter(({ i }) => !ap.hidden.includes(i))
+    // only what is drawn: the window kinds (and with necks, the pore kinds) of the shown tiles
+    const drawn = v.group.children.find(c => c.userData?.apertures)?.userData;
+    if (ap && ap.necks && drawn?.poreKinds && !(v.opts.showAtoms && atomOpts().pores)) {
+      const pk = ap.poreKinds || [];
+      ctx.legend.items.push(...drawn.poreKinds.sort((a, b) => a - b).filter(i => pk[i]).map(i => ({ color: ap.poreColors[i % ap.poreColors.length], runs: `pore Ø ${pk[i].d.toFixed(1)} Å`, shape: 'circle' })));
+    }
+    if (ap) ctx.legend.items.push(...ap.kinds.map((k, i) => ({ i, k })).filter(({ i }) => !ap.hidden.includes(i) && (!drawn?.windowKinds || drawn.windowKinds.includes(i)))
       .map(({ i, k }) => ({ color: ap.colors[i % ap.colors.length], runs: kindText(k), shape: 'square' })));
     if (v.data.frame === 'crystal') ctx.len = perUnit;
     ctx.axes = cellAxes(v.data.cell, cam);

@@ -28,8 +28,14 @@ python3 tools/mof_tiler.py recipes       # the ready-made recipes
 ```
 
 If `help` fails, see [docs/INSTALL.md](docs/INSTALL.md) (Playwright, Chrome). Finding a tiling
-(`tile`) also needs Julia on `PATH` or in `$JULIA`; without it you can still draw structures,
-pores, crystal shapes and surfaces, and open tilings made elsewhere (`openTiling`).
+(`tile`) also needs Julia on `PATH` (or in `$JULIA`) and the engine's packages, installed once:
+
+```bash
+scripts/setup.sh                         # about a minute; then tile() works
+```
+
+Without Julia you can still draw structures, pores, crystal shapes and surfaces, and open
+tilings made elsewhere (`openTiling`).
 
 ## 2. Choose how to drive it
 
@@ -96,11 +102,13 @@ first, e.g. `atoms(): option style "ballstik" is not one of "ballstick", "stick"
 | One cage type alone | `tiles({"shells": 0, "hidden": [i, ...]})` with indices from `tiles()["types"]` |
 | The crystal shape | `crystal({"model": "bfdh"})` or `{"model": "net"}` (growth rates from the links made per slice); a slower-growing family gets larger: `crystal({"rates": {"{111}": 0.5}})` (only families in `state()["crystalFamilies"]`). The two models can disagree: say which one you used. The result's `source` says what the shape came from (the structure's atoms when one is open) |
 | A crystal face's chemistry | `surface("{111}", {"view": "tilt"})`; `terms` lists the possible cuts, cheapest first; `{"termination": i}` picks one (e.g. linkers or metals on top) |
-| The windows (apertures) between cages | after `tile()`, in Tiles mode: `tiles({"shells": 1, "tileOpacity": 0.25})`, `apertures({"show": true})`. Each window is drawn as its free opening in the shared face; the result and legend give the pore-limiting diameter, the widest × narrowest free spans (1 Å probe) and the area. Hide a kind: `{"hidden": ["4-ring"]}`; all off: `{"show": false}`. Pores and windows as one network: `{"necks": true}` with one cage (`tiles({"shells": 1, "typeShells": {"0": 0}, "tileOpacity": 0.12})`) |
+| The framework in some cages only | `tiles({"showAtoms": true, "atomTiles": "centre"})`, or a list of tile type indices and tile keys (`tiles()["shown"]` lists the keys of the tiles drawn) |
+| The windows (apertures) between cages | after `tile()`, in Tiles mode: `tiles({"shells": 1, "tileOpacity": 0.25})`, `apertures({"show": true})`. Each window is drawn as its free opening in the shared face; the result and legend give the pore-limiting diameter, the widest × narrowest free spans (1 Å probe) and the area. With several cages, only the windows between cages that are drawn (`{"outer": true}` adds the rest). Hide a kind: `{"hidden": ["4-ring"]}`; all off: `{"show": false}`. Pores and windows as one network: `pores({"show": true})`, then `{"necks": true}` with one cage (`tiles({"shells": 1, "typeShells": {...other types: 0}, "tileOpacity": 0.1})`); with necks the windows turn see-through so the necks show |
 | A crystal made of its cages | after `tile()`: `cagesCrystal({"across": 8, "cut": true})` |
 | A crystal axis pointing up | `view({"along": [1,1,0], "up": "c"})` (also keeps a series upright; works in every mode) |
 | Pictures to compare (series, before/after) | first view `view({..., "ortho": true, "lock": true})`, then one `picture` per case; `view({"lock": false})` after |
 | Inside of a cluster | `section({"on": true, "along": "view", "depth": 0})` |
+| One layer of pores (down a cell axis, where cavities of different sizes lie behind one another) | `section({"on": true, "along": "view", "depth": -0.1})`: whatever is centred in front of the cut goes, so the front layer of cavities is removed |
 | Slide pictures | `labels({"fontPt": 16})`, `picture("png", {"w": 1600, "h": 1600, "dpi": 300})` |
 | Journal pictures | `labels({"fontPt": 7})`, `picture("pdf", {"w": 1960, "h": 1960, "dpi": 600})` (8.3 cm column) |
 | Dark slides | `look({"bg": "slide"})`, or `picture(..., {"transparent": true})` |
@@ -145,6 +153,10 @@ Open every picture (or a frame of a video) with your image viewer before you rep
   any of those, unless you pass `vector` (`info.vector` says which it made). PDFs use the
   standard Helvetica font without embedding it; if a journal requires embedded fonts, send the
   PNG or save the PDF again in Illustrator or Inkscape;
+- locked views keep one scale for the whole series, so they do not shrink the drawing to make
+  room for the legend: place it (`labels({"legendPos": "bl"})`) where the drawing leaves space;
+- `methods()` describes the view on screen: call it for each kind of picture and join the
+  paragraphs (it says what is drawn, so call it after setting up each picture);
 - tiles with the framework inside: `tiles()` frames the drawing again when what is shown
   changes; if atoms still touch the edge, `view({"fit": true})`. Faces bow outwards by default
   (`bulge` 0.2): for strictly flat faces, `tiles({"bulge": 0})`.
@@ -169,8 +181,8 @@ anything left unresolved); the net and tiling signature if you tiled; and these 
 they apply:
 
 - crystal shapes are models (BFDH or net-based growth rates), not predictions of a real habit;
-- pore diameters are largest empty spheres to van der Waals surfaces, good to about ±0.5 Å, and
-  usually a little smaller than values from other methods;
+- pore diameters are largest empty spheres to van der Waals surfaces (Bondi radii, refined off the
+  grid), usually a little smaller than values from other methods;
 - window sizes are for a rigid framework in the plane of the tiling's face; flexible linkers can
   let larger molecules through (ZIF-8's 3.3 Å windows admit larger guests);
 - net names come from matching against RCSR; cite RCSR when a net name appears in a figure;
@@ -184,6 +196,7 @@ they apply:
 | `…: no structure is open` / `no tiling is open` | Open it first: `openCIF`, `tile()` or `openTiling` |
 | `crystal(): no face family {hkl}; this crystal has …` | Use a family from the list (`state()["crystalFamilies"]`) |
 | `tile(): … no natural tiling found` | The engine could not tile this net: say so; draw the framework, pores and crystal instead |
+| `tile(): the engine's Julia packages are not installed` | Run `scripts/setup.sh` once |
 | `tile()` fails: engine not found | Julia on `PATH` or `JULIA=/path/to/julia`; or a ready `*.tiles.json` with `openTiling` |
 | A step seems stuck | Watch stderr: long steps print `[mof-tiler] …` progress lines with the time left; no new line for minutes on a step that reported none before means it is stuck |
 | A step times out | Large cells are slow: tile first on the command line (SCRIPTING.md, "The engine on its own"), then `openTiling` |

@@ -78,8 +78,11 @@ export function surface(color, extra = {}) {
   };
   if (extra.polygonOffset) Object.assign(common, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
   if (L.flat) return new THREE.MeshBasicMaterial(common);
+  // a see-through surface keeps its reflections at full strength (they are added, not blended),
+  // so a glossy film turns into white streaks: scale its shine with its opacity
+  const k = fade ? common.opacity : 1;
   return new THREE.MeshPhysicalMaterial({ ...common, roughness: L.roughness, metalness: L.metalness,
-    clearcoat: L.clearcoat, clearcoatRoughness: L.clearcoatRoughness, envMapIntensity: L.env });
+    clearcoat: L.clearcoat * k, clearcoatRoughness: L.clearcoatRoughness, envMapIntensity: L.env * k, specularIntensity: fade ? Math.max(0.15, k) : 1 });
 }
 
 // Lights, reflections and background of a viewer in the current look.

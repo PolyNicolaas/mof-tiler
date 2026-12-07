@@ -19,6 +19,18 @@ LOCK = threading.Lock()          # one engine run at a time
 MAX_CIF = 50 * 1024 * 1024
 
 
+def failure_reason(log):
+    """One line saying why the engine failed, from its output (the last line is usually a stack frame)."""
+    text = "\n".join(log)
+    if "does not seem to be installed" in text or "not found in current path" in text or "Package " in text and "not found" in text:
+        return "the engine's Julia packages are not installed: run scripts/setup.sh once (about a minute), then tile again"
+    for line in log:
+        if line.lstrip().startswith("ERROR:"):
+            return line.strip()[len("ERROR:"):].strip()
+    lines = [l for l in log if l.strip() and not l.lstrip().startswith(("@", "Stacktrace", "[", "in expression"))]
+    return lines[-1].strip() if lines else "the engine failed"
+
+
 def run_job(job_id, cif, name):
     job = JOBS[job_id]
     with LOCK:
@@ -40,7 +52,7 @@ def run_job(job_id, cif, name):
                     job["result"] = json.load(fh)
                 job["state"] = "done"
             else:
-                job["state"] = "failed"
+                job["state"] = "failed"; job["error"] = failure_reason(job["log"])
         except Exception as e:  # julia missing, killed, ...
             job["log"].append(str(e)); job["state"] = "failed"
         finally:
@@ -72,7 +84,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self.send_json({"error": "no such job"}, 404)
             seconds = job.get("seconds") or (round(time.time() - job["started"], 1) if job.get("started") else 0)
             return self.send_json({"state": job["state"], "seconds": seconds, "waiting": not job.get("started"),
-                                   "log": job["log"][-20:], "result": job.get("result") if job["state"] == "done" else None})
+                                   "log": job["log"][-20:], "error": job.get("error"), "result": job.get("result") if job["state"] == "done" else None})
         return super().do_GET()
 
     def do_POST(self):

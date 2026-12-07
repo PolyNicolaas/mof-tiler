@@ -61,6 +61,7 @@ export const DEFAULTS = {
   hiddenTiles: [],      // individual tiles not drawn, as keys "tile@i,j,k" (tile index and cell shift)
   tileOpacity: 1,       // below 1, tiles are see-through (useful with atoms shown)
   showAtoms: false,     // draw the structure's atoms inside the shown tiles (same crystal frame only)
+  atomTiles: 'all',     // which shown tiles get atoms: 'all', 'centre', or a list of tile keys / type indices
 };
 
 // options that belong to one tiling (type indices, tile keys, a cage-crystal shape)
@@ -235,9 +236,11 @@ export class Viewer {
       const { n, p } = this.section;
       sel = sel.filter(inst => new THREE.Vector3(...inst.tile.center).add(inst.shift).sub(p).dot(n) <= 0);
     }
-    if (o.cutFront && this.viewDir) {
+    // the cut faces the camera: the locked direction when the view is locked, else the view's
+    const cutDir = this.lock && !this.explicitView ? this.lock.dir : this.viewDir;
+    if (o.cutFront && cutDir) {
       sel = sel.filter(inst => inst.dist < 1e-6 ||
-        new THREE.Vector3(...inst.tile.center).add(inst.shift).sub(center).dot(this.viewDir) <= 1e-6);
+        new THREE.Vector3(...inst.tile.center).add(inst.shift).sub(center).dot(cutDir) <= 1e-6);
     }
     return { out: sel, center, R };
   }
@@ -328,9 +331,10 @@ export class Viewer {
       }
       const origin = lo.map(Math.floor), repeat = hi.map((x, d) => Math.ceil(x) - origin[d]);
       // the front cut takes atoms away only when there are tiles in front to cut (not for one cage)
-      const dir = this.shownTiles.length > 1 ? this.viewDir : null;
+      const dir = this.shownTiles.length > 1 ? (this.lock && !this.explicitView ? this.lock.dir : this.viewDir) : null;
       // the full-size tiles' reach (not the shrunk drawing): metal nodes sit on the tiles' corners
-      const clip = p => p.distanceTo(center) <= fit + 1.5 && (!o.cutFront || !dir || p.clone().sub(center).dot(dir) <= 1) && this.keeps(p);
+      const inTiles = this.atomTileTest(o.atomTiles);
+      const clip = p => p.distanceTo(center) <= fit + 1.5 && (!o.cutFront || !dir || p.clone().sub(center).dot(dir) <= 1) && this.keeps(p) && (!inTiles || inTiles(p));
       const ao = { ...ATOM_DEFAULTS, ...o, ...(this.atomOpts || {}), origin, repeat, showCell: false, clip };
       this.group.add(buildStructure(st, ao).group);
     }
@@ -351,6 +355,25 @@ export class Viewer {
     this.render();
   }
 
+  // atoms only in some of the shown tiles: a test for a point being inside one of them (each
+  // tile as the planes of its faces, widened by 1.5 A so the nodes on its corners stay), or null
+  atomTileTest(sel) {
+    if (!sel || sel === 'all') return null;
+    const want = sel === 'centre' ? this.shownTiles.filter(t => t.dist < 1e-6)
+      : this.shownTiles.filter(t => sel.includes(t.key) || sel.includes(t.tile.type));
+    const hulls = want.map(({ tile, shift }) => {
+      const c = new THREE.Vector3(...tile.center).add(shift);
+      return tile.faces.map(f => {
+        const fc = f.reduce((a, p) => a.add(new THREE.Vector3(...p)), new THREE.Vector3()).multiplyScalar(1 / f.length).add(shift);
+        let n = new THREE.Vector3();
+        for (let i = 0; i < f.length; i++) { const p = new THREE.Vector3(...f[i]), q = new THREE.Vector3(...f[(i + 1) % f.length]); n.add(new THREE.Vector3((p.y - q.y) * (p.z + q.z), (p.z - q.z) * (p.x + q.x), (p.x - q.x) * (p.y + q.y))); }
+        n.normalize(); if (n.dot(fc.clone().sub(c)) < 0) n.negate();
+        return { n, fc };
+      });
+    });
+    return p => hulls.some(h => h.every(({ n, fc }) => n.dot(p.clone().sub(fc)) <= 1.5));
+  }
+
   // ---------------------------------------------------------------- apertures
   // The windows between the shown tiles (apertures.js), each drawn as its free opening: the
   // outline in the shared face out to the atoms' surfaces, filled, coloured by kind. With necks,
@@ -362,12 +385,19 @@ export class Viewer {
     const fills = new Map(), lofts = new Map(), rims = new Map(), seen = new Set(), pores = new Map();
     const push = (m, k, ...xs) => { if (!m.has(k)) m.set(k, []); m.get(k).push(...xs); };
     const hidden = new Set(ap.hidden || []);
+    // with more than one tile shown, only the windows between shown tiles (not the outer faces,
+    // whose other cage is not drawn), unless ap.outer
+    const wkey = (f, shift) => f.reduce((a, p) => a.add(new THREE.Vector3(...p)), new THREE.Vector3()).multiplyScalar(1 / f.length).add(shift).toArray().map(x => Math.round(x * 100)).join(',');
+    const faceCount = new Map();
+    for (const { tile, shift } of this.shownTiles) for (const f of tile.faces) { const k = wkey(f, shift); faceCount.set(k, (faceCount.get(k) || 0) + 1); }
+    const onlyShared = this.shownTiles.length > 1 && !ap.outer;
     for (const { tile, shift } of this.shownTiles) {
       const ti = this.data.tiles.indexOf(tile);
       for (const f of tile.faces) {
         const c = f.reduce((a, p) => a.add(new THREE.Vector3(...p)), new THREE.Vector3()).multiplyScalar(1 / f.length);
         const w = ap.byKey.get(ap.keyOf(c.toArray()));
         if (!w || !w.outline.length || hidden.has(w.kind)) continue;
+        if (onlyShared && (faceCount.get(wkey(f, shift)) || 0) < 2) continue;
         // the window was found on one copy of this face: move it here
         const move = c.clone().sub(new THREE.Vector3(...w.center)).add(shift);
         const pt = new THREE.Vector3(...w.point).add(move), ring = w.outline.map(p => new THREE.Vector3(...p).add(move));
@@ -408,8 +438,9 @@ export class Viewer {
       return new THREE.Mesh(geo, m);
     };
     const col = k => ap.colors[k % ap.colors.length];
-    for (const [k, pos] of fills) g.add(mesh(pos, col(k), ap.opacity));
-    for (const [k, pos] of lofts) g.add(mesh(pos, col(k), Math.min(ap.opacity, 0.3)));
+    // with necks, the necks carry the picture: the window fills step back to a see-through film
+    for (const [k, pos] of fills) g.add(mesh(pos, col(k), ap.necks ? Math.min(ap.opacity, 0.3) : ap.opacity));
+    for (const [k, pos] of lofts) g.add(mesh(pos, col(k), Math.min(ap.opacity, 0.6)));
     for (const [k, seg] of rims) g.add(this.fatLines(seg, Math.max(1, this.opts.edgeWidth * 0.75), 1, new THREE.Color(col(k)).multiplyScalar(0.55)));
     // the pores, coloured and hidden as in Pores (kinds by diameter)
     const byKind = new Map();
@@ -418,7 +449,8 @@ export class Viewer {
       if ((ap.poreHidden || []).includes(k)) continue;
       if (!byKind.has(k)) byKind.set(k, []); byKind.get(k).push([p, r]);
     }
-    for (const [k, list] of byKind) g.add(balls(list, surface((ap.poreColors || ['#f5b700'])[k % (ap.poreColors || ['#f5b700']).length], { opacity: 0.25 })));
+    for (const [k, list] of byKind) g.add(balls(list, surface((ap.poreColors || ['#f5b700'])[k % (ap.poreColors || ['#f5b700']).length], { opacity: ap.poreOpacity ?? 0.25 })));
+    g.userData.poreKinds = [...byKind.keys()]; g.userData.windowKinds = [...fills.keys()];
     return g;
   }
 
@@ -754,7 +786,13 @@ export class Viewer {
   lockView(on) {
     if (!on) { this.lock = null; return; }
     const dir = this.camera.position.clone().sub(this.controls.target).normalize();
-    this.lock = { dir, height: this.visibleHeight(), up: this.upDir ? this.camera.up.clone() : null };
+    // the drawing's half-width now (A): a picture narrower than the screen keeps that much width,
+    // the same for every locked picture, so a series keeps its scale and a square one is not
+    // mostly empty when the window is wide
+    const c = this.camera; c.updateMatrixWorld();
+    const right = new THREE.Vector3().setFromMatrixColumn(c.matrixWorld, 0), t = this.controls.target.dot(right);
+    let halfW = 0; this.eachDrawnPoint((q, r) => { halfW = Math.max(halfW, Math.abs(q.dot(right) - t) + r); });
+    this.lock = { dir, height: this.visibleHeight(), up: this.upDir ? this.camera.up.clone() : null, halfW: halfW || null };
   }
   applyLock() {
     const L = this.lock; if (!L) return;
@@ -888,6 +926,8 @@ export class Viewer {
       const perPx = this.visibleHeight() / h0;
       this.eachDrawnPoint((q, r) => { const p = q.clone().project(c); m = Math.max(m, Math.abs(p.x) * w0 / 2 + r / perPx); });
       if (m > 0) hw = Math.min(hw, m * 1.04);
+    } else if (this.lock?.halfW && !this.split) {
+      hw = Math.min(hw, this.lock.halfW / (this.visibleHeight() / h0) * 1.04);
     }
     return Math.atan(Math.max(T, hw / (h0 / 2) * T / (w / h))) * 360 / Math.PI;
   }

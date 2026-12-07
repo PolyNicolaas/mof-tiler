@@ -138,7 +138,7 @@
         <section class="card"><h3>Pores</h3>
           <label class="check"><input type="checkbox" id="poShow"> Show the pores</label>
           <label class="field"><span>Opacity</span><input id="poOp" type="range" min="0.05" max="1" step="0.05" value="0.2"></label>
-          <div id="poInfo" class="hint">The largest empty sphere in each cavity, touching the atoms' van der Waals surfaces. Sizes are diameters (Di), within about 0.5 Å.</div>
+          <div id="poInfo" class="hint">The largest empty sphere in each cavity, touching the atoms' van der Waals surfaces. Sizes are diameters (Di), refined to about 0.02 Å; they depend on the atomic radii used (Bondi).</div>
           <div id="poKinds" style="display:grid;gap:4px"></div>
         </section>
       </div>
@@ -216,6 +216,7 @@
         <section class="card"><h3>Apertures</h3>
           <label class="check"><input id="apShow" type="checkbox" disabled> Show the windows between cages</label>
           <label class="check"><input id="apNecks" type="checkbox"> Necks: join each cage's pore through its windows</label>
+          <label class="check"><input id="apOuter" type="checkbox"> Also the outer windows of a cluster (to cages not drawn)</label>
           <label class="field"><span>Opacity</span><input id="apOp" type="range" min="0.1" max="1" step="0.05" value="0.85"></label>
           <div class="hint" id="apHint">Needs the tiling found from the open structure (Tiles → Find the natural tiling).</div>
           <div id="apKinds" style="display:grid;gap:4px"></div>

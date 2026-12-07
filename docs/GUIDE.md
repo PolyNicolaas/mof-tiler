@@ -171,9 +171,12 @@ file, so share it under the same terms as the CIF.
 default, so the framework reads through them). Each sphere touches the
 atoms' van der Waals surfaces; this is the "largest included sphere" (Di) usually quoted for
 MOF pores. Pores of the same size share a colour, and the legend lists their diameters, for
-example UiO-66: Ø 8.5 Å (octahedral cages, 4 per cell) and Ø 6.7 Å (tetrahedral, 8 per
-cell). The search uses a grid of about 0.5 Å, so sizes are good to about half an ångström.
-The exact value depends on the radii used: published UiO-66 values are 8.8 and 7.3 Å.
+example HKUST-1: Ø 13.3 Å and Ø 11.1 Å (the two large cages, 4 per cell each) and Ø 5.5 Å (the
+small pockets, 8 per cell). The search finds each cavity on a grid of about 0.5 Å and then
+refines its sphere off the grid, so cavities that are the same by symmetry come out the same
+size. The value depends on the radii used (Bondi here), so other programs differ by a few
+tenths of an ångström. Once a tiling is found, `pores()` also says which cage each pore sits in.
+Each kind has a colour and a tick box in the list: change the colour, or untick to hide it.
 
 **Apertures (Tiles → Cluster → Apertures).** With a tiling found from the open CIF, every face
 two cages share is a window. **Show the windows between cages** draws each as its free opening:

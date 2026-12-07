@@ -54,6 +54,6 @@ function aperturesSentence() {
 // the pores sentence, when pores are drawn (and atoms are, so the pores are seen)
 function poresSentence(atomsShown) {
   const p = atomsShown ? shownPores() : null;
-  return p && p.kinds.length ? ` Pores are drawn as the largest spheres that fit between the atoms' van der Waals surfaces (Bondi radii, ${p.spacing.toFixed(2)} Å grid): ` +
+  return p && p.kinds.length ? ` Pores are drawn as the largest spheres that fit between the atoms' van der Waals surfaces (Bondi radii; found on a ${p.spacing.toFixed(2)} Å grid and refined off it): ` +
     p.kinds.map(k => `${k.d.toFixed(1)} Å (${k.count} per cell)`).join(', ') + '.' : '';
 }

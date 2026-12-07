@@ -4,9 +4,9 @@
   ["openCIF", "{cif}"],
   ["cleanup", "suggested"],
   ["tile"],
-  ["tiles", {"shells": 1, "cutFront": false}],
+  ["tiles", {"shells": 1, "cutFront": true}],
   ["view", {"tileAxis": "vertex"}],
   ["labels", {"legend": true, "scale": false}],
   ["video", {"motion": "spin", "seconds": 8, "w": 1920, "h": 1080, "save": "{name}_turntable.mp4"}],
   ["mode", "crystal"],
-  ["growthVideo", {"seconds": 12, "w": 1920, "h": 1080, "orbit": true, "save": "{name}_growth.mp4"}]]}
+  ["growthVideo", {"seconds": 12, "w": 1920, "h": 1080, "orbit": 90, "save": "{name}_growth.mp4"}]]}

@@ -198,7 +198,11 @@ def tile_cif(cif, out_json, julia=None):
     r = subprocess.run([julia, "--project=" + os.path.join(root, "engine"), os.path.join(root, "engine", "bin", "moftiler.jl"), "cif", cif, "--out", out_json],
                        capture_output=True, text=True)
     lines = (r.stdout.strip().splitlines() or [""])
-    return r.returncode == 0 and os.path.exists(out_json), (lines[-1] if r.returncode == 0 else (r.stderr.strip().splitlines() or ["failed"])[-1])
+    if r.returncode == 0:
+        return os.path.exists(out_json), lines[-1]
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from server import failure_reason
+    return False, failure_reason((r.stdout + "\n" + r.stderr).splitlines())
 
 
 def batch(src, steps, out_dir=".", tile=False):

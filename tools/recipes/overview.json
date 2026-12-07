@@ -12,7 +12,7 @@
   ["picture", "png", {"w": 1600, "h": 1600, "dpi": 300, "save": "{name}_framework.png"}],
   ["pores", {"show": false}],
   ["mode", "tiles"],
-  ["tiles", {"shells": 1, "cutFront": false}],
+  ["tiles", {"shells": 1, "cutFront": true}],
   ["view", {"tileAxis": "vertex"}],
   ["picture", "png", {"w": 1600, "h": 1600, "dpi": 300, "save": "{name}_tiling.png"}],
   ["mode", "crystal"],

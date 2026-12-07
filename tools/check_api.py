@@ -45,7 +45,8 @@ TOUR = [
     ["tile"],
     ["net", {"cells": [1, 1, 1], "edgeColor": "#444444", "vertexSize": 0.08}],
     ["mode", "tiles", "ENGINE"],
-    ["apertures", {"show": True, "necks": True, "colors": ["#d1495b"], "hidden": []}],
+    ["tiles", {"shells": 1, "showAtoms": True, "atomTiles": "centre"}, "ENGINE"],
+    ["apertures", {"show": True, "necks": True, "outer": True, "colors": ["#d1495b"], "hidden": []}],
     ["apertures", {"show": False}],
     ["cagesCrystal", {"across": 4, "cut": True}],
     ["openCIF", CIF, "ENGINE"],
@@ -80,6 +81,18 @@ def main():
         if undocumented: bad.append(f"calls without an entry in apiSpec.js: {undocumented}")
         if missing: bad.append(f"entries in apiSpec.js that are not calls: {missing}")
         bad += [f"example does not pass its own checks: {x}" for x in info["examples"]]
+        # every recipe step must pass the same checks as a call (types, allowed values)
+        import glob, json as _json
+        for rp in sorted(glob.glob(os.path.join(ROOT, "tools", "recipes", "*.json"))):
+            steps = _json.load(open(rp))["steps"]
+            steps = steps if isinstance(steps, list) else [x for part in steps.values() for x in part]
+            for st in steps:
+                # placeholders ("{along}") are filled in by --set: leave them out of the check
+                ph = lambda x: isinstance(x, str) and x.startswith("{") and x.endswith("}") and " " not in x
+                args = [{k: v for k, v in a.items() if k != "save" and not ph(v)} if isinstance(a, dict) else ("x" if ph(a) else a) for a in st[1:]]
+                args = [a for a in args if a != {}]
+                err = app.page.evaluate("async ([n, a]) => { const { checkCall } = await import('/ui/apiSpec.js'); try { checkCall(n, a); return null; } catch (e) { return e.message; } }", [st[0], args])
+                if err: bad.append(f"recipe {os.path.basename(rp)}: {err}")
         toured = {s[0] for s in TOUR}
         untoured = sorted(set(info["names"]) - toured)
         if untoured: bad.append(f"calls the tour does not make: {untoured}")

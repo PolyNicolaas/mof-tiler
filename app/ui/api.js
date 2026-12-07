@@ -2,7 +2,7 @@
 import { LOOK, setLook } from '../look.js';
 import { apiPores, draw, loadCifText, suggestedCleanup } from './atoms.js';
 import { $, S, fileOut, idle, nextFrame, v } from './core.js';
-import { apiApertures } from './apertures.js';
+import { apiApertures, poreCages } from './apertures.js';
 import { apiCages, drawCrystal, drawSurface, growthVideoFile, openSurface, setCrystalModel } from './crystal.js';
 import { LBL_IDS, labelOpts, modelFile, saveLabels, viewFile } from './labels.js';
 import { syncLookUI } from './lookPanel.js';
@@ -25,7 +25,7 @@ window.mofTilerAPI = {
   version: '0.3',
   help: name => helpText(name),
   state: () => ({
-    mode: S.mode, loaded: { structure: S.st?.name || null, tiling: v.data?.name || null, signature: v.data?.signature || null, crystal: S.cry?.name || null },
+    mode: S.mode, loaded: { structure: S.st?.name || null, tiling: v.data?.name || null, signature: v.data?.signature || null, net: (v.data?.net || '').split(':').pop().trim() || null, crystal: S.cry?.name || null },
     structure: S.st ? { atoms: S.st.atoms.length, formula: formulaOf(S.st.atoms), ...cifCheck(), unresolved: unresolvedOf() } : null,
     view: { ortho: v.camera.ortho, locked: !!v.lock, heightAngstrom: +v.visibleHeight().toFixed(2), kind: S.mode === 'crystal' ? S.viewKind : S.mode },
     labels: labelOpts(),
@@ -40,7 +40,8 @@ window.mofTilerAPI = {
   },
   async openCIFUrl(url) { return this.openCIF(await (await fetch(url)).text(), url.split('/').pop()); },
   // find the natural tiling of the open structure with the local engine (tools/server.py)
-  async tile() { await computeTiling(); await idle(); return this.state(); },
+  // tile() stays in the mode it was called from (tiles(), apertures() and cagesCrystal() open Tiles)
+  async tile() { const was = S.mode; await computeTiling(); await idle(); if (was && was !== S.mode && was !== 'tiles') { setMode(was); await idle(); } return this.state(); },
   async openTiling(scene) { if (typeof scene === 'string') scene = await (await fetch(scene)).json(); showScene(scene); await idle(); return this.state(); },
   async mode(m) { setMode(m); await idle(); if (m === 'crystal') { for (let k = 0; k < 600 && !S.cry?.shape; k++) await new Promise(r => setTimeout(r, 100)); } return this.state(); },
   async view(o = {}) {
@@ -64,12 +65,25 @@ window.mofTilerAPI = {
     await idle(); return this.state().view;
   },
   async tiles(o = {}) {
+    if (S.mode !== 'tiles') { setMode('tiles'); await idle(); }
     const ui = { shells: 'shells', cutFront: 'cutFront', centerType: 'centerType' };
     for (const [k, id] of Object.entries(ui)) if (o[k] != null) { if (k === 'cutFront') $(id).checked = o[k]; else $(id).value = o[k]; v.opts[k] = k === 'cutFront' ? !!o[k] : +o[k]; }
+    if (o.hiddenTiles) {
+      const bad = o.hiddenTiles.filter(k => !/^\d+@-?\d+,-?\d+,-?\d+$/.test(k) || +k.split('@')[0] >= v.data.tiles.length);
+      if (bad.length) throw new Error(`no tile ${bad.join(', ')}: tile keys look like "3@0,1,0" (tile index @ cell shift); tiles() lists the shown ones`);
+    }
+    if (Array.isArray(o.atomTiles)) {
+      const bad = o.atomTiles.filter(k => typeof k === 'number' ? !(k >= 0 && k < v.data.types.length) : !/^\d+@-?\d+,-?\d+,-?\d+$/.test(k));
+      if (bad.length) throw new Error(`atomTiles: ${bad.join(', ')} is neither a tile type index nor a tile key ("3@0,1,0")`);
+    }
     const rest = Object.fromEntries(Object.entries(o).filter(([k]) => !(k in ui)));
     Object.assign(v.opts, rest); v.build(o.shells != null || o.centerType != null); syncTiling(); await idle();
     // what is shown changed (more tiles, atoms inside): frame it again, unless the view is locked
-    if (['shells', 'cutFront', 'centerType', 'showAtoms', 'radius', 'hidden', 'hiddenTiles', 'typeShells'].some(k => k in o)) { v.fitTight(); await idle(); } return { types: v.data.types.map((t, i) => ({ i, symbol: t.symbol, color: v.opts.colors[i] })) };
+    if (['shells', 'cutFront', 'centerType', 'showAtoms', 'atomTiles', 'radius', 'hidden', 'hiddenTiles', 'typeShells'].some(k => k in o)) { v.fitTight(); await idle(); }
+    // the tiles drawn, by key (for hiddenTiles and atomTiles): centre first, then by shell and distance
+    const shown = v.shownTiles.slice().sort((a, b) => (a.shell ?? 0) - (b.shell ?? 0) || a.dist - b.dist)
+      .map(t => ({ key: t.key, type: t.tile.type, ...(t.shell != null ? { shell: t.shell } : {}), distance: +t.dist.toFixed(2) }));
+    return { types: v.data.types.map((t, i) => ({ i, symbol: t.symbol, color: v.opts.colors[i] })), shownCount: shown.length, shown: shown.slice(0, 300) };
   },
   // the suggested clean-up (or 'none'); returns the edits made and what is still unresolved
   async cleanup(how = 'suggested', o = {}) {
@@ -126,9 +140,16 @@ window.mofTilerAPI = {
     if (o.edges) document.querySelector(`input[name=nedges][value=${o.edges}]`).checked = true;
     if (o.atoms != null) { if (o.atoms && $('nshowAtoms').disabled) throw new Error('atoms need the structure this net was found from, open in Atoms'); $('nshowAtoms').checked = !!o.atoms; }
     if (o.atomOpacity != null) $('natomOp').value = o.atomOpacity;
-    if (o.vertexColors) Object.assign(S.nTypeColors, o.vertexColors);
+    const n = v.data.nets, types = [...new Set([...(n.crystal.types || []), ...(n.ideal?.types || [])])].map(String);
+    for (const [t, c] of Object.entries(o.vertexColors || {})) {
+      if (!types.includes(String(t))) throw new Error(`no vertex type ${t}; this net's vertex types are ${types.join(', ')}`);
+      S.nTypeColors[t] = c;
+    }
+    if (o.vertexColors) document.querySelectorAll('#ntypes input[type=color]').forEach((inp, i) => types[i] !== undefined && S.nTypeColors[types[i]] && (inp.value = S.nTypeColors[types[i]]));
     drawNets(!!o.cells); await idle();
-    return { vertexTypes: Object.keys(S.nTypeColors).length ? { ...S.nTypeColors } : null };
+    const { typeColor } = await import('../netView.js');
+    return { net: (v.data.net || '').split(':').pop().trim() || null, sameGraph: !!n.same_graph,
+      vertexTypes: types.map(t => ({ type: t, color: typeColor(n.crystal, { typeColors: S.nTypeColors }, isNaN(+t) ? t : +t) })) };
   },
   async look(o) { setLook(o); syncLookUI(); await idle(); return { ...LOOK }; },
   labels(o = {}) {
@@ -140,7 +161,7 @@ window.mofTilerAPI = {
   async picture(fmt = 'png', o = {}) { await idle(); return fileOut(await viewFile(fmt, { ...o, auto: true })); },
   methods: () => methodsText(),
   project: apiProject, video: apiVideo, growthVideo: async (o = {}) => { if (S.mode !== 'crystal') await window.mofTilerAPI.mode('crystal'); await idle(); return fileOut(await growthVideoFile(o)); },
-  see: apiSee, section: apiSection, cagesCrystal: apiCages, pores: apiPores, apertures: apiApertures,
+  see: apiSee, section: apiSection, cagesCrystal: apiCages, pores: async (o = {}) => { const r = await apiPores(o); const c = poreCages(); return c ? r.map(k => ({ ...k, cage: c[k.i] })) : r; }, apertures: apiApertures,
 };
 
 // ---------------------------------------------------------------- checks around every call
