@@ -61,6 +61,15 @@ export const API_SPEC = [
     returns: '[{diameter, perCell}]', desc: 'Largest empty spheres to the van der Waals surface (good to about ±0.5 Å). Atoms mode.',
     example: ['pores', { show: true, opacity: 0.2 }] },
 
+  { name: 'apertures', group: 'Prepare', needs: 'tiling',
+    options: { show: opt(B, 'draw each window as its free opening in the face the two cages share', { default: false }),
+               necks: opt(B, 'also loft each window out to the pore of the cages on either side, and draw those pores: the void network', { default: false }),
+               hidden: opt('array', 'window kinds not drawn: indices from the result, or ring sizes such as "4-ring"; [] shows all', { default: [] }),
+               opacity: opt(N, 'window opacity, 0.1–1 (necks are at most 0.45)', { default: 0.85, min: 0.1, max: 1 }) },
+    returns: '[{i, ring, between, diameter, range, long, short, area, perCell, shown}]',
+    desc: 'The windows between neighbouring cages of a tiling found from the open structure. For each face two tiles share, in its plane and inside its ring: the region clear of the atoms\' van der Waals surfaces (Bondi radii, rigid framework), drawn as a filled outline; diameter, the largest sphere that passes (pore-limiting diameter); long and short, the widest and narrowest spans of the opening a 1 Å probe sweeps; area, the free area (Å²). Grouped by ring size and the two cage types. Drawn in Tiles mode; lower the tile opacity to see them; show: false turns them all off.',
+    example: ['apertures', { show: true, necks: true, hidden: ['4-ring'] }] },
+
   // ---------------------------------------------------------------- showing
   { name: 'mode', group: 'Show',
     args: [{ name: 'mode', type: S, values: ['atoms', 'net', 'tiles', 'crystal'], desc: 'which drawing' }],

@@ -1,6 +1,7 @@
 // A draft methods paragraph for the supporting information.
 import { $, S, v } from './core.js';
 import { shownPores } from './atoms.js';
+import { shownApertures } from './apertures.js';
 
 // ------------------------------------------------------------ methods text for the supporting information
 // A draft methods paragraph for the supporting information, describing the current view.
@@ -15,7 +16,7 @@ export function methodsText() {
     return `The underlying net of ${v.data.name}${net && !/unknown|^UNKNOWN/i.test(net) ? `, ${net} (RCSR symbol; O'Keeffe et al., 2008),` : ''} was identified with CrystalNets.jl (Zoubritzky and Coudert, 2022) and its natural tiling ` +
       `(Blatov, Delgado-Friedrichs, O'Keeffe and Proserpio, 2007) was computed with ${tool}. The tiling has the signature ${v.data.signature} ` +
       `and the tile types ${types}. ${v.opts.shrink < 0.995 ? `Tiles are drawn shrunk to ${Math.round(v.opts.shrink * 100)}% about their centres` : 'Tiles are drawn full size'}` +
-      `${v.opts.showAtoms && S.st ? `${v.opts.tileOpacity < 1 ? ', see-through,' : ''} with the framework atoms inside them` : ''}, with ${proj}.` + poresSentence(v.opts.showAtoms);
+      `${v.opts.showAtoms && S.st ? `${v.opts.tileOpacity < 1 ? ', see-through,' : ''} with the framework atoms inside them` : ''}, with ${proj}.` + poresSentence(v.opts.showAtoms) + aperturesSentence();
   }
   if (S.mode === 'crystal' && S.viewKind === 'surface' && S.surf?.slab) {
     const f = S.cry.families[S.surf.fam], t = S.surf.terms[S.surf.termIndex];
@@ -40,6 +41,16 @@ export function methodsText() {
   return '';
 }
 
+// the apertures sentence, when windows are drawn
+function aperturesSentence() {
+  const a = shownApertures();
+  const kinds = a ? a.kinds.filter((_, i) => !a.hidden.includes(i)) : [];
+  if (!kinds.length) return '';
+  const list = kinds.map(k => `${k.ring}-ring windows, ${k.d.toFixed(1)} Å (spans ${k.long.toFixed(1)} × ${k.short.toFixed(1)} Å, ${k.area.toFixed(0)} Å²)`).join('; ');
+  return ` Windows between neighbouring tiles are drawn as their free opening: in the plane of each shared face, inside its ring, the region clear of the atoms' van der Waals surfaces (Bondi radii, rigid framework). ` +
+    `Sizes give the largest sphere that passes through (pore-limiting diameter), the widest and narrowest spans of the opening swept by a 1 Å probe, and the free area: ${list}.` +
+    (a.necks ? ' Each window is joined to the largest pore of the tiles on either side.' : '');
+}
 // the pores sentence, when pores are drawn (and atoms are, so the pores are seen)
 function poresSentence(atomsShown) {
   const p = atomsShown ? shownPores() : null;

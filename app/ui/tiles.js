@@ -1,6 +1,7 @@
 // Tiles and Net modes: tilings from the engine, the cluster, tile types, the net next to its reference, selecting and hiding tiles.
 import { LOOK, NET_TYPE_COLORS, setLook } from '../look.js';
 import { atomOpts } from './atoms.js';
+import { apertureAvailability } from './apertures.js';
 import { $, S, busy, done, download, progress, toast, v, withBusy } from './core.js';
 import { syncLookUI } from './lookPanel.js';
 import { openPanel, updateEmpty } from './modes.js';
@@ -16,8 +17,9 @@ function sameCellAsStructure(cell) {
   const mine = S.st.cellParams.slice(0, 3).sort((a, b) => a - b);
   return lens.every((l, i) => Math.abs(l - mine[i]) / mine[i] < 0.01);
 }
-function framesMatch() { return v.data?.frame === 'crystal' && sameCellAsStructure(v.data.cell); }
+export function framesMatch() { return v.data?.frame === 'crystal' && sameCellAsStructure(v.data.cell); }
 export function atomsAvailability() {
+  apertureAvailability();
   const ok = framesMatch();
   $('showAtoms').disabled = !ok;
   if (!ok) { $('showAtoms').checked = false; v.opts.showAtoms = false; }

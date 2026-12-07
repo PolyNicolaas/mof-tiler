@@ -213,6 +213,14 @@
           <label class="check"><input id="showAtoms" type="checkbox" disabled> Show the structure's atoms inside the tiles</label>
           <div class="hint" id="atomsHint">Open the CIF this tiling was made from (Atoms mode) to show its atoms here.</div>
         </section>
+        <section class="card"><h3>Apertures</h3>
+          <label class="check"><input id="apShow" type="checkbox" disabled> Show the windows between cages</label>
+          <label class="check"><input id="apNecks" type="checkbox"> Necks: join each cage's pore through its windows</label>
+          <label class="field"><span>Opacity</span><input id="apOp" type="range" min="0.1" max="1" step="0.05" value="0.85"></label>
+          <div class="hint" id="apHint">Needs the tiling found from the open structure (Tiles → Find the natural tiling).</div>
+          <div id="apKinds" style="display:grid;gap:4px"></div>
+          <div class="hint">See them through the tiles: lower the tile opacity (Style), e.g. 0.3. Diameters are free diameters to van der Waals surfaces, rigid framework.</div>
+        </section>
       </div>
 
       <div class="page" data-page="style">

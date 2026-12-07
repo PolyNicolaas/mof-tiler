@@ -6,6 +6,7 @@ import { isMetal } from '../surface.js';
 import { svgToPng, toPDF, toSVG } from '../vector.js';
 import { Vector3 as THREE_V } from '../vendor/three.module.js';
 import { atomOpts } from './atoms.js';
+import { kindText, shownApertures } from './apertures.js';
 import { $, S, download, toast, v, withBusy } from './core.js';
 import { imgPixels, withDpi } from './image.js';
 import { redraw } from './lookPanel.js';
@@ -48,6 +49,9 @@ export function labelContext(project, view) {
       const po = atomOpts().pores;
       if (po) ctx.legend.items.push(...po.kinds.map((k, i) => ({ color: PORE_COLORS[i % PORE_COLORS.length], runs: `pore Ø ${k.d.toFixed(1)} Å`, shape: 'circle' })));
     }
+    const ap = shownApertures();
+    if (ap) ctx.legend.items.push(...ap.kinds.map((k, i) => ({ i, k })).filter(({ i }) => !ap.hidden.includes(i))
+      .map(({ i, k }) => ({ color: ap.colors[i % ap.colors.length], runs: kindText(k), shape: 'square' })));
     if (v.data.frame === 'crystal') ctx.len = perUnit;
     ctx.axes = cellAxes(v.data.cell, cam);
   } else if (S.mode === 'net' && v.data?.nets) {
@@ -154,7 +158,8 @@ export function viewPicture(w, h, { vector, transparent }) {
 // what flat vector shapes cannot show: see-through tiles or pores, ambient occlusion, shadows
 export function needsImage() {
   const seeThrough = (S.mode === 'tiles' && v.data && v.opts.tileOpacity < 1) || ((S.mode === 'atoms' || (S.mode === 'tiles' && v.opts.showAtoms)) && $('poShow').checked);
-  return seeThrough || LOOK.ao > 0 || LOOK.shadows > 0;
+  const ap = shownApertures();
+  return seeThrough || (ap && ap.opacity < 1) || LOOK.ao > 0 || LOOK.shadows > 0;
 }
 // auto: true (the API) chooses an embedded image when the view needs one, unless vector is given
 export async function viewFile(fmt = 'png', { w, h, dpi, vector, transparent, auto = false } = {}) {

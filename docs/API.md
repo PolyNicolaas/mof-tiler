@@ -18,7 +18,7 @@ last item to write a returned file. See [AGENTS.md](../AGENTS.md) for the workfl
 
 **Open:** [`openCIF`](#opencif) · [`openCIFUrl`](#opencifurl) · [`openTiling`](#opentiling) · [`project.open`](#projectopen)
 
-**Prepare:** [`cleanup`](#cleanup) · [`tile`](#tile) · [`pores`](#pores)
+**Prepare:** [`cleanup`](#cleanup) · [`tile`](#tile) · [`pores`](#pores) · [`apertures`](#apertures)
 
 **Show:** [`mode`](#mode) · [`view`](#view) · [`atoms`](#atoms) · [`tiles`](#tiles) · [`crystal`](#crystal) · [`surface`](#surface) · [`section`](#section) · [`cagesCrystal`](#cagescrystal)
 
@@ -178,6 +178,27 @@ Largest empty spheres to the van der Waals surface (good to about ±0.5 Å). Ato
 *Returns:* [{diameter, perCell}]
 
 *Step:* `["pores",{"show":true,"opacity":0.2}]`
+
+### apertures
+
+```
+apertures({options})        // async
+```
+
+The windows between neighbouring cages of a tiling found from the open structure. For each face two tiles share, in its plane and inside its ring: the region clear of the atoms' van der Waals surfaces (Bondi radii, rigid framework), drawn as a filled outline; diameter, the largest sphere that passes (pore-limiting diameter); long and short, the widest and narrowest spans of the opening a 1 Å probe sweeps; area, the free area (Å²). Grouped by ring size and the two cage types. Drawn in Tiles mode; lower the tile opacity to see them; show: false turns them all off.
+
+*Needs:* tiling open.
+
+| Option | Type | Values | Default | Meaning |
+|---|---|---|---|---|
+| `show` | boolean |  | false | draw each window as its free opening in the face the two cages share |
+| `necks` | boolean |  | false | also loft each window out to the pore of the cages on either side, and draw those pores: the void network |
+| `hidden` | array |  | [] | window kinds not drawn: indices from the result, or ring sizes such as "4-ring"; [] shows all |
+| `opacity` | number | 0.1–1 | 0.85 | window opacity, 0.1–1 (necks are at most 0.45) |
+
+*Returns:* [{i, ring, between, diameter, range, long, short, area, perCell, shown}]
+
+*Step:* `["apertures",{"show":true,"necks":true,"hidden":["4-ring"]}]`
 
 ## Show
 

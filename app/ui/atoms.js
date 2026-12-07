@@ -185,6 +185,9 @@ let poreData = null;        // {key, pores, kinds}
 export function shownPores() {
   return $('poShow').checked && poreData && poreData.key === poreKey() ? { kinds: poreData.kinds, spacing: poreData.spacing } : null;
 }
+// the pores found for the open structure (null if not found yet); ensurePores finds them
+export const currentPores = () => (poreData && poreData.key === poreKey() ? poreData : null);
+export const ensurePores = () => computePores();
 function poreKey() { return S.st ? `${S.st.name}:${S.st.atoms.length}:${S.st.history.length}` : ''; }
 async function computePores() {
   if (!S.st) return null;

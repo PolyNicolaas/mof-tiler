@@ -14,7 +14,7 @@ import { RoomEnvironment } from './vendor/RoomEnvironment.js';
 import { buildStructure, ATOM_DEFAULTS } from './atomsView.js';
 import { buildNet, NET_DEFAULTS } from './netView.js';
 import { sceneToPrims } from './vector.js';
-import { shapeFaces } from './meshes.js';
+import { shapeFaces, balls, sticks } from './meshes.js';
 import { EffectComposer } from './vendor/post/EffectComposer.js';
 import { RenderPass } from './vendor/post/RenderPass.js';
 import { GTAOPass } from './vendor/post/GTAOPass.js';
@@ -334,6 +334,7 @@ export class Viewer {
       const ao = { ...ATOM_DEFAULTS, ...o, ...(this.atomOpts || {}), origin, repeat, showCell: false, clip };
       this.group.add(buildStructure(st, ao).group);
     }
+    if (this.apertures && this.shownTiles.length) this.group.add(this.apertureGroup(this.apertures));
     if (selPos.length) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(selPos, 3));
@@ -348,6 +349,70 @@ export class Viewer {
       this.frame(center, Math.min(R, fit || R) * o.shrink, this.viewDir || [0, 0, 1], 1.05);
     }
     this.render();
+  }
+
+  // ---------------------------------------------------------------- apertures
+  // The windows between the shown tiles (apertures.js), each drawn as its free opening: the
+  // outline in the shared face out to the atoms' surfaces, filled, coloured by kind. With necks,
+  // each window is lofted out to the pore sphere of the tiles on both sides (or a point at the
+  // tile's centre), and those pores are drawn too, so pores and windows read as one void network.
+  // ap: {byKey, keyOf, kinds, colors, opacity, necks, hidden (kind indices), tilePore, poreColor}
+  apertureGroup(ap) {
+    const g = new THREE.Group(); g.userData.apertures = true;
+    const fills = new Map(), lofts = new Map(), rims = new Map(), seen = new Set(), pores = new Map();
+    const push = (m, k, ...xs) => { if (!m.has(k)) m.set(k, []); m.get(k).push(...xs); };
+    const hidden = new Set(ap.hidden || []);
+    for (const { tile, shift } of this.shownTiles) {
+      const ti = this.data.tiles.indexOf(tile);
+      for (const f of tile.faces) {
+        const c = f.reduce((a, p) => a.add(new THREE.Vector3(...p)), new THREE.Vector3()).multiplyScalar(1 / f.length);
+        const w = ap.byKey.get(ap.keyOf(c.toArray()));
+        if (!w || !w.outline.length || hidden.has(w.kind)) continue;
+        // the window was found on one copy of this face: move it here
+        const move = c.clone().sub(new THREE.Vector3(...w.center)).add(shift);
+        const pt = new THREE.Vector3(...w.point).add(move), ring = w.outline.map(p => new THREE.Vector3(...p).add(move));
+        const wk = pt.toArray().map(x => Math.round(x * 100)).join(',');
+        if (!seen.has(wk)) {
+          seen.add(wk);
+          for (let i = 0; i < ring.length; i++) {
+            const a = ring[i], b = ring[(i + 1) % ring.length];
+            push(fills, w.kind, pt.x, pt.y, pt.z, a.x, a.y, a.z, b.x, b.y, b.z);
+            push(rims, w.kind, a.x, a.y, a.z, b.x, b.y, b.z);
+          }
+        }
+        if (ap.necks) {
+          // loft: the window outline, out to the tile's pore sphere along the line to its centre
+          const tp = ap.tilePore?.[ti];
+          const pc = new THREE.Vector3(...tile.center).add(shift).add(tp ? new THREE.Vector3(...tp.offset) : new THREE.Vector3());
+          const rp = tp ? tp.r : 0;
+          if (tp) pores.set(pc.toArray().map(x => Math.round(x * 100)).join(','), [pc, rp]);
+          // the loft starts from the opening without its cusps, which would make spikes
+          const start = w.smooth.map(p => new THREE.Vector3(...p).add(move));
+          const end = start.map(p => { const d = p.clone().sub(pc); return pc.clone().add(d.setLength(Math.min(rp, d.length()))); });
+          const N = 6, rows = [];
+          for (let s = 0; s <= N; s++) rows.push(start.map((p, i) => p.clone().lerp(end[i], s / N)));
+          for (let s = 0; s < N; s++) for (let i = 0; i < start.length; i++) {
+            const j = (i + 1) % start.length, a = rows[s][i], b = rows[s][j], cc = rows[s + 1][j], d = rows[s + 1][i];
+            push(lofts, w.kind, a.x, a.y, a.z, b.x, b.y, b.z, cc.x, cc.y, cc.z, a.x, a.y, a.z, cc.x, cc.y, cc.z, d.x, d.y, d.z);
+          }
+        }
+      }
+    }
+    const mesh = (pos, color, opacity) => {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.computeVertexNormals();
+      // see-through glossy surfaces keep their reflections at full strength, which turns a
+      // window seen face-on white: windows get a soft, unvarnished finish
+      const m = surface(color, { side: THREE.DoubleSide, opacity, polygonOffset: true });
+      if ('clearcoat' in m) Object.assign(m, { clearcoat: 0, roughness: 0.85, envMapIntensity: 0.15 });
+      return new THREE.Mesh(geo, m);
+    };
+    const col = k => ap.colors[k % ap.colors.length];
+    for (const [k, pos] of fills) g.add(mesh(pos, col(k), ap.opacity));
+    for (const [k, pos] of lofts) g.add(mesh(pos, col(k), Math.min(ap.opacity, 0.3)));
+    for (const [k, seg] of rims) g.add(this.fatLines(seg, Math.max(1, this.opts.edgeWidth * 0.75), 1, new THREE.Color(col(k)).multiplyScalar(0.55)));
+    if (pores.size) g.add(balls([...pores.values()], surface(ap.poreColor || '#f5b700', { opacity: 0.25 })));
+    return g;
   }
 
   // ---------------------------------------------------------------- structures
@@ -508,9 +573,9 @@ export class Viewer {
 
   // Outlines of constant screen width (positions: flat [x,y,z, x,y,z, ...] pairs). The vector
   // export draws them from the faces' outline data instead (vectorSkip).
-  fatLines(positions, width, opacity = 1) {
+  fatLines(positions, width, opacity = 1, color = null) {
     const w = this.container.clientWidth || 800, h = this.container.clientHeight || 800, see = opacity < 0.999;
-    const lm = new LineMaterial({ color: LOOK.outline, linewidth: width, resolution: new THREE.Vector2(w, h), transparent: see, opacity, depthWrite: !see });
+    const lm = new LineMaterial({ color: color ?? LOOK.outline, linewidth: width, resolution: new THREE.Vector2(w, h), transparent: see, opacity, depthWrite: !see });
     this.lineMaterials.push(lm);
     const ls = new LineSegments2(new LineSegmentsGeometry().setPositions(positions), lm);
     ls.userData.vectorSkip = true;

@@ -35,6 +35,8 @@ export const PALETTES = {
 // Default colours of the other categorical things the app colours
 export const FACE_COLORS = ['#4e8fd6', '#e0a526', '#4caf6e', '#d9534f', '#8e6cc2', '#3bb3b3', '#e377c2', '#8c6d4f', '#9aa83a', '#7f7f7f', '#ff8c3a', '#5a7bb5'];
 export const NET_TYPE_COLORS = ['#1f5fbf', '#e8590c', '#2e9e45', '#8e44ad', '#c8102e', '#00a6a6', '#b58900', '#5c5c5c'];
+// windows between cages (apertures.js): darker and warmer than the pores, to read as rims
+export const APERTURE_COLORS = ['#d1495b', '#2e86ab', '#8e5ea2', '#e07a1f', '#3c9d5d', '#6b7a8f'];
 export const PORE_COLORS = ['#f5b700', '#3fa7f5', '#7cc95b', '#ef7b7b', '#b68cf0', '#5cd1c4'];
 export const PALETTE_NAMES = { classic: 'Classic (3dt-like)', okabeIto: 'Colour-blind safe (Okabe–Ito)', pastel: 'Pastel', bold: 'Bold', ocean: 'Ocean', earth: 'Earth', grey: 'Greys' };
 

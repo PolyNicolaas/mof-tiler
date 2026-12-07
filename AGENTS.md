@@ -90,12 +90,13 @@ first, e.g. `atoms(): option style "ballstik" is not one of "ballstick", "stick"
 | The person asks for | Calls |
 |---|---|
 | The framework | `atoms({"cells": [2,2,1]})`, `view({"along": "c", "ortho": true})` |
-| Its pores | add `pores({"show": true})` (opacity 0.2 by default; the legend lists diameters). These are the cavities' largest included spheres; windows (pore-limiting diameters) are not computed. Looking down a cell axis, cavities of different sizes can lie behind one another, so the colours mix: say so in the caption, or look along another direction (e.g. `[1,1,0]`) |
+| Its pores | add `pores({"show": true})` (opacity 0.2 by default; the legend lists diameters). These are the cavities' largest included spheres; for the windows between them see apertures. Looking down a cell axis, cavities of different sizes can lie behind one another, so the colours mix: say so in the caption, or look along another direction (e.g. `[1,1,0]`) |
 | The cages (natural tiling) | `tile()`, `mode("tiles")`, `tiles({"shells": 1})`, `view({"tileAxis": "vertex", "ortho": true})` (3-fold axis; also `"fourfold"`, `"twofold"`, or `"along"` a cell direction); framework inside: `tiles({"showAtoms": true, "tileOpacity": 0.4})` |
 | One cage with its framework | `tiles({"shells": 1, "typeShells": {"0": 0}, "showAtoms": true, "tileOpacity": 0.35})` (type 0 alone; use the cage's index from `tiles()["types"]`) |
 | One cage type alone | `tiles({"shells": 0, "hidden": [i, ...]})` with indices from `tiles()["types"]` |
 | The crystal shape | `crystal({"model": "bfdh"})` or `{"model": "net"}` (growth rates from the links made per slice); a slower-growing family gets larger: `crystal({"rates": {"{111}": 0.5}})` (only families in `state()["crystalFamilies"]`). The two models can disagree: say which one you used. The result's `source` says what the shape came from (the structure's atoms when one is open) |
 | A crystal face's chemistry | `surface("{111}", {"view": "tilt"})`; `terms` lists the possible cuts, cheapest first; `{"termination": i}` picks one (e.g. linkers or metals on top) |
+| The windows (apertures) between cages | after `tile()`, in Tiles mode: `tiles({"shells": 1, "tileOpacity": 0.25})`, `apertures({"show": true})`. Each window is drawn as its free opening in the shared face; the result and legend give the pore-limiting diameter, the widest × narrowest free spans (1 Å probe) and the area. Hide a kind: `{"hidden": ["4-ring"]}`; all off: `{"show": false}`. Pores and windows as one network: `{"necks": true}` with one cage (`tiles({"shells": 1, "typeShells": {"0": 0}, "tileOpacity": 0.12})`) |
 | A crystal made of its cages | after `tile()`: `cagesCrystal({"across": 8, "cut": true})` |
 | A crystal axis pointing up | `view({"along": [1,1,0], "up": "c"})` (also keeps a series upright; works in every mode) |
 | Pictures to compare (series, before/after) | first view `view({..., "ortho": true, "lock": true})`, then one `picture` per case; `view({"lock": false})` after |
@@ -169,6 +170,8 @@ they apply:
 - crystal shapes are models (BFDH or net-based growth rates), not predictions of a real habit;
 - pore diameters are largest empty spheres to van der Waals surfaces, good to about ±0.5 Å, and
   usually a little smaller than values from other methods;
+- window sizes are for a rigid framework in the plane of the tiling's face; flexible linkers can
+  let larger molecules through (ZIF-8's 3.3 Å windows admit larger guests);
 - net names come from matching against RCSR; cite RCSR when a net name appears in a figure;
 - the `methods()` paragraph, for their methods section.
 

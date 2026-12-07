@@ -50,7 +50,7 @@ A worked example: the framework of UiO-66 with its pores, for a one-column journ
    ![The clean-up: seven edits listed, and Ready to tile](img/ui-cleanup.png)
 
 3. **Pores → Show the pores** draws the largest empty sphere in each cavity and lists the
-   sizes (see [8. Pores](#8-pores-structure--pores)); window sizes are not computed. **Opacity** (0.2 by default) sets how
+   sizes (see [8. Pores](#8-pores-structure--pores)); window sizes: Tiles → Cluster → Apertures, after finding the tiling. **Opacity** (0.2 by default) sets how
    much of the framework shows through.
 
    ![Pores shown: 8.5 Å and 6.7 Å in UiO-66](img/ui-pores.png)
@@ -174,6 +174,17 @@ MOF pores. Pores of the same size share a colour, and the legend lists their dia
 example UiO-66: Ø 8.5 Å (octahedral cages, 4 per cell) and Ø 6.7 Å (tetrahedral, 8 per
 cell). The search uses a grid of about 0.5 Å, so sizes are good to about half an ångström.
 The exact value depends on the radii used: published UiO-66 values are 8.8 and 7.3 Å.
+
+**Apertures (Tiles → Cluster → Apertures).** With a tiling found from the open CIF, every face
+two cages share is a window. **Show the windows between cages** draws each as its free opening:
+the region of the face, inside its ring, clear of the atoms' van der Waals surfaces, with its
+outline. Its points run into the gaps where atom surfaces meet. The list (and legend) gives for
+each kind of window, e.g. ZIF-8's 6-ring: Ø 3.3 Å, the largest sphere that passes (the
+pore-limiting diameter); 4.0 × 3.9 Å, the widest and narrowest spans of the opening a 1 Å
+probe sweeps; and its area. Untick a kind to hide it. **Necks** joins each cage's largest pore
+to its windows, lofted from the opening, so the cavities and windows read as one void
+network: best with one cage (Shells 1, only the centre type) and tile opacity around 0.12.
+Sizes are for a rigid framework; linkers that swing can let larger molecules through.
 
 ## 9. Cutaways (View ▾ → Section) and a crystal built from cages
 

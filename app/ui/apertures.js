@@ -1,0 +1,116 @@
+// Tiles mode: the apertures (windows) between neighbouring cages, found from the tiling and the
+// structure it was made from (apertures.js), drawn as disks in the shared faces and, with necks,
+// as rods from each cage's pore through its windows.
+import { findApertures } from '../apertures.js';
+import { APERTURE_COLORS, PORE_COLORS } from '../look.js';
+import { $, S, idle, nextFrame, v, withBusy } from './core.js';
+import { currentPores, ensurePores } from './atoms.js';
+import { framesMatch } from './tiles.js';
+
+let apData = null;          // {key, windows, kinds, byKey, keyOf, tilePore}
+let hiddenKinds = new Set(); // window kinds not drawn (indices into kinds)
+const apKey = () => (v.data && S.st ? `${v.data.signature}:${v.data.tiles.length}:${S.st.name}:${S.st.atoms.length}:${S.st.history.length}` : '');
+export const apertureReady = () => !!(v.data && S.st && framesMatch());
+
+function compute() {
+  if (apData?.key === apKey()) return apData;
+  const st = { cell: S.st.cell, atoms: S.st.atoms };
+  const r = findApertures(v.data, st);
+  // look up a face (any copy) by its centroid modulo the lattice, as findApertures keys them
+  const A = v.data.cell, det = (a, b, c) => a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+  const D = det(A[0], A[1], A[2]);
+  const frac = x => [det(x, A[1], A[2]) / D, det(A[0], x, A[2]) / D, det(A[0], A[1], x) / D];   // Cramer: x = f0 a + f1 b + f2 c
+  const keyOf = x => frac(x).map(f => { let g = f - Math.floor(f); if (g > 0.9995) g = 0; return Math.round(g * 2000); }).join(',');
+  const byKey = new Map(r.windows.map(w => [w.key, w]));
+  if (apData?.key !== apKey()) hiddenKinds = new Set();
+  apData = { key: apKey(), ...r, byKey, keyOf, tilePore: null };
+  return apData;
+}
+// each tile's pore: the largest found pore whose centre lies within the tile, as an offset from
+// the tile's centre (the necks start there); none -> the tile's centre
+function tilePores() {
+  const P = currentPores(); if (!P || !apData) return null;
+  const M = S.st.cell, cart = f => [0, 1, 2].map(i => M[i][0] * f[0] + M[i][1] * f[1] + M[i][2] * f[2]);
+  return v.data.tiles.map(t => {
+    let size = 0; for (const f of t.faces) for (const p of f) size = Math.max(size, Math.hypot(p[0] - t.center[0], p[1] - t.center[1], p[2] - t.center[2]));
+    let best = null;
+    for (const p of P.pores) {
+      const x = cart(p.frac);
+      // nearest image of the pore centre to the tile centre
+      const d0 = [x[0] - t.center[0], x[1] - t.center[1], x[2] - t.center[2]];
+      const A = v.data.cell; let bestD = null;
+      for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (let k = -2; k <= 2; k++) {
+        const d = [0, 1, 2].map(c => d0[c] + i * A[0][c] + j * A[1][c] + k * A[2][c]);
+        if (!bestD || Math.hypot(...d) < Math.hypot(...bestD)) bestD = d;
+      }
+      const dist = Math.hypot(...bestD);
+      if (dist < 0.6 * size && (!best || p.r > best.r + 0.05 || (Math.abs(p.r - best.r) <= 0.05 && dist < best.dist))) best = { offset: bestD, r: p.r, dist };
+    }
+    return best;
+  });
+}
+export function apertureOpts() {
+  if (!$('apShow').checked || !apData || apData.key !== apKey()) return null;
+  return { byKey: apData.byKey, keyOf: apData.keyOf, kinds: apData.kinds, colors: APERTURE_COLORS, opacity: +$('apOp').value, necks: $('apNecks').checked,
+    hidden: [...hiddenKinds], tilePore: $('apNecks').checked ? apData.tilePore : null, poreColor: PORE_COLORS[0] };
+}
+// what is shown now (legend, methods), or null
+export function shownApertures() { const o = apertureOpts(); return o && S.mode === 'tiles' ? o : null; }
+// a window kind in words: "6-ring, 3.3 Å (free span 4.0 × 3.9 Å, 14 Å²)"
+export const kindText = k => `${k.ring}-ring window Ø ${k.d.toFixed(1)} Å · ${k.long.toFixed(1)} × ${k.short.toFixed(1)} Å`;
+function listKinds() {
+  const box = $('apKinds');
+  if (!apData || apData.key !== apKey()) { box.innerHTML = ''; return; }
+  box.innerHTML = apData.kinds.map((k, i) => `<label class="check" style="gap:8px"><input type="checkbox" data-kind="${i}" ${hiddenKinds.has(i) ? '' : 'checked'}>` +
+    `<span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${APERTURE_COLORS[i % APERTURE_COLORS.length]}"></span>` +
+    `${k.ring}-ring Ø ${k.d.toFixed(1)} Å <span class="hint">${k.long.toFixed(1)} × ${k.short.toFixed(1)} Å · ${k.area.toFixed(0)} Å² · ${k.between[0] === k.between[1] ? '' : `${k.between[0]} | ${k.between[1]} · `}× ${k.count} per cell</span></label>`).join('');
+  box.querySelectorAll('input[data-kind]').forEach(el => (el.onchange = () => {
+    const i = +el.dataset.kind; if (el.checked) hiddenKinds.delete(i); else hiddenKinds.add(i); redraw();
+  }));
+}
+async function redraw() {
+  if (!v.data) return;
+  v.apertures = apertureOpts();
+  v.build(false); await idle();
+}
+export function apertureAvailability() {
+  const ok = apertureReady();
+  $('apShow').disabled = !ok;
+  if (!ok && $('apShow').checked) $('apShow').checked = false;
+  v.apertures = apertureOpts();
+  $('apHint').textContent = ok ? 'Windows between neighbouring cages, drawn as their free opening in each shared face out to the atoms\' van der Waals surfaces. Ø: the largest sphere that passes (pore-limiting diameter); then the widest and narrowest free spans (1 Å probe) and the free area. Untick a kind to hide it.'
+    : 'Needs the tiling found from the open structure (Tiles → Find the natural tiling).';
+  listKinds();
+}
+async function update() {
+  if ($('apShow').checked) {
+    await withBusy('Measuring the windows', async () => { await nextFrame(); compute(); });
+    if ($('apNecks').checked && !apData.tilePore) {
+      if (!currentPores()) await ensurePores();
+      apData.tilePore = tilePores();
+    }
+  }
+  listKinds();
+  await redraw();
+}
+$('apShow').onchange = () => update();
+$('apNecks').onchange = () => update();
+$('apOp').oninput = () => redraw();
+
+export const apiApertures = async (o = {}) => {
+  if (!apertureReady()) throw new Error('needs the tiling found from the open structure: tile() first (with the structure open)');
+  if (o.show != null) $('apShow').checked = !!o.show;
+  if (o.necks != null) $('apNecks').checked = !!o.necks;
+  if (o.opacity != null) $('apOp').value = o.opacity;
+  if (o.hidden) {
+    compute();
+    // kinds by index or by ring size ("4-ring")
+    hiddenKinds = new Set(o.hidden.flatMap(h => typeof h === 'number' ? [h] : apData.kinds.map((k, i) => (`${k.ring}-ring` === String(h) ? i : -1)).filter(i => i >= 0)));
+  }
+  if (!$('apShow').checked) await withBusy('Measuring the windows', async () => { await nextFrame(); compute(); });
+  await update();
+  if (S.mode === 'tiles') v.fitTight();
+  await idle();
+  return apData.kinds.map((k, i) => ({ i, ring: k.ring, between: k.between, diameter: +k.d.toFixed(2), range: [+k.dMin.toFixed(2), +k.dMax.toFixed(2)],
+    long: +k.long.toFixed(2), short: +k.short.toFixed(2), area: +k.area.toFixed(1), perCell: k.count, shown: $('apShow').checked && !hiddenKinds.has(i) }));
+};

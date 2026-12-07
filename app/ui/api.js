@@ -2,6 +2,7 @@
 import { LOOK, setLook } from '../look.js';
 import { apiPores, draw, loadCifText, suggestedCleanup } from './atoms.js';
 import { $, S, fileOut, idle, nextFrame, v } from './core.js';
+import { apiApertures } from './apertures.js';
 import { apiCages, drawCrystal, drawSurface, growthVideoFile, openSurface, setCrystalModel } from './crystal.js';
 import { LBL_IDS, labelOpts, modelFile, saveLabels, viewFile } from './labels.js';
 import { syncLookUI } from './lookPanel.js';
@@ -112,7 +113,7 @@ window.mofTilerAPI = {
   async picture(fmt = 'png', o = {}) { await idle(); return fileOut(await viewFile(fmt, { ...o, auto: true })); },
   methods: () => methodsText(),
   project: apiProject, video: apiVideo, growthVideo: async (o = {}) => { if (S.mode !== 'crystal') await window.mofTilerAPI.mode('crystal'); await idle(); return fileOut(await growthVideoFile(o)); },
-  see: apiSee, section: apiSection, cagesCrystal: apiCages, pores: apiPores,
+  see: apiSee, section: apiSection, cagesCrystal: apiCages, pores: apiPores, apertures: apiApertures,
 };
 
 // ---------------------------------------------------------------- checks around every call

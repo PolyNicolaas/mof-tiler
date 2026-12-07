@@ -14,7 +14,7 @@ from mof_tiler import MofTiler
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 CIF = os.path.abspath(os.path.join(ROOT, "app", "examples", "NU-1000-csq-net.cif"))
 TOY = os.path.abspath(os.path.join(ROOT, "app", "examples", "toy-pcu.cif"))   # a tiling the engine finds
-ENGINE_ONLY = {"tile", "cagesCrystal"}
+ENGINE_ONLY = {"tile", "cagesCrystal", "apertures"}
 
 # every call at least once; files are saved to --out
 TOUR = [
@@ -44,6 +44,8 @@ TOUR = [
     ["openCIF", TOY, "ENGINE"], ["cleanup", "suggested", "ENGINE"],
     ["tile"],
     ["mode", "tiles", "ENGINE"],
+    ["apertures", {"show": True, "necks": True}],
+    ["apertures", {"show": False}],
     ["cagesCrystal", {"across": 4, "cut": True}],
     ["openCIF", CIF, "ENGINE"],
     ["crystal", {"model": "bfdh"}],
