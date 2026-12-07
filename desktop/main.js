@@ -15,14 +15,27 @@ function placeBundle(src) {
   const base = process.platform === 'darwin' ? '/Users/Shared/mof-tiler' : '/tmp/mof-tiler';
   const dst = path.join(base, 'engine-' + ver);
   const ready = path.join(dst, '.ready');
-  if (fs.existsSync(ready)) return dst;
+  if (fs.existsSync(ready)) { unquarantine(dst); return dst; }
   fs.mkdirSync(base, { recursive: true });
   if (fs.existsSync(dst)) fs.rmSync(dst, { recursive: true, force: true });
   const { execFileSync } = require('child_process');
   if (process.platform === 'darwin') execFileSync('/bin/cp', ['-cR', src, dst]);   // clonefile: no extra space
   else fs.cpSync(src, dst, { recursive: true });
+  unquarantine(dst);
   fs.writeFileSync(ready, ver);
   return dst;
+}
+// A downloaded app's files carry macOS's quarantine mark, and copies keep it: the engine's
+// libraries (Chemfiles, spglib, ...) then refuse to load ("could not load library"). The
+// copy is the user's own, so the mark can go (once; a marker file remembers).
+function unquarantine(dir) {
+  if (process.platform !== 'darwin') return;
+  const done = path.join(dir, '.unquarantined');
+  if (fs.existsSync(done)) return;
+  try {
+    require('child_process').execFileSync('/usr/bin/xattr', ['-dr', 'com.apple.quarantine', dir]);
+    fs.writeFileSync(done, '');
+  } catch (e) { console.error('engine bundle: could not clear the quarantine mark:', e.message); }
 }
 
 function findEngine() {

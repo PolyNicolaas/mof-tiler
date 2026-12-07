@@ -37,9 +37,12 @@ jobs:
           npm ci --no-audit --no-fund
           npx electron-builder --mac --publish never
       - name: Self-test the packaged app (open, clean up, tile, screenshot)
+        timeout-minutes: 15
         run: |
           APP=$(ls -d desktop/dist/mac*/mof-tiler.app | head -1)
           rm -rf /Users/Shared/mof-tiler          # as on a new Mac: the app places its engine itself
+          # as if downloaded: macOS marks every file of the app as quarantined
+          xattr -rw com.apple.quarantine "0081;00000000;Safari;" "$APP"
           MOFTILER_SELFTEST=$PWD/selftest "$APP/Contents/MacOS/mof-tiler"
           cat selftest/selftest.json
       - uses: actions/upload-artifact@v4

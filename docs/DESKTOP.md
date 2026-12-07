@@ -21,6 +21,13 @@ on APFS that takes no extra disk space): Julia's precompiled packages must sit w
 built. The first tiling then takes about half a minute while the engine loads; finished tilings
 are kept in `~/.cache/mof-tiler`, shared with the command-line engine, and open at once.
 
+If a tiling fails with `could not load library …/depot/artifacts/…` (versions before 0.1.0 of
+7 December 2026 left macOS's download quarantine on the engine's libraries), run once:
+
+```bash
+xattr -dr com.apple.quarantine /Users/Shared/mof-tiler
+```
+
 ## Build it
 
 The workflow `.github/workflows/desktop.yml` builds the `.dmg` on GitHub's macOS runners:
