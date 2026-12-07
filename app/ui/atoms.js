@@ -35,6 +35,10 @@ export async function loadCifText(text, name) {
     catch (err) { if (/Worker|module/i.test(err.message)) data = readCIF(text, name, progress).toData(); else throw err; }
     S.st = Structure.fromData(data);
     S.cams = {};                                  // views of an earlier structure do not apply
+    // a tiling found from an earlier structure (or opened for another one) belongs to that one:
+    // Net and Tiles start again for this structure ('Find the natural tiling'). A tiling file
+    // opened for this very structure (same name) stays, so its atoms can be shown inside it.
+    if (v.data && (v.data.fromStructure || v.data.name !== S.st.name)) { v.data = null; v.apertures = null; v.shownTiles = []; }
   } catch (err) { done(); toast('Could not read this CIF: ' + err.message, 6000); return err; }
   S.sel = new Set(); S.elementColors = {};
   if (S.mode !== 'atoms') setMode('atoms');
