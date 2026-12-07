@@ -4,6 +4,8 @@
 #                               a headless run, the docs' links and examples, every API call
 #   scripts/check.sh --engine   also tile() on a test structure and the engine's tilings of
 #                               reference nets (Julia, ~15 min)
+#   scripts/check.sh --ui       also click through every panel and control of the interface
+#                               (tools/check_ui.py, ~10 min; with Julia it also finds a tiling)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT="${OUT:-${TMPDIR:-/tmp}/mof-tiler-check}"
@@ -17,8 +19,13 @@ for f in nun.png nun.svg crystal.pdf turntable.mp4 model.stl model.glb smoke.mof
   [ -s "$OUT/$f" ] || { echo "missing $OUT/$f"; exit 1; }
 done
 echo "== the docs: links, and the examples marked to run"; python3 tools/check_docs.py --out "$OUT/docs" | grep -E "^(==|   (ok|FAIL)|docs check|  - )"
-echo "== every API call (tools/check_api.py)"; python3 tools/check_api.py ${1:-} --out "$OUT/api" | grep -E "^(==|   (ok|FAIL|skip)|API check|  - )"
+API_FLAG=""; [ "${1:-}" = "--engine" ] && API_FLAG="--engine"
+echo "== every API call (tools/check_api.py)"; python3 tools/check_api.py $API_FLAG --out "$OUT/api" | grep -E "^(==|   (ok|FAIL|skip)|API check|  - )"
 if [ "${1:-}" = "--engine" ]; then
   echo "== engine"; julia --project=engine engine/test/runtests.jl
+fi
+if [ "${1:-}" = "--ui" ]; then
+  UI_FLAG=""; command -v "${JULIA:-julia}" >/dev/null && UI_FLAG="--engine"
+  echo "== the interface, every control (tools/check_ui.py)"; python3 tools/check_ui.py $UI_FLAG --out "$OUT/ui" | grep -E "^(==|  - )"
 fi
 echo "all checks passed"

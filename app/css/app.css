@@ -29,7 +29,7 @@ header.top .right { margin-left: auto; align-self: center; display: flex; gap: 8
 .chip { position: absolute; right: 10px; top: 10px; font: 500 calc(12px * var(--text))/1.3 var(--font-mono); background: var(--surface);
   border: 1px solid var(--rule); padding: calc(6px * var(--space)) calc(9px * var(--space)); border-radius: calc(6px * var(--corner)); max-width: 46%; text-align: right; }
 .chip.warn { border-color: var(--warn); color: var(--warn); }
-.toast { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); background: var(--ink); color: var(--surface);
+.toast { position: absolute; left: 50%; bottom: 72px; transform: translateX(-50%); background: var(--ink); color: var(--surface);
   font-size: calc(13px * var(--text)); padding: calc(7px * var(--space)) calc(12px * var(--space)); border-radius: calc(7px * var(--corner));
   box-shadow: var(--shadow-toast); z-index: 30; }
 

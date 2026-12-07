@@ -78,6 +78,8 @@ export function showScene(data, stay = false) {
   if (S.mode === 'tiles') showTilingChip(); syncTiling(); atomsAvailability();
   netSetup();
   if (S.mode === 'net') { updateEmpty(); if (data.nets) drawNets(true); }
+  // frame the new cluster by its outline (its bounding sphere leaves it cut off or small)
+  if (S.mode === 'tiles' && !v.lock) requestAnimationFrame(() => v.fitTight());
 }
 for (const k of sliders) $(k).oninput = () => v.set({ [k]: parseFloat($(k).value) });
 $('shells').onchange = () => withBusy('Building the cluster', () => { v.opts.shells = +$('shells').value; v.build(true); });
@@ -140,7 +142,8 @@ export function drawNets(reset) {
   const refName = (n.ideal.name || '').replace(/^.*:\s*/, '');
   $('labL').innerHTML = n.same_graph ? 'From the structure' : 'From the structure <b>(a different graph)</b>';
   $('labR').innerHTML = `Reference · <b>${refName}</b>${n.same_graph ? '' : ' (reported net)'}`;
-  ['labL', 'labR', 'splitLine'].forEach(id => ($(id).hidden = false));
+  // the panel titles are drawn with the labels (on screen and in saved pictures)
+  $('splitLine').hidden = false;
 }
 v.onPickVertex = (i, side) => {
   const n = v.data?.nets; if (!n) return;

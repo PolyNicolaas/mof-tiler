@@ -98,6 +98,7 @@ scripts/check.sh --engine   # also tile() on a test structure and the reference 
 | `tools/mof_tiler.py tools/smoke.json` | A headless run that saves every kind of file |
 | `tools/check_api.py` | The API against its description, and a tour of every call |
 | `tools/check_docs.py` | Links in the docs resolve; examples marked `<!-- run: … -->` run |
+| `tools/check_ui.py` | Clicks through the interface as a person would: opens a CIF with the Open step, cleans it up, finds the tiling (with `--engine`), then works every control of every panel in every mode and each menu item, and reports page errors, console errors and error messages. Screenshots of each panel go to `--out`. `scripts/check.sh --ui` runs it |
 
 CI (`.github/workflows/check.yml`) runs `scripts/check.sh` and the engine tests on every push.
 Pictures from the CI run are kept as an artifact.

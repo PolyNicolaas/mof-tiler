@@ -95,6 +95,7 @@ export function drawCrystal(resetCamera = false) {
   const one = $('cryOneColor').checked;
   const colors = S.cry.families.map((_, i) => (S.cry.hidden?.has(i) ? null : one ? $('cryColor').value : S.cry.colors[i]));
   v.showCrystal(S.cry.shape, colors, { edgeWidth: +$('cryEdge').value, view: S.cry.view }, resetCamera);
+  if (resetCamera && !v.lock) v.fitTight();
   renderFamilies();
   $('chip').hidden = false;
   const tot = S.cry.shape.areaByFamily.reduce((a, b) => a + b, 0);
@@ -223,6 +224,7 @@ function surfaceFace(fam) {
     S.surf.terms = terminations(S.st, S.surf.h, S.surf.bu);
     S.surf.termIndex = 0;
     $('sfFace').textContent = f.label;
+    $('sfNote').textContent = 'Nodes and linkers are kept whole; the cut breaks metal–ligand bonds. Terminations are listed cheapest first (fewest bonds broken).';
     const ts = $('sfTerm'); ts.innerHTML = '';
     S.surf.terms.forEach((t, k) => ts.add(new Option(`${t.label} · ${(t.metalPerNm2 + t.ligandPerNm2).toFixed(1)} bonds/nm²`, k)));
     drawSurface(true);
@@ -251,13 +253,13 @@ export function drawSurface(resetCamera = false) {
   $('chip').textContent = `${S.cry.name} · ${S.cry.families[S.surf.fam].label} surface · ${t.label}`;
 }
 $('sfFam').onchange = () => surfaceFace(+$('sfFam').value);
-$('sfTerm').onchange = () => { S.surf.termIndex = +$('sfTerm').value; drawSurface(); };
+$('sfTerm').onchange = () => { if (!S.surf) return; S.surf.termIndex = +$('sfTerm').value; drawSurface(); };
 ['sfDepth', 'sfWidth'].forEach(id => ($(id).onchange = () => withBusy('Cutting the surface', async () => { await nextFrame(); drawSurface(true); })));
 ['sfPlane', 'sfHalo', 'sfH'].forEach(id => ($(id).onchange = () => drawSurface()));
 $('sfCut').oninput = () => drawSurface();
-$('sfTop').onclick = () => { S.surf.view = 'top'; v.explicitView = true; drawSurface(true); };
-$('sfSide').onclick = () => { S.surf.view = 'side'; v.explicitView = true; drawSurface(true); };
-$('sfTilt').onclick = () => { S.surf.view = 'tilt'; v.explicitView = true; drawSurface(true); };
+$('sfTop').onclick = () => { if (!S.surf) return; S.surf.view = 'top'; v.explicitView = true; drawSurface(true); };
+$('sfSide').onclick = () => { if (!S.surf) return; S.surf.view = 'side'; v.explicitView = true; drawSurface(true); };
+$('sfTilt').onclick = () => { if (!S.surf) return; S.surf.view = 'tilt'; v.explicitView = true; drawSurface(true); };
 $('sfBack').onclick = () => { setStep('faces'); drawCrystal(true); };
 window.mofTilerSurface = { open: fam => openSurface(fam), term: k => { S.surf.termIndex = k; $('sfTerm').value = k; drawSurface(); }, view: w => { S.surf.view = w; drawSurface(true); }, info: () => S.surf && { terms: S.surf.terms, cuts: S.surf.slab?.cuts, exposed: S.surf.slab && [...S.surf.slab.exposed] } };
 // ------------------------------------------------------------ growth video

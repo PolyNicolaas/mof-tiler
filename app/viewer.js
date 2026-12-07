@@ -141,6 +141,13 @@ export class Viewer {
   // a panel covering the left `px` pixels of the view: draw the picture centred in what is left
   // (on screen only; saved pictures and videos are centred in their own frame)
   setCovered(px = 0) { this.coveredPx = px; this.resize(); }
+  // back to one view after the two nets side by side: the camera gets the full width again
+  leaveSplit() {
+    if (!this.split) return;
+    this.split = false;
+    const w = this.container.clientWidth || 800, h = this.container.clientHeight || 800;
+    this.camera.aspect = w / h; this.camera.shiftX = this.exporting ? 0 : (this.coveredPx || 0) / w; this.camera.updateProjectionMatrix();
+  }
   resize() {
     const w = this.container.clientWidth || 800, h = this.container.clientHeight || 800;
     this.renderer.setSize(w, h, false);
@@ -250,7 +257,7 @@ export class Viewer {
     const o = this.opts;
     this.group.clear();
     this.lineMaterials = [];
-    this.mode = 'tiling'; this.split = false;
+    this.mode = 'tiling'; this.leaveSplit();
     const { out, center, R } = this.clusterInstances();
     const meshesByType = new Map(), linesByType = new Map();
     const hiddenTiles = new Set(o.hiddenTiles);
@@ -460,7 +467,7 @@ export class Viewer {
 
   // ---------------------------------------------------------------- structures
   showStructure(st, options = {}, selection = new Set(), resetCamera = false) {
-    this.mode = 'structure'; this.split = false;
+    this.mode = 'structure'; this.leaveSplit();
     this.structure = st;
     this.atomOpts = { ...ATOM_DEFAULTS, ...(this.atomOpts || {}), ...options };
     this.group.clear();
@@ -554,7 +561,7 @@ export class Viewer {
   // ---------------------------------------------------------------- any prepared group
   // dir: camera direction (from the target); radius: bounding radius to frame
   showGroup(group, { dir = [0, 0.6, 1], radius = 10, resetCamera = true } = {}) {
-    this.mode = 'crystal'; this.split = false;
+    this.mode = 'crystal'; this.leaveSplit();
     this.group.clear(); this.lineMaterials = [];
     this.group.add(group);
     applyLighting(this);
@@ -566,7 +573,7 @@ export class Viewer {
   // shape: from morphology.wulffShape; colors: per family; opts: {edgeWidth, edgeColor,
   // material, view: [x,y,z] Cartesian view direction}
   showCrystal(shape, colors, opts = {}, resetCamera = false) {
-    this.mode = 'crystal'; this.split = false;
+    this.mode = 'crystal'; this.leaveSplit();
     this.group.clear(); this.lineMaterials = [];
     const o = { ...this.opts, ...opts };
     const { meshes, edges } = shapeFaces(shape, fam => colors[fam] === null ? null : surface(colors[fam] || '#cccccc', { side: THREE.DoubleSide, flatShading: true, polygonOffset: true }));

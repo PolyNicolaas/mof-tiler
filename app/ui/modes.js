@@ -1,7 +1,7 @@
 // The rail of modes and steps, and the settings panel.
 import { draw } from './atoms.js';
 import { $, S, v } from './core.js';
-import { crystalSetup, fillGrowFamilies } from './crystal.js';
+import { crystalSetup, drawCrystal, fillGrowFamilies, openSurface } from './crystal.js';
 import { atomsAvailability, drawNets, showTilingChip } from './tiles.js';
 
 // ------------------------------------------------------------ rail, mode and panel
@@ -23,6 +23,8 @@ export function setMode(m) {
   else if (m === 'crystal') { crystalSetup(); }
   else if (v.data) { atomsAvailability(); v.build(true); showTilingChip(); } else $('chip').hidden = true;
   updateEmpty();
+  // frame what is drawn by its outline, once it is drawn (crystal shapes are found in a moment)
+  if (m !== 'atoms') requestAnimationFrame(() => requestAnimationFrame(() => { if (S.mode === m && !v.lock) v.fitTight(); }));
 }
 export function openPanel(step) {
   S.openStep = step && S.openStep !== step ? step : null;
@@ -31,6 +33,11 @@ export function openPanel(step) {
   document.querySelectorAll('.page').forEach(p => (p.hidden = p.dataset.page !== S.openStep));
   if (S.openStep) { $('panelTitle').textContent = TITLES[S.openStep][0]; $('panelHint').textContent = TITLES[S.openStep][1]; }
   if (S.openStep === 'grow' && typeof fillGrowFamilies === 'function') fillGrowFamilies();
+  // the Surface step shows a surface: the one last opened, else the largest face's
+  if (S.openStep === 'surface' && S.mode === 'crystal' && S.cry?.shape && S.st && S.viewKind !== 'surface')
+    openSurface(S.surf?.fam ?? S.cry.order[0]);
+  // the shape's steps show the shape again after a surface
+  if (['faces', 'grow', 'cstyle'].includes(S.openStep) && S.mode === 'crystal' && S.viewKind === 'surface') drawCrystal(true);
   coverView();
 }
 // keep the drawing beside an open panel rather than under it
@@ -49,8 +56,12 @@ export function updateEmpty() {
   $('empty').hidden = has;
   // without a tiling, Tiles and Net offer to find one for the open structure
   const needsTiling = (S.mode === 'tiles' || S.mode === 'net') && !has && S.st;
-  $('empty').querySelector('b').textContent = needsTiling ? `No tiling yet for ${S.st.name}` : S.mode === 'net' ? 'Open a scene made from a CIF (File ▸ Open tiling…)' : 'Start with a crystal structure';
+  $('empty').querySelector('b').textContent = needsTiling ? `No tiling yet for ${S.st.name}`
+    : S.mode === 'net' ? 'The net comes with the natural tiling: open a CIF, then find its tiling'
+    : S.mode === 'tiles' ? 'The cages come from the natural tiling: open a CIF, then find its tiling' : 'Start with a crystal structure';
   $('emptyTile').hidden = !needsTiling;
+  // with a structure open, finding its tiling is the one next step (another CIF: the Open step)
+  $('empty').querySelector('.row').hidden = !!needsTiling;
   document.dispatchEvent(new Event('mof:empty'));
   $('view').style.visibility = has ? 'visible' : 'hidden';
 }
