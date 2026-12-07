@@ -14,7 +14,7 @@ from mof_tiler import MofTiler
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 CIF = os.path.abspath(os.path.join(ROOT, "app", "examples", "NU-1000-csq-net.cif"))
 TOY = os.path.abspath(os.path.join(ROOT, "app", "examples", "toy-pcu.cif"))   # a tiling the engine finds
-ENGINE_ONLY = {"tile", "cagesCrystal", "apertures"}
+ENGINE_ONLY = {"tile", "cagesCrystal", "apertures", "net"}
 
 # every call at least once; files are saved to --out
 TOUR = [
@@ -36,20 +36,21 @@ TOUR = [
     ["openCIFUrl", "examples/NU-1000-csq-net.cif"],
     ["openCIF", CIF],
     ["cleanup", "suggested", {"keepH": True}],
-    ["atoms", {"style": "ballstick", "hydrogens": False, "cells": [1, 1, 2], "cellEdges": True}],
-    ["pores", {"show": True, "opacity": 0.2}],
+    ["atoms", {"style": "ballstick", "hydrogens": False, "cells": [1, 1, 2], "cellEdges": True, "atomScale": 0.4, "bondRadius": 0.18, "colors": {"Zn": "#7a5cff"}}],
+    ["pores", {"show": True, "opacity": 0.2, "colors": ["#ff8800"], "hidden": []}],
     ["view", {"along": "c", "ortho": True, "fit": True}],
     ["view", {"along": [1, 1, 0], "up": "c"}], ["view", {"up": None}],
     ["picture", "pdf", {"w": 900, "h": 900, "save": "tour_pores.pdf"}],
     ["openCIF", TOY, "ENGINE"], ["cleanup", "suggested", "ENGINE"],
     ["tile"],
+    ["net", {"cells": [1, 1, 1], "edgeColor": "#444444", "vertexSize": 0.08}],
     ["mode", "tiles", "ENGINE"],
-    ["apertures", {"show": True, "necks": True}],
+    ["apertures", {"show": True, "necks": True, "colors": ["#d1495b"], "hidden": []}],
     ["apertures", {"show": False}],
     ["cagesCrystal", {"across": 4, "cut": True}],
     ["openCIF", CIF, "ENGINE"],
     ["crystal", {"model": "bfdh"}],
-    ["surface", "{001}", {"view": "tilt"}],
+    ["surface", "{001}", {"view": "tilt", "cutColor": "#00aa88"}],
     ["mode", "crystal"],
     ["video", {"seconds": 1, "fps": 6, "w": 320, "h": 240, "save": "tour_turn.mp4"}],
     ["growthVideo", {"seconds": 1, "fps": 6, "w": 320, "h": 240, "save": "tour_growth.mp4"}],

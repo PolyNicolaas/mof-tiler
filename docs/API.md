@@ -20,7 +20,7 @@ last item to write a returned file. See [AGENTS.md](../AGENTS.md) for the workfl
 
 **Prepare:** [`cleanup`](#cleanup) · [`tile`](#tile) · [`pores`](#pores) · [`apertures`](#apertures)
 
-**Show:** [`mode`](#mode) · [`view`](#view) · [`atoms`](#atoms) · [`tiles`](#tiles) · [`crystal`](#crystal) · [`surface`](#surface) · [`section`](#section) · [`cagesCrystal`](#cagescrystal)
+**Show:** [`mode`](#mode) · [`view`](#view) · [`atoms`](#atoms) · [`tiles`](#tiles) · [`net`](#net) · [`crystal`](#crystal) · [`surface`](#surface) · [`section`](#section) · [`cagesCrystal`](#cagescrystal)
 
 **Style:** [`look`](#look) · [`labels`](#labels) · [`see`](#see)
 
@@ -173,9 +173,11 @@ Largest empty spheres to the van der Waals surface (good to about ±0.5 Å). Ato
 |---|---|---|---|---|
 | `show` | boolean |  | false | draw the pores as see-through spheres |
 | `opacity` | number | 0.05–1 | 0.2 | pore sphere opacity, 0.05–1 |
+| `colors` | array |  |  | colour per pore kind, largest first, e.g. ["#f5b700", "#3fa7f5"] |
+| `hidden` | array |  | [] | pore kinds (indices from the result) not drawn; [] shows all |
 | `compute` | boolean |  | false | find the pores without drawing them |
 
-*Returns:* [{diameter, perCell}]
+*Returns:* [{i, diameter, perCell, color, shown}]
 
 *Step:* `["pores",{"show":true,"opacity":0.2}]`
 
@@ -194,9 +196,10 @@ The windows between neighbouring cages of a tiling found from the open structure
 | `show` | boolean |  | false | draw each window as its free opening in the face the two cages share |
 | `necks` | boolean |  | false | also loft each window out to the pore of the cages on either side, and draw those pores: the void network |
 | `hidden` | array |  | [] | window kinds not drawn: indices from the result, or ring sizes such as "4-ring"; [] shows all |
+| `colors` | array |  |  | colour per window kind (in the order of the result) |
 | `opacity` | number | 0.1–1 | 0.85 | window opacity, 0.1–1 (necks are at most 0.45) |
 
-*Returns:* [{i, ring, between, diameter, range, long, short, area, perCell, shown}]
+*Returns:* [{i, ring, between, diameter, range, long, short, area, perCell, color, shown}]
 
 *Step:* `["apertures",{"show":true,"necks":true,"hidden":["4-ring"]}]`
 
@@ -247,7 +250,7 @@ Sets the viewing direction and projection. A direction also frames the drawing t
 atoms({options})        // async
 ```
 
-How the structure is drawn (Atoms mode). Changing cells keeps the viewing direction.
+How the structure is drawn (Atoms mode, and the atoms inside tiles). Changing cells keeps the viewing direction.
 
 *Needs:* structure open.
 
@@ -257,6 +260,9 @@ How the structure is drawn (Atoms mode). Changing cells keeps the viewing direct
 | `hydrogens` | boolean |  | false | draw hydrogens |
 | `cells` | vec3 |  | [1,1,1] | unit cells along a, b, c, e.g. [2, 2, 1] |
 | `cellEdges` | boolean |  | true | draw the unit-cell box |
+| `atomScale` | number | 0.15–0.8 | 0.35 | ball size, a fraction of each atom's radius |
+| `bondRadius` | number | 0.05–0.4 | 0.16 | bond thickness (Å) |
+| `colors` | object |  |  | element colours, e.g. {'Cu': '#2f6fd6'}; null restores an element's default |
 
 *Returns:* state()
 
@@ -293,6 +299,32 @@ How the tiling is drawn (Tiles mode).
 
 *Step:* `["tiles",{"shells":1,"cutFront":false,"showAtoms":true,"tileOpacity":0.4}]`
 
+### net
+
+```
+net({options})        // async
+```
+
+How the nets are drawn (opens Net mode): the net found in the structure beside its reference (RCSR) drawing.
+
+*Needs:* tiling open.
+
+| Option | Type | Values | Default | Meaning |
+|---|---|---|---|---|
+| `cells` | vec3 |  | [1,1,1] | unit cells along a, b, c |
+| `vertexSize` | number | 0.02–0.25 | 0.07 | vertex size |
+| `edgeSize` | number | 0.005–0.08 | 0.025 | edge thickness |
+| `edgeColor` | string |  | "#7a7f87" | edge colour ('#hex') |
+| `vertexColors` | object |  |  | colour per vertex type, as the result lists them |
+| `edges` | string | "inside", "stubs" | "inside" | edges whole inside the cells, or every edge as a stub |
+| `cellEdges` | boolean |  | true | draw the unit-cell box |
+| `atoms` | boolean |  | false | draw the structure's atoms behind its net (needs that structure open) |
+| `atomOpacity` | number | 0.05–1 | 0.3 | opacity of those atoms |
+
+*Returns:* {vertexTypes}
+
+*Step:* `["net",{"cells":[2,2,2],"edgeColor":"#444444"}]`
+
 ### crystal
 
 ```
@@ -308,6 +340,7 @@ The predicted crystal shape (opens Crystal mode), from the open structure's atom
 | `model` | string | "bfdh", "net" | "bfdh" | growth rates from interplanar spacing ('bfdh') or from the net ('net') |
 | `rates` | object |  |  | relative growth rate per face family, e.g. {'{111}': 0.5} (slower grows larger) |
 | `oneColor` | string\|boolean |  |  | one colour for all faces ('#hex'), or false for a colour per family |
+| `colors` | object |  |  | colour per face family, e.g. {'{111}': '#e07a1f'} |
 
 *Returns:* {source, from, families: [{label, hkl, d, rate, surfacePercent}]}
 
@@ -331,6 +364,7 @@ The atoms at one crystal face, broken bonds marked. terms are the possible cuts,
 |---|---|---|---|---|
 | `termination` | integer |  |  | which cut through the cell (0 = the first listed) |
 | `view` | string | "top", "side", "tilt" |  | look at the face from above, the side or at a tilt |
+| `cutColor` | string |  | "#d81bd8" | colour of the broken-bond marks ('#hex') |
 
 *Returns:* {terms: [{label, cost, metalPerNm2, ligandPerNm2}], cuts: [{pair, perNm2}], exposed: [[element, count]]}
 

@@ -411,7 +411,14 @@ export class Viewer {
     for (const [k, pos] of fills) g.add(mesh(pos, col(k), ap.opacity));
     for (const [k, pos] of lofts) g.add(mesh(pos, col(k), Math.min(ap.opacity, 0.3)));
     for (const [k, seg] of rims) g.add(this.fatLines(seg, Math.max(1, this.opts.edgeWidth * 0.75), 1, new THREE.Color(col(k)).multiplyScalar(0.55)));
-    if (pores.size) g.add(balls([...pores.values()], surface(ap.poreColor || '#f5b700', { opacity: 0.25 })));
+    // the pores, coloured and hidden as in Pores (kinds by diameter)
+    const byKind = new Map();
+    for (const [p, r] of pores.values()) {
+      const k = Math.max(0, (ap.poreKinds || []).findIndex(K => Math.abs(K.d - 2 * r) < 0.4));
+      if ((ap.poreHidden || []).includes(k)) continue;
+      if (!byKind.has(k)) byKind.set(k, []); byKind.get(k).push([p, r]);
+    }
+    for (const [k, list] of byKind) g.add(balls(list, surface((ap.poreColors || ['#f5b700'])[k % (ap.poreColors || ['#f5b700']).length], { opacity: 0.25 })));
     return g;
   }
 

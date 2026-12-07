@@ -2,9 +2,9 @@
 // structure it was made from (apertures.js), drawn as disks in the shared faces and, with necks,
 // as rods from each cage's pore through its windows.
 import { findApertures } from '../apertures.js';
-import { APERTURE_COLORS, PORE_COLORS } from '../look.js';
+import { APERTURE_COLORS } from '../look.js';
 import { $, S, idle, nextFrame, v, withBusy } from './core.js';
-import { currentPores, ensurePores } from './atoms.js';
+import { currentPores, ensurePores, poreColors } from './atoms.js';
 import { framesMatch } from './tiles.js';
 
 let apData = null;          // {key, windows, kinds, byKey, keyOf, tilePore}
@@ -49,10 +49,13 @@ function tilePores() {
     return best;
   });
 }
+export const apColors = () => APERTURE_COLORS.map((c, i) => S.apColors?.[i] || c);
 export function apertureOpts() {
   if (!$('apShow').checked || !apData || apData.key !== apKey()) return null;
-  return { byKey: apData.byKey, keyOf: apData.keyOf, kinds: apData.kinds, colors: APERTURE_COLORS, opacity: +$('apOp').value, necks: $('apNecks').checked,
-    hidden: [...hiddenKinds], tilePore: $('apNecks').checked ? apData.tilePore : null, poreColor: PORE_COLORS[0] };
+  return { byKey: apData.byKey, keyOf: apData.keyOf, kinds: apData.kinds, colors: apColors(), opacity: +$('apOp').value, necks: $('apNecks').checked,
+    hidden: [...hiddenKinds], tilePore: $('apNecks').checked ? apData.tilePore : null,
+    // the pores drawn with the necks keep the Pores colours and visibility
+    poreKinds: currentPores()?.kinds || [], poreColors: poreColors(), poreHidden: [...S.poreHidden] };
 }
 // what is shown now (legend, methods), or null
 export function shownApertures() { const o = apertureOpts(); return o && S.mode === 'tiles' ? o : null; }
@@ -61,12 +64,14 @@ export const kindText = k => `${k.ring}-ring window Ø ${k.d.toFixed(1)} Å · $
 function listKinds() {
   const box = $('apKinds');
   if (!apData || apData.key !== apKey()) { box.innerHTML = ''; return; }
+  const ac = apColors();
   box.innerHTML = apData.kinds.map((k, i) => `<label class="check" style="gap:8px"><input type="checkbox" data-kind="${i}" ${hiddenKinds.has(i) ? '' : 'checked'}>` +
-    `<span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${APERTURE_COLORS[i % APERTURE_COLORS.length]}"></span>` +
+    `<input type="color" data-ac="${i}" value="${ac[i % ac.length]}" style="width:22px;height:18px;padding:0;border:0">` +
     `${k.ring}-ring Ø ${k.d.toFixed(1)} Å <span class="hint">${k.long.toFixed(1)} × ${k.short.toFixed(1)} Å · ${k.area.toFixed(0)} Å² · ${k.between[0] === k.between[1] ? '' : `${k.between[0]} | ${k.between[1]} · `}× ${k.count} per cell</span></label>`).join('');
   box.querySelectorAll('input[data-kind]').forEach(el => (el.onchange = () => {
     const i = +el.dataset.kind; if (el.checked) hiddenKinds.delete(i); else hiddenKinds.add(i); redraw();
   }));
+  box.querySelectorAll('input[data-ac]').forEach(el => (el.oninput = () => { S.apColors = apColors(); S.apColors[+el.dataset.ac] = el.value; redraw(); }));
 }
 async function redraw() {
   if (!v.data) return;
@@ -93,6 +98,8 @@ async function update() {
   listKinds();
   await redraw();
 }
+// the necks draw the pores: follow changes to their colours and visibility
+S.onPoresChanged = () => { v.apertures = apertureOpts(); };
 $('apShow').onchange = () => update();
 $('apNecks').onchange = () => update();
 $('apOp').oninput = () => redraw();
@@ -102,6 +109,7 @@ export const apiApertures = async (o = {}) => {
   if (o.show != null) $('apShow').checked = !!o.show;
   if (o.necks != null) $('apNecks').checked = !!o.necks;
   if (o.opacity != null) $('apOp').value = o.opacity;
+  if (o.colors) S.apColors = APERTURE_COLORS.map((c, i) => o.colors[i] || S.apColors?.[i] || c);
   if (o.hidden) {
     compute();
     // kinds by index or by ring size ("4-ring")
@@ -112,5 +120,5 @@ export const apiApertures = async (o = {}) => {
   if (S.mode === 'tiles') v.fitTight();
   await idle();
   return apData.kinds.map((k, i) => ({ i, ring: k.ring, between: k.between, diameter: +k.d.toFixed(2), range: [+k.dMin.toFixed(2), +k.dMax.toFixed(2)],
-    long: +k.long.toFixed(2), short: +k.short.toFixed(2), area: +k.area.toFixed(1), perCell: k.count, shown: $('apShow').checked && !hiddenKinds.has(i) }));
+    long: +k.long.toFixed(2), short: +k.short.toFixed(2), area: +k.area.toFixed(1), perCell: k.count, color: apColors()[i % APERTURE_COLORS.length], shown: $('apShow').checked && !hiddenKinds.has(i) }));
 };

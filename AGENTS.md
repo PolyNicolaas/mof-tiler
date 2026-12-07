@@ -106,6 +106,7 @@ first, e.g. `atoms(): option style "ballstik" is not one of "ballstick", "stick"
 | Dark slides | `look({"bg": "slide"})`, or `picture(..., {"transparent": true})` |
 | 3D print / 3D file | `model("stl", {"size": 80})` (mm) / `model("glb")` |
 | A turning view | `video({"seconds": 8})`; growth: `growthVideo({"seconds": 12})` (minutes) |
+| Colours and visibility of each part | atoms: `atoms({"colors": {"Cu": "#2f6fd6"}, "hydrogens": false, "cellEdges": false})`; pores: `pores({"colors": [...], "hidden": [1]})`; windows: `apertures({"colors": [...], "hidden": ["4-ring"]})`; tiles: `tiles({"colors": [...], "hidden": [type], "hiddenTiles": [...]})`; crystal faces: `crystal({"colors": {"{111}": "#hex"}})` or `{"oneColor": "#hex"}`; net: `net({"edgeColor": "#hex", "vertexColors": {...}})`; broken bonds: `surface(..., {"cutColor": "#hex"})`; outlines, cell box, background, text: `look(...)`; legend, scale bar, axes, face labels: `labels(...)`. The results of `tiles`, `pores` and `apertures` list the colours in use |
 | Colour-blind check | `see("deuter")`, `see("grey")`, then `see("")`; or `look({"palette": "okabeIto"})` |
 
 Run on the example files, this list makes a framework picture with pores and a crystal shape:

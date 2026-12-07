@@ -12,6 +12,10 @@ export const S = {
   elementColors: {},
   labelsReady: false,
   nTypeColors: {},
+  poreColors: null,     // per pore kind (default PORE_COLORS); poreHidden: kinds not drawn
+  poreHidden: new Set(),
+  apColors: null,       // per window kind (default APERTURE_COLORS)
+  onPoresChanged: null, // set by apertures.js (the necks draw the pores)
   tsel: new Set(),
   cry: null,
   viewKind: 'shape',

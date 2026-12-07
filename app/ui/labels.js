@@ -1,7 +1,7 @@
 // Labels on views (legend, face indices, scale bar, axes) and saving a view as PNG, SVG or PDF.
 import { LABEL_DEFAULTS, annotationPrims, familyRuns, labelledView, symbolRuns } from '../annotate.js';
 import { element } from '../elements.js';
-import { LOOK, PORE_COLORS } from '../look.js';
+import { LOOK } from '../look.js';
 import { isMetal } from '../surface.js';
 import { svgToPng, toPDF, toSVG } from '../vector.js';
 import { Vector3 as THREE_V } from '../vendor/three.module.js';
@@ -35,7 +35,7 @@ export function labelContext(project, view) {
     const showH = atomOpts().showHydrogens;
     ctx.legend = { items: elementLegend(S.st.atoms.filter(a => showH || a.el !== 'H').map(a => a.el)) };
     const po = atomOpts().pores;
-    if (po) ctx.legend.items.push(...po.kinds.map((k, i) => ({ color: PORE_COLORS[i % PORE_COLORS.length], runs: `pore Ø ${k.d.toFixed(1)} Å`, shape: 'circle' })));
+    if (po) ctx.legend.items.push(...po.kinds.map((k, i) => ({ i, k })).filter(({ i }) => !po.hidden.includes(i)).map(({ i, k }) => ({ color: po.colors[i % po.colors.length], runs: `pore Ø ${k.d.toFixed(1)} Å`, shape: 'circle' })));
     ctx.len = perUnit;
     ctx.axes = cellAxes(S.st.cellRows(), cam);
   } else if (S.mode === 'tiles' && v.data) {
@@ -47,7 +47,7 @@ export function labelContext(project, view) {
       const showH = atomOpts().showHydrogens;
       ctx.legend.items.push(...elementLegend(S.st.atoms.filter(a => showH || a.el !== 'H').map(a => a.el)));
       const po = atomOpts().pores;
-      if (po) ctx.legend.items.push(...po.kinds.map((k, i) => ({ color: PORE_COLORS[i % PORE_COLORS.length], runs: `pore Ø ${k.d.toFixed(1)} Å`, shape: 'circle' })));
+      if (po) ctx.legend.items.push(...po.kinds.map((k, i) => ({ i, k })).filter(({ i }) => !po.hidden.includes(i)).map(({ i, k }) => ({ color: po.colors[i % po.colors.length], runs: `pore Ø ${k.d.toFixed(1)} Å`, shape: 'circle' })));
     }
     const ap = shownApertures();
     if (ap) ctx.legend.items.push(...ap.kinds.map((k, i) => ({ i, k })).filter(({ i }) => !ap.hidden.includes(i))

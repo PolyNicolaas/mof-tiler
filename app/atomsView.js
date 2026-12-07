@@ -91,7 +91,9 @@ export function buildStructure(st, o, selection = new Set()) {
         if (keep(p)) placed.push([kindOf(pr.r), p, pr.r]);
       }
     }
+    const hid = new Set(o.pores.hidden || []);
     for (const [k, list] of groupBy(placed, x => x[0])) {
+      if (hid.has(k)) continue;
       const mesh = balls(list.map(x => [x[1], x[2]]), new THREE.MeshPhysicalMaterial({ color: o.pores.colors[k % o.pores.colors.length], transparent: true, opacity: o.pores.opacity ?? 0.2, depthWrite: false, roughness: 0.4, clearcoat: 0.5 }));
       mesh.renderOrder = 2;
       group.add(mesh);

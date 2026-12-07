@@ -9,7 +9,7 @@ import { syncLookUI } from './lookPanel.js';
 import { methodsText } from './methods.js';
 import { setMode } from './modes.js';
 import { apiProject } from './project.js';
-import { computeTiling, showScene, syncTiling } from './tiles.js';
+import { computeTiling, drawNets, showScene, syncTiling } from './tiles.js';
 import { apiSection, apiSee, apiVideo } from './viewTools.js';
 import { API_BY_NAME, API_SPEC, checkCall, helpText } from './apiSpec.js';
 
@@ -83,12 +83,23 @@ window.mofTilerAPI = {
     if (o.hydrogens != null) $('showH').checked = o.hydrogens;
     if (o.cells) ['ra', 'rb', 'rc'].forEach((id, k) => ($(id).value = o.cells[k]));
     if (o.cellEdges != null) $('showCell').checked = o.cellEdges;
+    if (o.atomScale != null) $('atomScale').value = o.atomScale;
+    if (o.bondRadius != null) $('bondRadius').value = o.bondRadius;
+    if (o.colors) {
+      // element colours: {Cu: '#hex'}; null puts an element back to its default
+      for (const [el, c] of Object.entries(o.colors)) { if (c == null) delete S.elementColors[el]; else S.elementColors[el] = c; }
+    }
     draw('keep'); await idle(); return this.state();
   },
   async crystal(o = {}) {
     if (S.mode !== 'crystal') await this.mode('crystal');
     if (o.model) { document.querySelector(`input[name=cryModel][value=${o.model}]`).checked = true; setCrystalModel(); $('families').dataset.key = ''; }
     if (o.oneColor != null) { $('cryOneColor').checked = !!o.oneColor; if (o.oneColor) $('cryColor').value = o.oneColor; }
+    for (const [lab, c] of Object.entries(o.colors || {})) {
+      const i = S.cry.families.findIndex(f => f.label === lab || f.hkl.join('') === lab);
+      if (i < 0) throw new Error(`no face family ${lab}; this crystal has ${S.cry.families.map(f => f.label).join(', ')}`);
+      S.cry.colors[i] = c; $('families').dataset.key = '';
+    }
     for (const [lab, m] of Object.entries(o.rates || {})) {
       if (window.mofTilerCrystal.setRate(lab, m) < 0) throw new Error(`no face family ${lab}; this crystal has ${S.cry.families.map(f => f.label).join(', ')}`);
     }
@@ -100,8 +111,24 @@ window.mofTilerAPI = {
     if (i < 0) throw new Error(`no face family ${label}; this crystal has ${S.cry.families.map(f => f.label).join(', ')}`);
     openSurface(i); await idle();
     if (o.termination != null) { S.surf.termIndex = o.termination; $('sfTerm').value = o.termination; drawSurface(); }
+    if (o.cutColor) { $('sfCut').value = o.cutColor; drawSurface(); }
     if (o.view) { S.surf.view = o.view; v.explicitView = true; drawSurface(true); }
     await idle(); return window.mofTilerSurface.info();
+  },
+  async net(o = {}) {
+    if (!v.data?.nets) throw new Error('this tiling has no nets to draw (open a scene made from a CIF, or tile() one)');
+    if (S.mode !== 'net') await this.mode('net');
+    if (o.cells) ['nra', 'nrb', 'nrc'].forEach((id, k) => ($(id).value = o.cells[k]));
+    if (o.vertexSize != null) $('nvr').value = o.vertexSize;
+    if (o.edgeSize != null) $('ner').value = o.edgeSize;
+    if (o.edgeColor) $('nec').value = o.edgeColor;
+    if (o.cellEdges != null) $('nshowCell').checked = !!o.cellEdges;
+    if (o.edges) document.querySelector(`input[name=nedges][value=${o.edges}]`).checked = true;
+    if (o.atoms != null) { if (o.atoms && $('nshowAtoms').disabled) throw new Error('atoms need the structure this net was found from, open in Atoms'); $('nshowAtoms').checked = !!o.atoms; }
+    if (o.atomOpacity != null) $('natomOp').value = o.atomOpacity;
+    if (o.vertexColors) Object.assign(S.nTypeColors, o.vertexColors);
+    drawNets(!!o.cells); await idle();
+    return { vertexTypes: Object.keys(S.nTypeColors).length ? { ...S.nTypeColors } : null };
   },
   async look(o) { setLook(o); syncLookUI(); await idle(); return { ...LOOK }; },
   labels(o = {}) {

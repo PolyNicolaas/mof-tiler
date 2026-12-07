@@ -8,13 +8,15 @@ import { openPanel, setMode, updateEmpty } from './modes.js';
 import { applySection } from './viewTools.js';
 
 // ------------------------------------------------------------ structure
+// colours of the pore kinds (largest first): the person's choices over the defaults
+export const poreColors = () => PORE_COLORS.map((c, i) => S.poreColors?.[i] || c);
 
 export const atomOpts = () => ({
   showHydrogens: $('showH').checked, style: document.querySelector('input[name=style]:checked').value,
   atomScale: +$('atomScale').value, bondRadius: +$('bondRadius').value,
   repeat: [+$('ra').value || 1, +$('rb').value || 1, +$('rc').value || 1],
   showCell: $('showCell').checked, elementColors: S.elementColors,
-  pores: $('poShow').checked && poreData && poreData.key === poreKey() ? { list: poreData.pores, kinds: poreData.kinds, colors: PORE_COLORS, opacity: +$('poOp').value } : null,
+  pores: $('poShow').checked && poreData && poreData.key === poreKey() ? { list: poreData.pores, kinds: poreData.kinds, colors: poreColors(), hidden: [...S.poreHidden], opacity: +$('poOp').value } : null,
 });
 export function draw(reset) {
   if (!S.st) return;
@@ -196,27 +198,40 @@ async function computePores() {
     await nextFrame();
     const r = findPores(S.st, {}, progress);
     poreData = { key: poreKey(), pores: r.pores, kinds: poreKinds(r.pores), spacing: r.spacing };
+    S.poreHidden = new Set();
     return poreData;
   });
 }
 function showPoreKinds() {
   const box = $('poKinds');
   if (!poreData || poreData.key !== poreKey()) { box.innerHTML = ''; return; }
-  box.innerHTML = poreData.kinds.length ? poreData.kinds.map((k, i) => `<div class="row" style="gap:8px"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${PORE_COLORS[i % PORE_COLORS.length]}"></span>Ø ${k.d.toFixed(1)} Å <span class="hint">× ${k.count} per cell</span></div>`).join('') +
+  const pc = poreColors();
+  box.innerHTML = poreData.kinds.length ? poreData.kinds.map((k, i) => `<label class="check" style="gap:8px"><input type="checkbox" data-pk="${i}" ${S.poreHidden.has(i) ? '' : 'checked'}><input type="color" data-pc="${i}" value="${pc[i % pc.length]}" style="width:22px;height:18px;padding:0;border:0">Ø ${k.d.toFixed(1)} Å <span class="hint">× ${k.count} per cell</span></label>`).join('') +
     `<div class="hint">Grid spacing ${poreData.spacing.toFixed(2)} Å.</div>` : '<div class="hint">No cavity wider than 2.4 Å.</div>';
+  box.querySelectorAll('input[data-pk]').forEach(el => (el.onchange = () => { const k = +el.dataset.pk; if (el.checked) S.poreHidden.delete(k); else S.poreHidden.add(k); redrawPores(); }));
+  box.querySelectorAll('input[data-pc]').forEach(el => (el.oninput = () => { S.poreColors = poreColors(); S.poreColors[+el.dataset.pc] = el.value; redrawPores(); }));
+}
+// redraw wherever the pores are shown: the structure, or the tiles with the framework inside
+async function redrawPores() {
+  if (S.mode === 'tiles' && v.data) { v.atomOpts = { ...(v.atomOpts || {}), ...atomOpts() }; S.onPoresChanged?.(); v.build(false); }
+  else draw(false);
+  await idle();
 }
 $('poShow').onchange = async () => { if ($('poShow').checked) await computePores(); showPoreKinds(); draw(false); };
 $('poOp').oninput = () => draw(false);
 export const apiPores = async (o = {}) => {
   if (o.show != null) $('poShow').checked = !!o.show;
   if (o.opacity != null) $('poOp').value = o.opacity;
+  if (o.colors) S.poreColors = PORE_COLORS.map((c, i) => o.colors[i] || S.poreColors?.[i] || c);
+  if (o.hidden) S.poreHidden = new Set(o.hidden);
   const d = $('poShow').checked || o.compute ? await computePores() : poreData;
   showPoreKinds();
   // redraw what is shown: the structure, or the tiles with the framework (and pores) inside
-  if (S.mode === 'tiles' && v.data) { v.build(false); await idle(); if (v.opts.showAtoms) v.fitTight(); }
+  if (S.mode === 'tiles' && v.data) { v.atomOpts = { ...(v.atomOpts || {}), ...atomOpts() }; S.onPoresChanged?.(); v.build(false); await idle(); if (v.opts.showAtoms) v.fitTight(); }
   else draw(false);
   await idle();
-  return d ? d.kinds.map(k => ({ diameter: +k.d.toFixed(2), perCell: k.count })) : [];
+  const pc = poreColors();
+  return d ? d.kinds.map((k, i) => ({ i, diameter: +k.d.toFixed(2), perCell: k.count, color: pc[i % pc.length], shown: $('poShow').checked && !S.poreHidden.has(i) })) : [];
 };
 
 // the usual clean-up in one go (Structure.suggestedCleanup); every step is in the edit list
