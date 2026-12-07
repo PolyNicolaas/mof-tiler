@@ -15,9 +15,13 @@ export const atomOpts = () => ({
   showHydrogens: $('showH').checked, style: document.querySelector('input[name=style]:checked').value,
   atomScale: +$('atomScale').value, bondRadius: +$('bondRadius').value,
   repeat: [+$('ra').value || 1, +$('rb').value || 1, +$('rc').value || 1],
-  showCell: $('showCell').checked, elementColors: S.elementColors,
+  showCell: $('showCell').checked, elementColors: S.elementColors, hiddenElements: [...S.hiddenElements], bondColor: $('bondOne').checked ? $('bondColor').value : null,
   pores: $('poShow').checked && poreData && poreData.key === poreKey() ? { list: poreData.pores, kinds: poreData.kinds, colors: poreColors(), hidden: [...S.poreHidden], opacity: +$('poOp').value } : null,
 });
+// redraw the atoms wherever they are drawn: the structure, or inside the tiles
+export function redrawAtoms() {
+  if (S.mode === 'tiles' && v.data) { v.atomOpts = { ...(v.atomOpts || {}), ...atomOpts() }; v.build(false); } else draw(false);
+}
 export function draw(reset) {
   if (!S.st) return;
   v.showStructure(S.st, atomOpts(), S.sel, reset);
@@ -132,8 +136,9 @@ function refresh() {
   $('els').innerHTML = '';
   for (const el of present) {
     const l = document.createElement('label');
-    l.innerHTML = `<input type="color" value="${S.elementColors[el] || element(el).color}"><span class="mono">${el}</span>`;
-    l.querySelector('input').oninput = e => { S.elementColors[el] = e.target.value; v.showStructure(S.st, atomOpts(), S.sel, false); };
+    l.innerHTML = `<input type="checkbox" title="draw ${el}" ${S.hiddenElements.has(el) ? '' : 'checked'}><input type="color" value="${S.elementColors[el] || element(el).color}"><span class="mono">${el}</span>`;
+    l.querySelector('input[type=color]').oninput = e => { S.elementColors[el] = e.target.value; redrawAtoms(); };
+    l.querySelector('input[type=checkbox]').onchange = e => { if (e.target.checked) S.hiddenElements.delete(el); else S.hiddenElements.add(el); redrawAtoms(); };
     $('els').appendChild(l);
   }
 }
@@ -178,7 +183,9 @@ $('vShowH').onchange = () => { $('showH').checked = $('vShowH').checked; draw(fa
 $('vShowCell').onchange = () => { $('showCell').checked = $('vShowCell').checked; draw(false); };
 document.querySelectorAll('input[name=style]').forEach(r => (r.onchange = () => withBusy('Redrawing', () => draw(false))));
 ['ra', 'rb', 'rc'].forEach(id => ($(id).onchange = () => withBusy('Drawing the unit cells', () => draw('keep'))));
-$('resetColors').onclick = () => { S.elementColors = {}; draw(false); };
+$('resetColors').onclick = () => { S.elementColors = {}; S.hiddenElements = new Set(); $('bondOne').checked = false; draw(false); };
+$('bondOne').onchange = () => redrawAtoms();
+$('bondColor').oninput = () => { $('bondOne').checked = true; redrawAtoms(); };
 const saveCif = () => S.st && download(S.st.toCIF(), (S.st.source || 'structure').replace(/\.cif$/i, '') + '_cleaned.cif', 'chemical/x-cif');
 $('saveCif').onclick = saveCif; $('mSaveCif').onclick = saveCif;
 // ------------------------------------------------------------ pores

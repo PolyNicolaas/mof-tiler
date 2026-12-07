@@ -12,6 +12,7 @@ export const S = {
   elementColors: {},
   labelsReady: false,
   nTypeColors: {},
+  hiddenElements: new Set(),   // elements not drawn
   poreColors: null,     // per pore kind (default PORE_COLORS); poreHidden: kinds not drawn
   poreHidden: new Set(),
   apColors: null,       // per window kind (default APERTURE_COLORS)

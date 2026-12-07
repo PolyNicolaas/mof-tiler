@@ -77,6 +77,11 @@ export function annotationPrims(ctx, frame, o) {
       out.push({ k: 'text', x: frame.x + f.x * s, y: frame.y + f.y * s + fs * 0.36, runs, size: fs, anchor: 'middle', color: dark ? '#111111' : '#ffffff' });
     }
   }
+  // ---- panel titles (the two nets side by side): centred at the top of each half
+  if (ctx.panels) {
+    const n = ctx.panels.length;
+    ctx.panels.forEach((runs, i) => out.push({ k: 'text', x: frame.x + frame.w * (i + 0.5) / n, y: top + fs * 1.4, runs, size: fs, anchor: 'middle', color: text }));
+  }
   const B = labelBoxes(ctx, frame, o);
   // ---- scale bar
   if (B.scale) {

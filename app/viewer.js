@@ -385,6 +385,7 @@ export class Viewer {
     const fills = new Map(), lofts = new Map(), rims = new Map(), seen = new Set(), pores = new Map();
     const push = (m, k, ...xs) => { if (!m.has(k)) m.set(k, []); m.get(k).push(...xs); };
     const hidden = new Set(ap.hidden || []);
+    const col = k => ap.colors[k % ap.colors.length];
     // with more than one tile shown, only the windows between shown tiles (not the outer faces,
     // whose other cage is not drawn), unless ap.outer
     const wkey = (f, shift) => f.reduce((a, p) => a.add(new THREE.Vector3(...p)), new THREE.Vector3()).multiplyScalar(1 / f.length).add(shift).toArray().map(x => Math.round(x * 100)).join(',');
@@ -421,9 +422,13 @@ export class Viewer {
           const end = start.map(p => { const d = p.clone().sub(pc); return pc.clone().add(d.setLength(Math.min(rp, d.length()))); });
           const N = 6, rows = [];
           for (let s = 0; s <= N; s++) rows.push(start.map((p, i) => p.clone().lerp(end[i], s / N)));
+          // the neck's colour: its window's (default), its pore's, or one colour
+          const pk = tp ? Math.max(0, (ap.poreKinds || []).findIndex(K => Math.abs(K.d - 2 * rp) < 0.4)) : 0;
+          const nc = ap.neckColor === 'pore' && tp ? (ap.poreColors || ['#f5b700'])[pk % (ap.poreColors || ['#f5b700']).length]
+            : ap.neckColor && ap.neckColor.startsWith('#') ? ap.neckColor : col(w.kind);
           for (let s = 0; s < N; s++) for (let i = 0; i < start.length; i++) {
             const j = (i + 1) % start.length, a = rows[s][i], b = rows[s][j], cc = rows[s + 1][j], d = rows[s + 1][i];
-            push(lofts, w.kind, a.x, a.y, a.z, b.x, b.y, b.z, cc.x, cc.y, cc.z, a.x, a.y, a.z, cc.x, cc.y, cc.z, d.x, d.y, d.z);
+            push(lofts, nc, a.x, a.y, a.z, b.x, b.y, b.z, cc.x, cc.y, cc.z, a.x, a.y, a.z, cc.x, cc.y, cc.z, d.x, d.y, d.z);
           }
         }
       }
@@ -437,10 +442,9 @@ export class Viewer {
       if ('clearcoat' in m) Object.assign(m, { clearcoat: 0, roughness: 0.85, envMapIntensity: 0.15 });
       return new THREE.Mesh(geo, m);
     };
-    const col = k => ap.colors[k % ap.colors.length];
     // with necks, the necks carry the picture: the window fills step back to a see-through film
     for (const [k, pos] of fills) g.add(mesh(pos, col(k), ap.necks ? Math.min(ap.opacity, 0.3) : ap.opacity));
-    for (const [k, pos] of lofts) g.add(mesh(pos, col(k), Math.min(ap.opacity, 0.6)));
+    for (const [c, pos] of lofts) g.add(mesh(pos, c, Math.min(ap.opacity, 0.6)));
     for (const [k, seg] of rims) g.add(this.fatLines(seg, Math.max(1, this.opts.edgeWidth * 0.75), 1, new THREE.Color(col(k)).multiplyScalar(0.55)));
     // the pores, coloured and hidden as in Pores (kinds by diameter)
     const byKind = new Map();
@@ -565,7 +569,7 @@ export class Viewer {
     this.mode = 'crystal'; this.split = false;
     this.group.clear(); this.lineMaterials = [];
     const o = { ...this.opts, ...opts };
-    const { meshes, edges } = shapeFaces(shape, fam => surface(colors[fam] || '#cccccc', { side: THREE.DoubleSide, flatShading: true, polygonOffset: true }));
+    const { meshes, edges } = shapeFaces(shape, fam => colors[fam] === null ? null : surface(colors[fam] || '#cccccc', { side: THREE.DoubleSide, flatShading: true, polygonOffset: true }));
     for (const mesh of meshes) { mesh.userData.outline = { color: LOOK.outline, width: o.edgeWidth }; this.group.add(mesh); }
     if (edges.length) this.group.add(this.fatLines(edges.flatMap(p => [p.x, p.y, p.z]), o.edgeWidth));
     if (opts.extra) this.group.add(opts.extra);

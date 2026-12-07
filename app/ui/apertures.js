@@ -75,7 +75,7 @@ export function poreCages() {
 export function apertureOpts() {
   if (!$('apShow').checked || !apData || apData.key !== apKey()) return null;
   return { byKey: apData.byKey, keyOf: apData.keyOf, kinds: apData.kinds, colors: apColors(), opacity: +$('apOp').value, necks: $('apNecks').checked,
-    hidden: [...hiddenKinds], outer: $('apOuter').checked, tilePore: $('apNecks').checked ? apData.tilePore : null,
+    hidden: [...hiddenKinds], outer: $('apOuter').checked, neckColor: $('apNeckColor').value === 'one' ? $('apNeckOne').value : $('apNeckColor').value, tilePore: $('apNecks').checked ? apData.tilePore : null,
     // the pores drawn with the necks keep the Pores colours and visibility
     poreKinds: currentPores()?.kinds || [], poreColors: poreColors(), poreHidden: [...S.poreHidden], poreOpacity: +$('poOp').value };
 }
@@ -126,6 +126,8 @@ $('apShow').onchange = () => update();
 $('apNecks').onchange = () => update();
 $('apOp').oninput = () => redraw();
 $('apOuter').onchange = () => redraw();
+$('apNeckColor').onchange = () => redraw();
+$('apNeckOne').oninput = () => { $('apNeckColor').value = 'one'; redraw(); };
 
 export const apiApertures = async (o = {}) => {
   if (!apertureReady()) throw new Error('needs the tiling found from the open structure: tile() first (with the structure open)');
@@ -133,6 +135,7 @@ export const apiApertures = async (o = {}) => {
   if (o.show != null) $('apShow').checked = !!o.show;
   if (o.necks != null) $('apNecks').checked = !!o.necks;
   if (o.outer != null) $('apOuter').checked = !!o.outer;
+  if (o.neckColor) { if (o.neckColor.startsWith('#')) { $('apNeckColor').value = 'one'; $('apNeckOne').value = o.neckColor; } else $('apNeckColor').value = o.neckColor; }
   if (o.opacity != null) $('apOp').value = o.opacity;
   if (o.colors) S.apColors = APERTURE_COLORS.map((c, i) => o.colors[i] || S.apColors?.[i] || c);
   if (o.hidden) {

@@ -12,6 +12,8 @@ export const ATOM_DEFAULTS = {
   repeat: [1, 1, 1],       // unit cells along a, b, c
   showCell: true,
   elementColors: {},       // overrides, e.g. { Zr: '#00ffcc' }
+  hiddenElements: [],      // elements not drawn (with their bonds)
+  bondColor: null,         // one colour for every bond; null: each half in its atom's colour
   selectionColor: '#ffcc00',
 };
 
@@ -28,7 +30,8 @@ export function buildStructure(st, o, selection = new Set()) {
     M[1][0] * f[0] + M[1][1] * f[1] + M[1][2] * f[2],
     M[2][0] * f[0] + M[2][1] * f[1] + M[2][2] * f[2]);
   const colorOf = el => o.elementColors[el] || element(el).color;
-  const shown = i => o.showHydrogens || st.atoms[i].el !== 'H';
+  const hiddenEl = new Set(o.hiddenElements || []);
+  const shown = i => (o.showHydrogens || st.atoms[i].el !== 'H') && !hiddenEl.has(st.atoms[i].el);
   const wrapF = f => f.map(x => x - Math.floor(x));
   const org = o.origin || [0, 0, 0];
   const reps = [];
@@ -66,7 +69,9 @@ export function buildStructure(st, o, selection = new Set()) {
         if (keep(pj)) halves.push([at(b.j).el, pj, pj.clone().lerp(cart(fj.map((x, d) => x - dv[d])), 0.5)]);   // j's half, towards i
       }
     }
-    for (const [el, list] of groupBy(halves, h => h[0])) group.add(sticks(list.map(h => [h[1], h[2]]), o.bondRadius, material(o, colorOf(el))));
+    // bonds take their atoms' colours (half each), or one colour for all
+    if (o.bondColor) group.add(sticks(halves.map(h => [h[1], h[2]]), o.bondRadius, material(o, o.bondColor)));
+    else for (const [el, list] of groupBy(halves, h => h[0])) group.add(sticks(list.map(h => [h[1], h[2]]), o.bondRadius, material(o, colorOf(el))));
   }
 
   // ---- selection halo

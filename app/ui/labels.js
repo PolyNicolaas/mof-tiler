@@ -62,6 +62,8 @@ export function labelContext(project, view) {
     ctx.axes = cellAxes(v.data.cell, cam);
   } else if (S.mode === 'net' && v.data?.nets) {
     ctx.axes = cellAxes(v.data.nets.crystal.cell, cam);
+    const n = v.data.nets, ref = (n.ideal.name || '').replace(/^.*:\s*/, '');
+    if (v.split) ctx.panels = [[{ t: n.same_graph ? 'From the structure' : 'From the structure (a different graph)' }], [{ t: `Reference: ${ref}${n.same_graph ? '' : ' (reported net)'}` }]];
   } else if (S.mode === 'crystal' && S.viewKind === 'surface' && S.surf?.slab) {
     ctx.legend = { items: [...elementLegend(S.surf.slab.atoms.map(a => a.el)), { color: $('sfCut').value, runs: 'broken bond', shape: 'line' }] };
     ctx.len = perUnit;
@@ -72,12 +74,13 @@ export function labelContext(project, view) {
     // every family on the shape, also tiny facets (shown as < 1%)
     const pct = i => { const p = 100 * S.cry.shape.areaByFamily[i] / tot; return p < 0.5 ? '< 1%' : `${p.toFixed(0)}%`; };
     if (!one) ctx.legend = { items: S.cry.order.filter(i => S.cry.shape.areaByFamily[i] / tot > 1e-5)
-      .map(i => ({ color: colorOf(i), runs: [...familyRuns(S.cry.families[i].label), { t: `  ${pct(i)}` }], shape: 'square' })) };
+      .map(i => ({ color: colorOf(i), runs: [...familyRuns(S.cry.families[i].label), { t: `  ${pct(i)}${S.cry.hidden?.has(i) ? ' (open)' : ''}` }], shape: 'square' })) };
     ctx.axes = cellAxes(S.cry.cell, cam);
     cam.updateMatrixWorld();
     const camPos = cam.position, toward = new THREE_V(0, 0, 1).applyQuaternion(cam.quaternion);
     ctx.faces = [];
     for (const f of S.cry.shape.faces) {
+      if (S.cry.hidden?.has(f.family)) continue;     // open faces: no label (the face behind shows through)
       const c = f.polygon.reduce((a, p) => a.add(p), new THREE_V()).multiplyScalar(1 / f.polygon.length);
       const n = f.normal.clone().normalize();
       const look = cam.ortho ? toward : camPos.clone().sub(c).normalize();

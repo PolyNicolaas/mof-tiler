@@ -197,6 +197,7 @@ The windows between neighbouring cages of a tiling found from the open structure
 | `necks` | boolean |  | false | also loft each window out to the pore of the cages on either side, and draw those pores: the void network |
 | `hidden` | array |  | [] | window kinds not drawn: indices from the result, or ring sizes such as "4-ring"; [] shows all |
 | `colors` | array |  |  | colour per window kind (in the order of the result) |
+| `neckColor` | string |  | "window" | neck colour: as its window ('window'), as its pore ('pore'), or one colour ('#hex') |
 | `outer` | boolean |  | false | with several tiles shown, also the windows on the outside of the cluster, to cages not drawn (one tile alone shows all its windows) |
 | `opacity` | number | 0.1–1 | 0.85 | window opacity, 0.1–1 (necks are at most 0.45) |
 
@@ -264,6 +265,8 @@ How the structure is drawn (Atoms mode, and the atoms inside tiles). Changing ce
 | `atomScale` | number | 0.15–0.8 | 0.35 | ball size, a fraction of each atom's radius |
 | `bondRadius` | number | 0.05–0.4 | 0.16 | bond thickness (Å) |
 | `colors` | object |  |  | element colours, e.g. {'Cu': '#2f6fd6'}; null restores an element's default |
+| `hiddenElements` | array |  | [] | elements not drawn, with their bonds, e.g. ['O']; [] shows all (hydrogens also follow hydrogens) |
+| `bondColor` | string |  | null | one colour for all bonds ('#hex'); null: each half in its atom's colour |
 
 *Returns:* state()
 
@@ -343,6 +346,7 @@ The predicted crystal shape (opens Crystal mode), from the open structure's atom
 | `rates` | object |  |  | relative growth rate per face family, e.g. {'{111}': 0.5} (slower grows larger) |
 | `oneColor` | string\|boolean |  |  | one colour for all faces ('#hex'), or false for a colour per family |
 | `colors` | object |  |  | colour per face family, e.g. {'{111}': '#e07a1f'} |
+| `hidden` | array |  | [] | face families left open (outline only), e.g. ['{100}'], to see the others behind; [] fills all |
 
 *Returns:* {source, from, families: [{label, hkl, d, rate, surfacePercent}]}
 
@@ -598,14 +602,18 @@ The crystal growing from a nucleus, through cages and cells, to its predicted sh
 ### methods
 
 ```
-methods()
+methods({options})
 ```
 
-A methods paragraph describing how the current view was made, for a paper or SI.
+A methods paragraph describing how the current view was made, for a paper or SI; with all, the whole set.
+
+| Option | Type | Values | Default | Meaning |
+|---|---|---|---|---|
+| `all` | boolean |  | false | one paragraph for each part open (structure and pores, tiling and windows, crystal and surface), each as it is set up, not only the view on screen |
 
 *Returns:* text
 
-*Step:* `["methods"]`
+*Step:* `["methods",{"all":true}]`
 
 ### project.save
 

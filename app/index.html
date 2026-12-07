@@ -145,6 +145,8 @@
 
       <div class="page" data-page="colors">
         <section class="card"><h3>Element colours <span>Jmol</span></h3><div id="els" class="els"></div>
+          <label class="check"><input type="checkbox" id="bondOne"> One colour for all bonds <input id="bondColor" type="color" value="#9aa0a6" style="width:28px;height:18px;padding:0;border:0"></label>
+          <div class="hint">Untick an element to hide it (and its bonds). Bonds otherwise take their atoms' colours, half each.</div>
           <button class="btn mini" id="resetColors">Reset to Jmol colours</button></section>
       </div>
 
@@ -216,6 +218,7 @@
         <section class="card"><h3>Apertures</h3>
           <label class="check"><input id="apShow" type="checkbox" disabled> Show the windows between cages</label>
           <label class="check"><input id="apNecks" type="checkbox"> Necks: join each cage's pore through its windows</label>
+          <label class="field"><span>Neck colour</span><span class="row"><select id="apNeckColor"><option value="window">as its window</option><option value="pore">as its pore</option><option value="one">one colour</option></select><input id="apNeckOne" type="color" value="#8899aa" style="width:28px"></span></label>
           <label class="check"><input id="apOuter" type="checkbox"> Also the outer windows of a cluster (to cages not drawn)</label>
           <label class="field"><span>Opacity</span><input id="apOp" type="range" min="0.1" max="1" step="0.05" value="0.85"></label>
           <div class="hint" id="apHint">Needs the tiling found from the open structure (Tiles → Find the natural tiling).</div>

@@ -155,8 +155,8 @@ Open every picture (or a frame of a video) with your image viewer before you rep
   PNG or save the PDF again in Illustrator or Inkscape;
 - locked views keep one scale for the whole series, so they do not shrink the drawing to make
   room for the legend: place it (`labels({"legendPos": "bl"})`) where the drawing leaves space;
-- `methods()` describes the view on screen: call it for each kind of picture and join the
-  paragraphs (it says what is drawn, so call it after setting up each picture);
+- `methods()` describes the view on screen; `methods({"all": true})` gives one paragraph per
+  part open (structure and pores, tiling and windows, crystal), each as last set up;
 - tiles with the framework inside: `tiles()` frames the drawing again when what is shown
   changes; if atoms still touch the edge, `view({"fit": true})`. Faces bow outwards by default
   (`bulge` 0.2): for strictly flat faces, `tiles({"bulge": 0})`.

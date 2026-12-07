@@ -60,10 +60,13 @@ export function shapeFaces(shape, material) {
         edges.push(a, b);
       }
     }
+    // a family without a material is left open: only its outline is drawn
+    const mat = material(fam);
+    if (!mat) continue;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.computeVertexNormals();
-    const mesh = new THREE.Mesh(g, material(fam));
+    const mesh = new THREE.Mesh(g, mat);
     mesh.userData.polys = faces.map(f => ({ pts: f.polygon.map(p => p.clone()), n: f.normal.clone().normalize() }));
     meshes.push(mesh);
   }

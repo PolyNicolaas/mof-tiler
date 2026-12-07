@@ -1,6 +1,6 @@
 // window.mofTilerAPI: every picture step as a call for agents and scripts (reference: docs/API.md).
 import { LOOK, setLook } from '../look.js';
-import { apiPores, draw, loadCifText, suggestedCleanup } from './atoms.js';
+import { apiPores, atomOpts, draw, loadCifText, suggestedCleanup } from './atoms.js';
 import { $, S, fileOut, idle, nextFrame, v } from './core.js';
 import { apiApertures, poreCages } from './apertures.js';
 import { apiCages, drawCrystal, drawSurface, growthVideoFile, openSurface, setCrystalModel } from './crystal.js';
@@ -103,12 +103,26 @@ window.mofTilerAPI = {
       // element colours: {Cu: '#hex'}; null puts an element back to its default
       for (const [el, c] of Object.entries(o.colors)) { if (c == null) delete S.elementColors[el]; else S.elementColors[el] = c; }
     }
-    draw('keep'); await idle(); return this.state();
+    const present = new Set(S.st.atoms.map(a => a.el));
+    if (o.hiddenElements) {
+      const bad = o.hiddenElements.filter(el => !present.has(el));
+      if (bad.length) throw new Error(`no element ${bad.join(', ')} in this structure; it has ${[...present].sort().join(', ')}`);
+      S.hiddenElements = new Set(o.hiddenElements);
+    }
+    if (o.bondColor !== undefined) { $('bondOne').checked = !!o.bondColor; if (o.bondColor) $('bondColor').value = o.bondColor; }
+    if (S.mode === 'tiles' && v.data) { v.atomOpts = { ...(v.atomOpts || {}), ...atomOpts() }; v.build(false); } else draw('keep');
+    await idle(); return this.state();
   },
   async crystal(o = {}) {
     if (S.mode !== 'crystal') await this.mode('crystal');
     if (o.model) { document.querySelector(`input[name=cryModel][value=${o.model}]`).checked = true; setCrystalModel(); $('families').dataset.key = ''; }
     if (o.oneColor != null) { $('cryOneColor').checked = !!o.oneColor; if (o.oneColor) $('cryColor').value = o.oneColor; }
+    if (o.hidden) {
+      const idx = o.hidden.map(lab => [lab, S.cry.families.findIndex(f => f.label === lab || f.hkl.join('') === String(lab))]);
+      const bad = idx.filter(([, i]) => i < 0).map(([l]) => l);
+      if (bad.length) throw new Error(`no face family ${bad.join(', ')}; this crystal has ${S.cry.families.map(f => f.label).join(', ')}`);
+      S.cry.hidden = new Set(idx.map(([, i]) => i));
+    }
     for (const [lab, c] of Object.entries(o.colors || {})) {
       const i = S.cry.families.findIndex(f => f.label === lab || f.hkl.join('') === lab);
       if (i < 0) throw new Error(`no face family ${lab}; this crystal has ${S.cry.families.map(f => f.label).join(', ')}`);
@@ -159,7 +173,7 @@ window.mofTilerAPI = {
   },
   async model(fmt = 'stl', o = {}) { await idle(); return fileOut(await modelFile(fmt, o)); },
   async picture(fmt = 'png', o = {}) { await idle(); return fileOut(await viewFile(fmt, { ...o, auto: true })); },
-  methods: () => methodsText(),
+  methods: (o = {}) => methodsText(o),
   project: apiProject, video: apiVideo, growthVideo: async (o = {}) => { if (S.mode !== 'crystal') await window.mofTilerAPI.mode('crystal'); await idle(); return fileOut(await growthVideoFile(o)); },
   see: apiSee, section: apiSection, cagesCrystal: apiCages, pores: async (o = {}) => { const r = await apiPores(o); const c = poreCages(); return c ? r.map(k => ({ ...k, cage: c[k.i] })) : r; }, apertures: apiApertures,
 };

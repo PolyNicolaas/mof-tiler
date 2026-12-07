@@ -6,7 +6,8 @@ import { shownApertures } from './apertures.js';
 // ------------------------------------------------------------ methods text for the supporting information
 // A draft methods paragraph for the supporting information, describing the current view.
 // References are named briefly; full entries are in docs/REFERENCES.md.
-export function methodsText() {
+export function methodsText({ all = false } = {}) {
+  if (all) return allText();
   const proj = v.camera.ortho ? 'an orthographic projection' : 'a perspective projection';
   const tool = 'mof-tiler (https://github.com/PolyNicolaas/mof-tiler)';
   if (S.mode === 'tiles' && v.data) {
@@ -16,7 +17,7 @@ export function methodsText() {
     return `The underlying net of ${v.data.name}${net && !/unknown|^UNKNOWN/i.test(net) ? `, ${net} (RCSR symbol; O'Keeffe et al., 2008),` : ''} was identified with CrystalNets.jl (Zoubritzky and Coudert, 2022) and its natural tiling ` +
       `(Blatov, Delgado-Friedrichs, O'Keeffe and Proserpio, 2007) was computed with ${tool}. The tiling has the signature ${v.data.signature} ` +
       `and the tile types ${types}. ${v.opts.shrink < 0.995 ? `Tiles are drawn shrunk to ${Math.round(v.opts.shrink * 100)}% about their centres` : 'Tiles are drawn full size'}` +
-      `${v.opts.showAtoms && S.st ? `${v.opts.tileOpacity < 1 ? ', see-through,' : ''} with the framework atoms inside them` : ''}, with ${proj}.` + poresSentence(v.opts.showAtoms) + aperturesSentence();
+      `${v.opts.showAtoms && S.st ? `${v.opts.tileOpacity < 1 ? ', see-through,' : ''} with the framework atoms inside them` : ''}, with ${proj}.` + poresSentence(v.opts.showAtoms) + aperturesSentence() + cageCrystalSentence() + sectionSentence();
   }
   if (S.mode === 'crystal' && S.viewKind === 'surface' && S.surf?.slab) {
     const f = S.cry.families[S.surf.fam], t = S.surf.terms[S.surf.termIndex];
@@ -36,11 +37,33 @@ export function methodsText() {
   if (S.mode === 'net' && v.data?.nets) return `The underlying net of ${v.data.name} was identified with CrystalNets.jl (Zoubritzky and Coudert, 2022) and drawn with ${tool} next to its reference embedding, with ${proj}.`;
   if (S.mode === 'atoms' && S.st) {
     const pores = poresSentence(true);
-    return `The structure of ${S.st.name} is drawn with ${tool} from its CIF${S.st.history?.length ? ` after ${S.st.history.length} recorded clean-up edits (listed in the exported CIF)` : ''}, with ${proj}.${pores}`;
+    return `The structure of ${S.st.name} is drawn with ${tool} from its CIF${S.st.history?.length ? ` after ${S.st.history.length} recorded clean-up edits (listed in the exported CIF)` : ''}, with ${proj}.${pores}${sectionSentence()}`;
   }
   return '';
 }
 
+// one paragraph per part of the work open now: the structure, its tiling, its crystal
+// (each as it is set up, whichever mode is on screen)
+function allText() {
+  const was = S.mode, out = [];
+  const one = m => { S.mode = m; const t = methodsText(); if (t && !out.includes(t)) out.push(t); };
+  try {
+    if (S.st) one('atoms');
+    if (v.data) one('tiles');
+    if (S.cry?.shape) { const vk = S.viewKind; S.viewKind = 'shape'; one('crystal'); S.viewKind = vk; if (S.surf?.slab) one('crystal'); }
+  } finally { S.mode = was; }
+  return out.join('\n\n');
+}
+// a crystal built from cages (Tiles mode with a crystal shape as the clip)
+function cageCrystalSentence() {
+  if (!v.opts.clipShape) return '';
+  return ` The tiles shown are those whose centres lie inside the predicted crystal shape${S.cry ? ` of ${S.cry.name}` : ''}, scaled to the tiling${v.opts.cutFront ? ', cut open in front of the centre to show the inside' : ''}.`;
+}
+// a cutaway
+function sectionSentence() {
+  if (!v.section) return '';
+  return ' Atoms, pores and tiles in front of a cutting plane are removed to show one layer.';
+}
 // the apertures sentence, when windows are drawn
 function aperturesSentence() {
   const a = shownApertures();

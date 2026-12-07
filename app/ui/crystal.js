@@ -93,7 +93,7 @@ export function drawCrystal(resetCamera = false) {
   S.viewKind = 'shape';
   S.cry.shape = crystalShape();
   const one = $('cryOneColor').checked;
-  const colors = S.cry.families.map((_, i) => (one ? $('cryColor').value : S.cry.colors[i]));
+  const colors = S.cry.families.map((_, i) => (S.cry.hidden?.has(i) ? null : one ? $('cryColor').value : S.cry.colors[i]));
   v.showCrystal(S.cry.shape, colors, { edgeWidth: +$('cryEdge').value, view: S.cry.view }, resetCamera);
   renderFamilies();
   $('chip').hidden = false;
@@ -111,10 +111,11 @@ function renderFamilies() {
     for (const i of list) {
       const f = S.cry.families[i];
       const row = document.createElement('div'); row.className = 'fam'; row.dataset.i = i;
-      row.innerHTML = `<input type="color" value="${S.cry.colors[i]}"><span class="lab" title="${f.members.length} faces; effective spacing d = ${f.d.toFixed(2)} Å${f.n > 1 ? ` (reflection ${f.hkl.map(x => f.n * x).join(' ')}: the space group thins the planes ${f.n}-fold)` : ''}">${f.label} <span class="hint">×${f.members.length}</span></span>` +
+      row.innerHTML = `<input type="checkbox" title="fill these faces (untick: outline only)" ${S.cry.hidden?.has(i) ? '' : 'checked'}><input type="color" value="${S.cry.colors[i]}"><span class="lab" title="${f.members.length} faces; effective spacing d = ${f.d.toFixed(2)} Å${f.n > 1 ? ` (reflection ${f.hkl.map(x => f.n * x).join(' ')}: the space group thins the planes ${f.n}-fold)` : ''}">${f.label} <span class="hint">×${f.members.length}</span></span>` +
         `<input type="range" min="-1" max="1" step="0.02" value="${Math.log10(S.cry.mult[i])}" title="Relative growth rate"><span class="pct"></span>` +
         `<button class="btn mini sfbtn" title="Show the atoms at this face">⊥</button>`;
-      const [col, rate] = row.querySelectorAll('input');
+      const [fill, col, rate] = row.querySelectorAll('input');
+      fill.onchange = () => { S.cry.hidden = S.cry.hidden || new Set(); if (fill.checked) S.cry.hidden.delete(i); else S.cry.hidden.add(i); drawCrystal(); };
       row.querySelector('.sfbtn').onclick = () => openSurface(i);
       col.oninput = () => { S.cry.colors[i] = col.value; drawCrystal(); };
       rate.oninput = () => { S.cry.mult[i] = Math.pow(10, +rate.value); drawCrystal(); };
