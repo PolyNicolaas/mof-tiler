@@ -358,11 +358,14 @@
           <label class="field"><span>Final size</span><select id="grEnd"><option value="1000">100 nm</option><option value="10000">1 µm</option><option value="100000" selected>10 µm</option><option value="1000000">100 µm</option></select></label>
           <div class="hint">Every face starts at the same distance and moves out at its rate (Faces panel). The view zooms out as the crystal grows: cages of the tiling, then unit cells, then the faceted crystal.</div>
         </section>
-        <section class="card"><h3>Change rates part-way</h3>
-          <label class="check"><input type="checkbox" id="grChange"> e.g. a modulator added during the synthesis</label>
-          <label class="field"><span>From size (nm)</span><input id="grAt" type="number" min="1" value="300"></label>
-          <label class="field"><span>Face family</span><select id="grFam"></select></label>
-          <label class="field"><span>New rate <span id="grMultV" class="hint">×0.50</span></span><input id="grMult" type="range" min="-1" max="1" step="0.02" value="-0.3"></label>
+        <section class="card"><h3>Rates during growth</h3>
+          <label class="field"><span>The rates</span><select id="grMode">
+            <option value="constant">stay as in Faces</option>
+            <option value="gradual">change gradually, start → end</option>
+            <option value="sudden">change at a size</option></select></label>
+          <label class="field" id="grAtRow"><span>At size (nm)</span><input id="grAt" type="number" min="1" value="300"></label>
+          <div id="grRates" class="grrates"></div>
+          <div class="hint" id="grRatesHint">Each family's rate at the nucleus (start) and at the final size (end), relative to the model; the start values come from Faces. Gradually: the same change for every tenfold growth. Double-click a slider to reset it.</div>
         </section>
         <section class="card"><h3>Video</h3>
           <label class="field"><span>Camera orbit (degrees)</span><input id="grOrbit" type="number" min="0" max="1080" step="15" value="0"></label>

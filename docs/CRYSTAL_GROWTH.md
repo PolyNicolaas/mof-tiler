@@ -28,8 +28,14 @@ the crystal growing from a nucleus to microns.
    n.x <= r_i for all faces; computed through the convex hull of the dual points n/r_i.
    The panel reports each family's share of the surface.
 5. **Growth.** All faces start at the same distance from the centre (a nucleus about one
-   cell across) and move out at their rates; fast faces shrink and vanish. Rates can be
-   changed at a given size (a modulator added part-way). The video zooms out on a log
+   cell across) and move out at their rates; fast faces shrink and vanish. In **Grow →
+   Rates during growth** each family has a rate at the nucleus (start, from Faces) and one
+   at the final size (end). They change either **gradually** (geometrically with the
+   crystal's size: the same factor for every tenfold growth, as a modulator or capping agent
+   that builds up) or **at a size** (a modulator added part-way). The faces' distances are
+   integrated in steps of about 1% of the size, so a face that slows can come back after it
+   has vanished. Scripts: `growthVideo({"rates": {"{111}": [1, 0.3]}, "rateChange":
+   "gradual"})`. The video zooms out on a log
    scale with a scale bar, showing the cages of the natural tiling (small sizes), the
    unit cells (up to ~40 cells across), then the faceted crystal.
 

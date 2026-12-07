@@ -153,7 +153,8 @@ You set the length and size (720p up to 4K, or square). The labels turn with the
 file is an MP4 of exactly the set length, ready for PowerPoint or Keynote. **Preview** plays
 it in the window first. For a cut-away cluster, untick **Tiles → Cluster → Cut away the front
 half**, or you will see its open side as it turns. Growth videos are separate (**Crystal →
-Grow**).
+Grow**): there each face family can also change its rate from the start of the growth to the
+end, gradually or at a chosen size (**Rates during growth**).
 
 ## 6. Depth: fog, ambient occlusion, shadows (Look → Depth)
 

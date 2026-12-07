@@ -309,13 +309,18 @@ async function growthFrameImage(k, width, height, canvas = null) {
   const w = info.weights;
   const what = w.cages > 0.5 ? 'cages of the natural tiling' : w.cells > 0.5 ? 'unit cells' : 'crystal faces';
   g.fillText(`size ${formatLength(info.size)} · ${what}`, 60 * u, 122 * u);
-  const ch = S.growth.o.change;
-  if (ch) {
-    // name the rate change once the crystal has reached that size
-    const changed = S.cry.families.map((f, i) => [f, ch.mult[i] / S.cry.mult[i]]).filter(([, r]) => Math.abs(r - 1) > 1e-6);
-    const text = `rates changed at ${formatLength(ch.atSize)}: ` + changed.map(([f, r]) => `${f.label} ×${+r.toPrecision(2)}`).join(', ');
-    const fade = Math.min(1, Math.max(0, (Math.log10(info.size / ch.atSize)) / 0.08));
-    if (fade > 0) { g.globalAlpha = fade; g.fillText(text, 60 * u, 160 * u); g.globalAlpha = 1; }
+  const sch = S.growth.schedule;
+  if (sch) {
+    // name the rates that change: all along when gradual, from the size it happens when sudden
+    const changed = S.cry.families.map((f, i) => [f, sch.start[i], sch.end[i]]).filter(([, a, b]) => Math.abs(b / a - 1) > 1e-6);
+    const r = x => '×' + +x.toPrecision(2);
+    if (changed.length && sch.mode === 'gradual') {
+      g.fillText('rates ' + changed.map(([f, a, b]) => `${f.label} ${r(a)} → ${r(b)}`).join(', '), 60 * u, 160 * u);
+    } else if (changed.length) {
+      const text = `rates changed at ${formatLength(sch.atSize)}: ` + changed.map(([f, a, b]) => `${f.label} ×${+(b / a).toPrecision(2)}`).join(', ');
+      const fade = Math.min(1, Math.max(0, (Math.log10(info.size / sch.atSize)) / 0.08));
+      if (fade > 0) { g.globalAlpha = fade; g.fillText(text, 60 * u, 160 * u); g.globalAlpha = 1; }
+    }
   }
   return { url: canvas ? null : c.toDataURL('image/png'), info };
 }
@@ -324,37 +329,58 @@ window.mofTilerGrowth = {
   // from that size on, e.g. a modulator added part-way through the synthesis
   make: o => {
     o = { ...o };
-    if (o.changeAt && o.changeRates) {
-      const mult = [...S.cry.mult];
-      for (const [lab, m] of Object.entries(o.changeRates)) {
-        const i = S.cry.families.findIndex(f => f.label === lab || f.hkl.join('') === lab);
-        if (i >= 0) mult[i] = m;
-      }
-      o.change = { atSize: o.changeAt, mult };
-    }
-    delete o.changeAt; delete o.changeRates;
+    if (!o.schedule) { const sch = scheduleFromApi(o); if (sch) o.schedule = sch; }
+    for (const k of ['changeAt', 'changeRates', 'rates', 'rateChange']) delete o[k];
     const gr = makeGrowth(o); return { frames: gr.frames, a: gr.a };
   },
   frame: async (k, w, h) => (await growthFrameImage(k, w, h)).url,
 };
+// the rate schedule set in Grow: start and end multipliers per family (start from Faces)
+let grSched = null;     // { key, start: [...], end: [...] }
+function schedFor() {
+  if (!S.cry) return null;
+  if (!grSched || grSched.key !== S.cry.key || grSched.start.length !== S.cry.families.length)
+    grSched = { key: S.cry.key, start: [...S.cry.mult], end: [...S.cry.mult], touched: new Set() };
+  // start values follow Faces until changed here
+  S.cry.mult.forEach((m, i) => { if (!grSched.touched.has('s' + i)) grSched.start[i] = m; if (!grSched.touched.has('e' + i)) grSched.end[i] = grSched.start[i]; });
+  return grSched;
+}
 function growthOptions() {
   const [w, h] = $('grRes').value.split('x').map(Number);
   const o = { startCells: +$('grStart').value, endSize: +$('grEnd').value, seconds: +$('grSec').value, fps: 30,
     orbit: +$('grOrbit').value, bob: +$('grBob').value };
-  if ($('grChange').checked && $('grFam').value !== '') {
-    o.changeAt = +$('grAt').value * 10;
-    o.changeRates = { [S.cry.families[+$('grFam').value].label]: Math.pow(10, +$('grMult').value) * S.cry.mult[+$('grFam').value] };
-  }
+  const mode = $('grMode').value, sc = schedFor();
+  if (mode !== 'constant' && sc) o.schedule = { mode, atSize: +$('grAt').value * 10, start: [...sc.start], end: [...sc.end] };
   return { o, w, h };
 }
 export function fillGrowFamilies() {
   if (!S.cry) return;
-  const sel = $('grFam'), cur = sel.value;
-  sel.innerHTML = '';
-  for (const i of S.cry.order.slice(0, 12)) sel.add(new Option(S.cry.families[i].label, i));
-  if (cur) sel.value = cur;
+  const sc = schedFor(), box = $('grRates'), mode = $('grMode').value;
+  $('grAtRow').hidden = mode !== 'sudden';
+  box.hidden = $('grRatesHint').hidden = mode === 'constant';
+  const fmt = m => '×' + (m >= 10 ? m.toFixed(0) : m >= 1 ? m.toFixed(2) : m.toPrecision(2));
+  box.innerHTML = '<span class="h">family</span><span class="h">start</span><span class="h">end</span>' + S.cry.order.slice(0, 10).map(i =>
+    `<span>${S.cry.families[i].label}</span>` +
+    ['s', 'e'].map(k => `<span><input type="range" min="-1" max="1" step="0.02" data-k="${k}${i}" value="${Math.log10((k === 's' ? sc.start : sc.end)[i])}"><span class="v">${fmt((k === 's' ? sc.start : sc.end)[i])}</span></span>`).join('')).join('');
+  box.querySelectorAll('input[type=range]').forEach(el => {
+    const k = el.dataset.k, i = +k.slice(1), arr = k[0] === 's' ? sc.start : sc.end;
+    el.oninput = () => { arr[i] = Math.pow(10, +el.value); sc.touched.add(k); el.nextElementSibling.textContent = fmt(arr[i]); };
+    el.ondblclick = () => { sc.touched.delete(k); arr[i] = k[0] === 's' ? S.cry.mult[i] : sc.start[i]; el.value = Math.log10(arr[i]); el.nextElementSibling.textContent = fmt(arr[i]); };
+  });
 }
-$('grMult').oninput = () => ($('grMultV').textContent = '×' + Math.pow(10, +$('grMult').value).toFixed(2));
+$('grMode').onchange = () => fillGrowFamilies();
+// scripts: growthVideo({rates: {'{111}': [start, end]}, rateChange: 'gradual' | 'sudden', changeAt})
+export function scheduleFromApi(o) {
+  if (!o.rates && !o.changeRates) return null;
+  const start = [...S.cry.mult], end = [...S.cry.mult];
+  const idx = lab => { const i = S.cry.families.findIndex(f => f.label === lab || f.hkl.join('') === String(lab).replace(/[{}()\s]/g, ''));
+    if (i < 0) throw new Error(`growthVideo(): no face family ${lab}; this crystal has ${S.cry.families.map(f => f.label).join(', ')}`); return i; };
+  for (const [lab, r] of Object.entries(o.rates || {})) { const i = idx(lab); const [a, b] = Array.isArray(r) ? r : [r, r]; start[i] = a; end[i] = b; }
+  for (const [lab, m] of Object.entries(o.changeRates || {})) end[idx(lab)] = m;     // older form: new rates from changeAt
+  const mode = o.rateChange || (o.changeAt != null ? 'sudden' : 'gradual');
+  if (mode === 'sudden' && o.changeAt == null) throw new Error('growthVideo(): rateChange "sudden" needs changeAt (Å)');
+  return { mode, atSize: o.changeAt, start, end };
+}
 // Frames drawn one by one into an H.264 MP4 of exactly n / fps seconds (WebCodecs + mp4-muxer).
 // frame(k) -> a canvas of w x h; progress(k); stop() -> true to stop early.
 export async function encodeMP4(n, fps, w, h, frame, progress = () => {}, stop = () => false) {

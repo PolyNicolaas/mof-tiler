@@ -244,3 +244,10 @@ output.val { margin-left: 6px; color: var(--muted); font: 500 calc(11px * var(--
    cover the toolbar below it */
 #view { overflow: hidden; }
 #view canvas { display: block; width: 100% !important; height: 100% !important; }
+
+/* growth rates: a family per row, start and end sliders */
+.grrates { display: grid; grid-template-columns: auto 1fr 1fr; gap: 4px 8px; align-items: center; font-size: calc(12.5px * var(--text)); }
+.grrates .h { color: var(--muted); font-size: calc(11px * var(--text)); }
+.grrates > span:not(.h) { display: flex; align-items: center; gap: 4px; }
+.grrates input[type=range] { flex: 1; min-width: 0; }
+.grrates .v { font: 500 calc(10.5px * var(--text))/1 var(--font-mono); color: var(--muted); }

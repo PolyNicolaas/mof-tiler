@@ -572,7 +572,7 @@ A turntable video of the current view. Slow without a GPU (as in headless Chrome
 growthVideo({options})        // async
 ```
 
-The crystal growing from a nucleus, through cages and cells, to its predicted shape (Crystal mode). Slow: minutes.
+The crystal growing from a nucleus, through cages and cells, to its shape (Crystal mode). Each face family grows at its rate, which may change over the growth (rates). Slow: minutes.
 
 *Needs:* crystal open.
 
@@ -586,8 +586,10 @@ The crystal growing from a nucleus, through cages and cells, to its predicted sh
 | `endSize` | number |  | 100000 | final size, Å |
 | `orbit` | number |  | 0 | degrees the camera turns over the video |
 | `bob` | number |  | 0 | degrees of up-and-down sweep |
-| `changeAt` | number |  |  | size (Å) at which the rates change |
-| `changeRates` | object |  |  | new rates from changeAt on, e.g. {'{111}': 2} |
+| `rates` | object |  |  | rate per face family over the growth, relative to the model: [start, end] or one value, e.g. {'{111}': [1, 0.3], '{100}': 2}; families left out keep the Faces rates |
+| `rateChange` | string | "gradual", "sudden" | "gradual" | how the rates go from start to end: 'gradual' (the same change for every tenfold growth) or 'sudden' (at changeAt) |
+| `changeAt` | number |  |  | with rateChange 'sudden': the size (Å) at which the rates change |
+| `changeRates` | object |  |  | older form: new rates from changeAt on, e.g. {'{111}': 2} |
 | `cagesUpTo` | number |  | 2.5 | cages shown up to this many cells across |
 | `cellsUpTo` | number |  | 40 | cell blocks up to this many cells across |
 | `fade` | number |  | 0.25 | cross-fade width, decades of size |

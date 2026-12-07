@@ -1,10 +1,13 @@
 // A crystal growing from a nucleus, shown across length scales.
 //
 // Kinetics: every face starts at the same distance h0 from the centre (a near-spherical
-// nucleus about one cell across) and moves out at its own rate: h_i(t) = h0 + r_i t.
-// Fast faces shrink and vanish; the shape tends to the kinetic Wulff shape of the rates.
-// Rates may change at a given size (e.g. a modulator added part-way): from then on the
-// faces move at the new rates.
+// nucleus about one cell across) and moves out at its own rate: dh_i/dt = r_i. Fast faces
+// shrink and vanish; the shape tends to the kinetic Wulff shape of the rates.
+// The rates may follow a schedule over the growth (o.schedule): each family has a rate at the
+// start and one at the end, and changes between them either gradually (geometrically, with
+// the logarithm of the crystal's size: the same change per tenfold growth) or all at once at
+// a given size (a modulator added part-way). The faces' distances are integrated in small
+// steps of size, kept in a table, and looked up for each frame.
 //
 // Display: the camera zooms out as the crystal grows (log of size against time), with a
 // scale bar. Three representations, cross-faded:
@@ -25,6 +28,7 @@ export const GROWTH_DEFAULTS = {
   cellsUpTo: 40,          // unit-cell blocks up to this many cells across
   fade: 0.25,             // cross-fade width, in decades of size
   change: null,           // { atSize: Angstrom, mult: [...] }: new rate multipliers from that size on
+  schedule: null,         // { start: [mult], end: [mult], mode: 'gradual' | 'sudden', atSize: Angstrom }
   view: [1, 0.8, 1.6],    // Cartesian view direction (at the start)
   orbit: 0,               // degrees the camera turns round the crystal over the video
   bob: 0,                 // degrees of up-and-down sweep (one cycle over the video)
@@ -44,31 +48,61 @@ export class Growth {
     const a = Math.max(...cry.cell.map(r => Math.hypot(...r)));
     this.a = a;
     this.h0 = this.o.startCells * a / 2;
-    this.rates1 = cry.base.map((b, i) => b * cry.mult[i]);
-    this.rates2 = this.o.change ? cry.base.map((b, i) => b * this.o.change.mult[i]) : null;
+    // the rate schedule (multipliers of the model's rates, per family)
+    const sch = this.o.schedule || (this.o.change ? { start: cry.mult, end: this.o.change.mult, mode: 'sudden', atSize: this.o.change.atSize } : null);
+    this.schedule = sch;
     this.normals = cry.families.map(f => f.members.map(h => planeNormal(h, cry.cell)));
     this.frames = Math.round(this.o.seconds * this.o.fps);
-    this.tChange = this.o.change ? this.timeForSize(this.o.change.atSize, true) : Infinity;
+    this.buildPath();
   }
 
-  // face distances at time t (piecewise linear if rates change)
+  // rates at a crystal size (Angstrom)
+  ratesAt(L) {
+    const base = this.cry.base, sch = this.schedule;
+    if (!sch) return base.map((b, i) => b * this.cry.mult[i]);
+    if (sch.mode === 'sudden') return base.map((b, i) => b * (L < sch.atSize ? sch.start[i] : sch.end[i]));
+    const L0 = this.o.startCells * this.a, L1 = this.o.endSize;
+    const u = Math.min(1, Math.max(0, Math.log(L / L0) / Math.log(L1 / L0)));
+    return base.map((b, i) => b * Math.pow(sch.start[i], 1 - u) * Math.pow(sch.end[i], u));
+  }
+  sizeOfDistances(d) { return 2 * Math.max(...wulffShape(this.cry.families, this.cry.cell, d).vertices.map(v => v.length())); }
+  // the growth as a table: time, face distances and size, in steps of about 1% of the size
+  buildPath() {
+    const n = this.cry.families.length, Lend = this.o.endSize * 1.02;
+    let t = 0, h = Array(n).fill(this.h0), L = this.sizeOfDistances(h);
+    const path = [{ t, h: [...h], L }];
+    for (let k = 0; k < 20000 && L < Lend; k++) {
+      const r = this.ratesAt(L), rmax = Math.max(...r);
+      let dt = 0.01 * L / (2 * rmax);
+      // a sudden change lands exactly at its size: do not step across it
+      const sch = this.schedule;
+      if (sch && sch.mode === 'sudden' && L < sch.atSize) dt = Math.min(dt, Math.max(1e-9, (sch.atSize - L) / (2 * rmax)));
+      t += dt; h = h.map((x, i) => x + r[i] * dt); L = this.sizeOfDistances(h);
+      path.push({ t, h: [...h], L });
+    }
+    this.path = path;
+  }
+  // face distances at time t (from the table, interpolated)
   distances(t) {
-    const { h0, rates1, rates2, tChange } = this;
-    if (!rates2 || t <= tChange) return rates1.map(r => h0 + r * t);
-    return rates1.map((r, i) => h0 + r * tChange + rates2[i] * (t - tChange));
+    const P = this.path;
+    if (t <= 0) return [...P[0].h];
+    let lo = 0, hi = P.length - 1;
+    if (t >= P[hi].t) return [...P[hi].h];
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (P[m].t <= t) lo = m; else hi = m; }
+    const f = (t - P[lo].t) / (P[hi].t - P[lo].t);
+    return P[lo].h.map((x, i) => x + f * (P[hi].h[i] - x));
   }
   shapeAt(t) { return wulffShape(this.cry.families, this.cry.cell, this.distances(t)); }
   sizeOf(shape) { return 2 * Math.max(...shape.vertices.map(v => v.length())); }
-  // time at which the crystal reaches a size (largest diameter), by bisection
-  timeForSize(L, firstPhase = false) {
-    const f = t => {
-      const d = firstPhase ? this.rates1.map(r => this.h0 + r * t) : this.distances(t);
-      return 2 * Math.max(...wulffShape(this.cry.families, this.cry.cell, d).vertices.map(v => v.length()));
-    };
-    let lo = 0, hi = 1;
-    while (f(hi) < L) hi *= 2;
-    for (let k = 0; k < 50; k++) { const m = (lo + hi) / 2; if (f(m) < L) lo = m; else hi = m; }
-    return hi;
+  // time at which the crystal reaches a size (largest diameter)
+  timeForSize(L) {
+    const P = this.path;
+    if (L <= P[0].L) return 0;
+    let lo = 0, hi = P.length - 1;
+    if (L >= P[hi].L) return P[hi].t;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (P[m].L <= L) lo = m; else hi = m; }
+    const f = (L - P[lo].L) / (P[hi].L - P[lo].L);
+    return P[lo].t + f * (P[hi].t - P[lo].t);
   }
   // frame k -> target size (log spaced from the nucleus to the end size)
   sizeAt(k) {
