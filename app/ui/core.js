@@ -35,18 +35,49 @@ export const download = (data, name, type) => {
 };
 // ------------------------------------------------------------ working indicator and the background worker
 let busyStart = 0, busyTimer = null;
+// The working badge: what is happening, a bar, the time so far and, when the fraction done is
+// known, about how long is left. The same lines go to the console as "[mof-tiler] …", so the
+// headless driver can show them (tools/mof_tiler.py prints them every few seconds).
+let busyFrac = null, busyStepStart = 0, lastLog = 0;
+const fmtTime = s => (s < 90 ? `${Math.round(s)} s` : `${Math.round(s / 60)} min`);
+function showTime() {
+  const t = (performance.now() - busyStart) / 1000;
+  const st = (performance.now() - busyStepStart) / 1000;
+  // time left from the rate since this stage started (after a few percent, so it settles)
+  const left = busyFrac > 0.03 && busyFrac < 1 ? ` · about ${fmtTime(st / busyFrac * (1 - busyFrac))} left` : '';
+  $('busyTime').textContent = `${fmtTime(t)}${left}`;
+  return left;
+}
+function logProgress(force = false) {
+  const now = performance.now();
+  if (!force && now - lastLog < 1000) return;
+  lastLog = now;
+  const left = showTime();
+  console.info(`[mof-tiler] ${$('busyMsg').textContent}${busyFrac != null ? ` (${Math.round(busyFrac * 100)}%)` : ''} · ${$('busyTime').textContent || '0 s'}`);
+}
+function setFrac(f) {
+  busyFrac = f == null ? null : Math.max(0, Math.min(1, f));
+  $('busyBar').classList.toggle('unknown', busyFrac == null);
+  $('busyFill').style.width = busyFrac == null ? '' : `${(busyFrac * 100).toFixed(1)}%`;
+}
 export function busy(msg) {
   if (!S.busyDepth++) {
-    busyStart = performance.now();
-    busyTimer = setInterval(() => { $('busyTime').textContent = `${((performance.now() - busyStart) / 1000).toFixed(0)} s`; }, 500);
+    busyStart = busyStepStart = performance.now();
+    busyTimer = setInterval(() => { showTime(); logProgress(); }, 500);
     $('busyTime').textContent = '';
   }
+  setFrac(null);
   $('busyMsg').textContent = msg; $('busy').hidden = false; document.body.classList.add('is-busy');
 }
-export const progress = msg => { $('busyMsg').textContent = msg; };
+// progress(message, fraction): fraction 0–1 when known (frames done / frames), else leave it out
+export const progress = (msg, frac) => {
+  if (frac != null && (busyFrac == null || frac < busyFrac)) busyStepStart = performance.now();  // a new stage
+  $('busyMsg').textContent = msg; setFrac(frac); logProgress(frac != null && frac >= 1);
+};
 export function done() {
   if (--S.busyDepth > 0) return;
   S.busyDepth = 0; clearInterval(busyTimer);
+  if (performance.now() - busyStart > 2000) console.info(`[mof-tiler] done: ${$('busyMsg').textContent} · ${fmtTime((performance.now() - busyStart) / 1000)}`);
   $('busy').hidden = true; document.body.classList.remove('is-busy');
 }
 export const nextFrame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));

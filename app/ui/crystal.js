@@ -5,7 +5,7 @@ import { FACE_COLORS, LOOK } from '../look.js';
 import { defaultRates, faceFamilies, wulffShape } from '../morphology.js';
 import { buildSlab, buildingUnits, slabGroup, terminations } from '../surface.js';
 import { Vector3 as THREE_V } from '../vendor/three.module.js';
-import { $, S, busy, done, idle, nextFrame, progress, toast, v, withBusy } from './core.js';
+import { $, S, busy, done, idle, nextFrame, progress, progress as showProgress, toast, v, withBusy } from './core.js';
 import { openPanel, setMode, updateEmpty } from './modes.js';
 import { syncTiling } from './tiles.js';
 
@@ -355,6 +355,7 @@ export async function encodeMP4(n, fps, w, h, frame, progress = () => {}, stop =
     if (enc.encodeQueueSize > 8) await new Promise(r => setTimeout(r, 0));
     progress(k);
   }
+  if (!stop() && !fail) showProgress('Finishing the video…', null);
   await enc.flush();
   if (fail) throw fail;
   muxer.finalize();
@@ -373,7 +374,7 @@ async function runGrowth(record) {
     grStop = false; $('grStop').disabled = false; $('grPlay').disabled = $('grRec').disabled = true;
     busy('Recording');
     try {
-      const blob = await encodeMP4(n, S.growth.o.fps, w, h, async k => { await growthFrameImage(k, w, h, canvas); return canvas; }, k => progress(`Recording: frame ${k + 1} of ${n}`), () => grStop);
+      const blob = await encodeMP4(n, S.growth.o.fps, w, h, async k => { await growthFrameImage(k, w, h, canvas); return canvas; }, k => progress(`Recording: frame ${k + 1} of ${n}`, (k + 1) / n), () => grStop);
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${S.cry.name}-growth.mp4`; a.click();
     } catch (err) {
       toast('Could not record: ' + err.message, 6000);
@@ -400,7 +401,7 @@ async function runGrowth(record) {
         await growthFrameImage(k, w, h, canvas);
         track.requestFrame();
       } else S.growth.renderFrame(k);
-      if (k === 0) busy('Playing'); progress(`${record ? 'Recording' : 'Playing'}: frame ${k + 1} of ${n}`);
+      if (k === 0) busy('Playing'); progress(`${record ? 'Recording' : 'Playing'}: frame ${k + 1} of ${n}`, (k + 1) / n);
       const wait = 1000 / S.growth.o.fps - (performance.now() - t0);
       await new Promise(r => setTimeout(r, Math.max(0, wait)));
     }
@@ -423,7 +424,7 @@ export async function growthVideoFile(o = {}) {
   const canvas = document.createElement('canvas'), n = S.growth.frames;
   busy('Recording the growth');
   try {
-    const data = await encodeMP4(n, S.growth.o.fps, w, h, async k => { await growthFrameImage(k, w, h, canvas); return canvas; }, k => progress(`Recording: frame ${k + 1} of ${n}`));
+    const data = await encodeMP4(n, S.growth.o.fps, w, h, async k => { await growthFrameImage(k, w, h, canvas); return canvas; }, k => progress(`Recording: frame ${k + 1} of ${n}`, (k + 1) / n));
     return { name: `${S.cry.name}-growth.mp4`, type: 'video/mp4', data };
   } finally { done(); drawCrystal(true); }
 }

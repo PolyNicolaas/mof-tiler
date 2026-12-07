@@ -148,7 +148,13 @@ ol.hist { margin: 0; padding-left: 18px; }
   background: var(--surface); border: 1px solid var(--rule); border-radius: 999px; padding: 8px 16px 8px 10px; box-shadow: var(--shadow-menu);
   font-weight: 500; max-width: calc(100% - 40px); }
 .busy[hidden] { display: none; }
-.busy small { color: var(--muted); font: 500 calc(12px * var(--text))/1 var(--font-mono); }
+.busy small { color: var(--muted); font: 500 calc(12px * var(--text))/1 var(--font-mono); white-space: nowrap; }
+/* progress under the message: filled to the known fraction, or a moving stripe when the length of the work is unknown */
+.busy-text { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.busy-bar { display: block; width: 100%; min-width: 180px; height: 4px; border-radius: 2px; background: var(--accent-soft); overflow: hidden; position: relative; }
+.busy-bar i { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--accent); border-radius: 2px; transition: width .25s linear; }
+.busy-bar.unknown i { width: 30%; animation: busy-slide 1.4s ease-in-out infinite; transition: none; }
+@keyframes busy-slide { from { left: -30%; } to { left: 100%; } }
 .spin { width: 20px; height: 20px; flex: none; border-radius: 50%; border: 2.5px solid var(--accent-soft); border-top-color: var(--accent);
   animation: spin .8s linear infinite; will-change: transform; }
 @keyframes spin { to { transform: rotate(360deg); } }

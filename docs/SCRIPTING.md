@@ -24,6 +24,18 @@ python3 tools/mof_tiler.py batch CIF_DIR steps.json --out figs/ [--tile]
 It exits with 0 when every step worked and 1 when a step failed, after printing which step
 and why.
 
+Long steps report their progress on stderr, at most every 5 s, so a slow step is visibly not
+stuck; stdout keeps only the results:
+
+```
+[mof-tiler] Recording: frame 6 of 12 (50%) · 6 s · about 6 s left
+[mof-tiler] done: Recording: frame 12 of 12 · 14 s
+```
+
+`MofTiler(progress=False)` turns these lines off. In the app the same progress shows in the
+badge at the bottom of the view: the message, a bar (filled to the known fraction, or a moving
+stripe when the length is unknown, as for `tile()`), the time taken and the time left.
+
 ## Steps
 
 A step list is JSON: each step is `[call, argument, …]`, exactly the call's arguments as in

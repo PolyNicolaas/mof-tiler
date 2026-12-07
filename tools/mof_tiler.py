@@ -40,7 +40,7 @@ every CIF with its net and what was saved.
 Local files: absolute paths are read here and passed in; other paths are relative to app/
 (put private CIFs in app/local/, which git ignores). tile() needs Julia on PATH or $JULIA.
 """
-import base64, functools, http.server, json, os, socketserver, sys, threading
+import base64, time, functools, http.server, json, os, socketserver, sys, threading
 
 APP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "app")
 CHROME_PATHS = ("/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser",
@@ -59,8 +59,10 @@ class StepError(RuntimeError):
 
 
 class MofTiler:
-    def __init__(self, app_dir=APP, width=1400, height=1000, chrome=None):
+    def __init__(self, app_dir=APP, width=1400, height=1000, chrome=None, progress=True):
+        # progress: print what long calls are doing (videos, tilings) to stderr every few seconds
         self.app_dir, self.size, self.chrome = os.path.abspath(app_dir), (width, height), chrome
+        self.progress, self._last_progress = progress, 0.0
         self.info = None                  # what the app said about the last file saved
 
     def __enter__(self):
@@ -80,6 +82,7 @@ class MofTiler:
         self.page = self.browser.new_page(viewport={"width": self.size[0], "height": self.size[1]})
         self.errors = []
         self.page.on("pageerror", lambda e: self.errors.append(str(e)))
+        self.page.on("console", self._on_console)
         self.page.goto(f"http://127.0.0.1:{self.srv.server_address[1]}/index.html")
         self.page.wait_for_function("window.mofTilerAPI !== undefined", timeout=60000)
         return self
@@ -112,6 +115,17 @@ class MofTiler:
             for pre in ("Page.evaluate: ", "Error: "):
                 msg = msg[len(pre):] if msg.startswith(pre) else msg
             raise ApiError(msg) from None
+
+    def _on_console(self, msg):
+        """The app's progress lines ("[mof-tiler] Recording: frame 40 of 240 (17%) · 45 s · about
+        3 min left"): printed at most every 5 s, and always when something long is done."""
+        text = msg.text
+        if not self.progress or not text.startswith("[mof-tiler] "):
+            return
+        now = time.monotonic()
+        if text.startswith("[mof-tiler] done:") or now - self._last_progress >= 5:
+            self._last_progress = now
+            print(text, file=sys.stderr, flush=True)
 
     @staticmethod
     def write(result, out):

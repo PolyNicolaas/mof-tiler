@@ -124,7 +124,7 @@ async function recordTurntable(o) {
   vidStop = false;
   busy('Recording the turntable');
   try {
-    return await encodeMP4(tt.n, tt.o.fps, tt.o.w, tt.o.h, async k => tt.frame(k), k => progress(`Recording: frame ${k + 1} of ${tt.n}`), () => vidStop);
+    return await encodeMP4(tt.n, tt.o.fps, tt.o.w, tt.o.h, async k => tt.frame(k), k => progress(`Recording: frame ${k + 1} of ${tt.n}`, (k + 1) / tt.n), () => vidStop);
   } finally { tt.restore(); done(); }
 }
 async function previewTurntable(o) {

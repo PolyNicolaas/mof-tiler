@@ -181,6 +181,7 @@ they apply:
 | `crystal(): no face family {hkl}; this crystal has …` | Use a family from the list (`state()["crystalFamilies"]`) |
 | `tile(): … no natural tiling found` | The engine could not tile this net: say so; draw the framework, pores and crystal instead |
 | `tile()` fails: engine not found | Julia on `PATH` or `JULIA=/path/to/julia`; or a ready `*.tiles.json` with `openTiling` |
+| A step seems stuck | Watch stderr: long steps print `[mof-tiler] …` progress lines with the time left; no new line for minutes on a step that reported none before means it is stuck |
 | A step times out | Large cells are slow: tile first on the command line (SCRIPTING.md, "The engine on its own"), then `openTiling` |
 | A blank or tiny picture | `view({"fit": true})`; check `state()["loaded"]` for what is open |
 | Page errors printed by the driver | Run `scripts/check.sh`; report the error with the step that caused it |
