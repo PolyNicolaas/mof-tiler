@@ -69,18 +69,20 @@ export function labelContext(project, view) {
     ctx.legend = { items: [...elementLegend(S.surf.slab.atoms.map(a => a.el)), { color: $('sfCut').value, runs: 'broken bond', shape: 'line' }] };
     ctx.len = perUnit;
   } else if (S.mode === 'crystal' && S.cry?.shape) {
+    // after a growth video: the grown crystal on screen, else the shape of the Faces panel
+    const shape = S.viewKind === 'growth' && S.growthShape ? S.growthShape : S.cry.shape;
     const one = $('cryOneColor').checked;
     const colorOf = i => (one ? $('cryColor').value : S.cry.colors[i]);
-    const tot = S.cry.shape.areaByFamily.reduce((a, b) => a + b, 0);
+    const tot = shape.areaByFamily.reduce((a, b) => a + b, 0);
     // every family on the shape, also tiny facets (shown as < 1%)
-    const pct = i => { const p = 100 * S.cry.shape.areaByFamily[i] / tot; return p < 0.5 ? '< 1%' : `${p.toFixed(0)}%`; };
-    if (!one) ctx.legend = { items: S.cry.order.filter(i => S.cry.shape.areaByFamily[i] / tot > 1e-5)
+    const pct = i => { const p = 100 * shape.areaByFamily[i] / tot; return p < 0.5 ? '< 1%' : `${p.toFixed(0)}%`; };
+    if (!one) ctx.legend = { items: S.cry.order.filter(i => shape.areaByFamily[i] / tot > 1e-5)
       .map(i => ({ color: colorOf(i), runs: [...familyRuns(S.cry.families[i].label), { t: `  ${pct(i)}${S.cry.hidden?.has(i) ? ' (open)' : ''}` }], shape: 'square' })) };
     ctx.axes = cellAxes(S.cry.cell, cam);
     cam.updateMatrixWorld();
     const camPos = cam.position, toward = new THREE_V(0, 0, 1).applyQuaternion(cam.quaternion);
     ctx.faces = [];
-    for (const f of S.cry.shape.faces) {
+    for (const f of S.viewKind === 'growth' ? [] : shape.faces) {     // (the grown crystal sits off the origin: no face labels)
       if (S.cry.hidden?.has(f.family)) continue;     // open faces: no label (the face behind shows through)
       const c = f.polygon.reduce((a, p) => a.add(p), new THREE_V()).multiplyScalar(1 / f.polygon.length);
       const n = f.normal.clone().normalize();
@@ -179,7 +181,13 @@ export function needsImage() {
   return seeThrough || (ap && ap.opacity < 1) || LOOK.ao > 0 || LOOK.shadows > 0;
 }
 // auto: true (the API) chooses an embedded image when the view needs one, unless vector is given
-export async function viewFile(fmt = 'png', { w, h, dpi, vector, transparent, auto = false } = {}) {
+// pictures show the crystal as drawn, not a face family picked out on screen
+export async function viewFile(fmt, o = {}) {
+  const hl = v.faceHighlight;
+  if (hl != null) v.highlightFamily(null);
+  try { return await viewFileInner(fmt, o); } finally { if (hl != null) v.highlightFamily(hl); }
+}
+async function viewFileInner(fmt = 'png', { w, h, dpi, vector, transparent, auto = false } = {}) {
   const [pw, ph] = imgPixels();
   w = w || pw; h = h || ph; dpi = dpi || +$('imgDpi').value;
   if (vector == null) vector = auto ? !needsImage() : $('imgVector').value === 'vector';

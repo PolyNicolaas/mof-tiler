@@ -68,6 +68,7 @@ export function shapeFaces(shape, material) {
     g.computeVertexNormals();
     const mesh = new THREE.Mesh(g, mat);
     mesh.userData.polys = faces.map(f => ({ pts: f.polygon.map(p => p.clone()), n: f.normal.clone().normalize() }));
+    mesh.userData.family = fam;
     meshes.push(mesh);
   }
   return { meshes, edges };

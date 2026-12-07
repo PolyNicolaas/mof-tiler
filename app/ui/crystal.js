@@ -71,6 +71,7 @@ export function crystalSetup(force = false) {
   withBusy('Finding growth faces', async () => {
     await nextFrame();
     const { ops, families } = faceFamilies(src.cell, { points: src.points, types: src.types, segments: src.segments, maxIndex });
+    v.faceHighlight = null;                       // a picked family belonged to the previous crystal
     S.cry = { key, name: src.name, from: src.key.startsWith('net:') ? 'net' : 'structure', what: src.what, cell: src.cell, families, ops, mult: families.map(() => 1), colors: families.map((_, i) => FACE_COLORS[i % FACE_COLORS.length]) };
     setCrystalModel();
     $('crySource').textContent = `From ${src.what}. ${ops.length} symmetry operations, ${families.length} face families up to index ${maxIndex}.`;
@@ -120,10 +121,24 @@ export function drawCrystal(resetCamera = false) {
     .map(i => `${S.cry.families[i].label} ${(100 * S.cry.shape.areaByFamily[i] / tot).toFixed(0)}%`);
   $('chip').textContent = `${S.cry.name} · ${main.join(' · ')}`;
 }
+// a face family picked (in the view or by its name): it stands out, and its row is marked
+function pickFamily(i) {
+  if (!S.cry) return;
+  S.cry.picked = i;
+  v.highlightFamily(i);
+  renderFamilies();
+  if (i != null) {
+    if (S.openStep !== 'faces') setStep('faces');
+    const row = [...$('families').children].find(r => +r.dataset.i === i);
+    row?.scrollIntoView({ block: 'nearest' });
+    $('chip').textContent = `${S.cry.name} · ${S.cry.families[i].label}: ${S.cry.families[i].members.length} faces · d = ${S.cry.families[i].d.toFixed(2)} Å`;
+  }
+}
+v.onPickFace = fam => { if (S.mode === 'crystal' && S.viewKind === 'shape') pickFamily(fam == null || S.cry?.picked === fam ? null : fam); };
 function renderFamilies() {
   const box = $('families');
   const tot = S.cry.shape.areaByFamily.reduce((a, b) => a + b, 0);
-  const list = $('cryAll').checked ? S.cry.order : S.cry.order.slice(0, 12);
+  const list = S.cry.order;
   if (box.dataset.key !== S.cry.key + list.length) {
     box.innerHTML = ''; box.dataset.key = S.cry.key + list.length;
     for (const i of list) {
@@ -133,6 +148,9 @@ function renderFamilies() {
         `<input type="range" min="-1" max="1" step="0.02" value="${Math.log10(S.cry.mult[i])}" title="Relative growth rate"><span class="pct"></span>` +
         `<button class="btn mini sfbtn" title="Show the atoms at this face">⊥</button>`;
       const [fill, col, rate] = row.querySelectorAll('input');
+      row.onmouseenter = () => v.highlightFamily(i);
+      row.onmouseleave = () => v.highlightFamily(S.cry.picked ?? null);
+      row.querySelector('.lab').onclick = () => pickFamily(S.cry.picked === i ? null : i);
       fill.onchange = () => { S.cry.hidden = S.cry.hidden || new Set(); if (fill.checked) S.cry.hidden.delete(i); else S.cry.hidden.add(i); drawCrystal(); };
       row.querySelector('.sfbtn').onclick = () => openSurface(i);
       col.oninput = () => { S.cry.colors[i] = col.value; drawCrystal(); };
@@ -141,11 +159,17 @@ function renderFamilies() {
       box.appendChild(row);
     }
   }
+  let hiddenAbsent = 0;
   for (const row of box.children) {
-    const i = +row.dataset.i, a = S.cry.shape.areaByFamily[i] / tot;
-    row.querySelector('.pct').textContent = a > 0.0005 ? (100 * a).toFixed(a < 0.1 ? 1 : 0) + '%' : '–';
-    row.classList.toggle('absent', !(a > 0.0005));
+    const i = +row.dataset.i, a = S.cry.shape.areaByFamily[i] / tot, on = a > 0.0005;
+    row.querySelector('.pct').textContent = on ? (100 * a).toFixed(a < 0.1 ? 1 : 0) + '%' : '–';
+    row.classList.toggle('absent', !on);
+    row.classList.toggle('picked', S.cry.picked === i);
+    // families not on the crystal are listed only on request (their sliders can bring them in)
+    row.hidden = !on && !$('cryAll').checked && S.cry.picked !== i;
+    if (row.hidden) hiddenAbsent++;
   }
+  $('cryAllN').textContent = hiddenAbsent ? `(${hiddenAbsent} more)` : '';
 }
 document.querySelectorAll('input[name=cryModel]').forEach(r => (r.onchange = () => { if (S.cry) { setCrystalModel(); $('families').dataset.key = ''; drawCrystal(); } }));
 $('cryMax').onchange = () => crystalSetup(true);
@@ -425,7 +449,7 @@ async function runGrowth(record) {
     } catch (err) {
       toast('Could not record: ' + err.message, 6000);
     } finally {
-      done(); $('grStop').disabled = true; $('grPlay').disabled = $('grRec').disabled = false; drawCrystal(true);
+      done(); $('grStop').disabled = true; $('grPlay').disabled = $('grRec').disabled = false; endGrowth();
     }
     return;
   }
@@ -460,9 +484,21 @@ async function runGrowth(record) {
       const ext = rec.mimeType.includes('mp4') ? 'mp4' : 'webm';
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${S.cry.name}-growth.${ext}`; a.click();
     }
-    drawCrystal(true);
+    endGrowth();
   }
 }
+// the growth stops on its last frame (the grown crystal); Reset goes back to the crystal of
+// the Faces panel. A recording drew its frames off screen: show its last frame here too.
+function endGrowth() {
+  if (S.growth) {
+    const k = S.growth.frames - 1;
+    S.growth.renderFrame(k);
+    S.growthShape = S.growth.shapeAt(S.growth.timeForSize(S.growth.sizeAt(k)));
+  }
+  S.viewKind = 'growth';
+  $('grReset').disabled = false;
+}
+$('grReset').onclick = () => { $('grReset').disabled = true; drawCrystal(true); };
 // the growth video as a file, for the API: o = mofTilerGrowth.make options plus {w, h}
 export async function growthVideoFile(o = {}) {
   const { w = 1920, h = 1080, ...rest } = o;

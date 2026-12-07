@@ -133,6 +133,7 @@ export class Viewer {
       this.raycaster.setFromCamera(p, this.camera);
       const hit = this.raycaster.intersectObjects(this.pickables, false)[0];
       if (this.mode === 'tiling') { if (this.onPickTile) this.onPickTile(hit ? hit.object.userData.tileKeys[hit.faceIndex] : null, e); }
+      else if (this.mode === 'crystal') { if (this.onPickFace) this.onPickFace(hit ? hit.object.userData.family : null, e); }
       else if (this.onPick) this.onPick(hit ? hit.object.userData.atomIndex[hit.instanceId] : null, e);
     });
     // double-click: turn about the point under the cursor (on empty space: about the drawing's middle)
@@ -611,8 +612,27 @@ export class Viewer {
     for (const mesh of meshes) { mesh.userData.outline = { color: LOOK.outline, width: o.edgeWidth }; this.group.add(mesh); }
     if (edges.length) this.group.add(this.fatLines(edges.flatMap(p => [p.x, p.y, p.z]), o.edgeWidth));
     if (opts.extra) this.group.add(opts.extra);
+    this.pickables = meshes;                      // click a face: its family (onPickFace)
     applyLighting(this);
+    if (this.faceHighlight != null) this.highlightFamily(this.faceHighlight);
     if (resetCamera) this.frame(new THREE.Vector3(), Math.max(1e-9, ...shape.vertices.map(v => v.length())), opts.view || [1, 0.8, 1.6], 1.12);
+    this.render();
+  }
+
+  // one face family stands out: its faces keep their colour and get a glow, the others fade
+  // (null: all as drawn). Kept across redraws until cleared.
+  highlightFamily(fam) {
+    this.faceHighlight = fam;
+    this.group.traverse(o => {
+      if (!o.isMesh || o.userData.family === undefined) return;
+      const m = o.material;
+      if (m.userData.base === undefined) m.userData.base = { opacity: m.opacity, transparent: m.transparent, depthWrite: m.depthWrite, emissive: m.emissive?.getHex() ?? 0 };
+      const b = m.userData.base, on = fam == null || o.userData.family === fam;
+      m.opacity = on ? b.opacity : 0.22; m.transparent = on ? b.transparent : true; m.depthWrite = on ? b.depthWrite : false;
+      if (m.emissive) m.emissive.setHex(fam != null && on ? 0x2a2a2a : b.emissive);
+      o.renderOrder = fam != null && !on ? 1 : 0;
+      m.needsUpdate = true;
+    });
     this.render();
   }
 
