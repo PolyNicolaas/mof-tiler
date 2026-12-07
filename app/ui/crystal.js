@@ -358,7 +358,7 @@ window.mofTilerGrowth = {
     for (const k of ['changeAt', 'changeRates', 'rates', 'rateChange']) delete o[k];
     const gr = makeGrowth(o); return { frames: gr.frames, a: gr.a };
   },
-  frame: async (k, w, h) => (await growthFrameImage(k, w, h)).url,
+  frame: async (k, w, h) => { const r = await growthFrameImage(k, w, h); window.mofTilerGrowth.last = { size: r.info.size, cells: r.info.cells }; return r.url; },
 };
 // the rate schedule set in Grow: start and end multipliers per family (start from Faces)
 let grSched = null;     // { key, start: [...], end: [...] }
@@ -379,6 +379,7 @@ function growthOptions() {
   return { o, w, h };
 }
 export function fillGrowFamilies() {
+  growByRows();                                   // cages can be picked once there is a tiling
   if (!S.cry) return;
   const sc = schedFor(), box = $('grRates'), mode = $('grMode').value;
   $('grAtRow').hidden = mode !== 'sudden';
@@ -399,6 +400,7 @@ function growByRows() {
   const cells = $('grBy').value === 'cells';
   $('grEndRow').hidden = cells; $('grCellsRow').hidden = $('grDrawRow').hidden = !cells;
   $('grDraw').querySelector('option[value=cages]').disabled = !v.data;
+  if (!v.data && $('grDraw').value === 'cages') $('grDraw').value = 'blocks';
   $('grByHint').textContent = cells
     ? 'The crystal is the unit cells whose centres are inside its faces; it grows until it holds this many. Each face moves out at its rate (Faces, or the schedule below).'
     : 'Every face starts at the same distance and moves out at its rate (Faces panel). The view zooms out as the crystal grows: cages of the tiling, then unit cells, then the faceted crystal.';
@@ -505,7 +507,7 @@ function endGrowth() {
   if (S.growth) {
     const k = S.growth.frames - 1;
     S.growth.renderFrame(k);
-    S.growthShape = S.growth.shapeAt(S.growth.timeForSize(S.growth.sizeAt(k)));
+    S.growthShape = S.growth.shapeAt(S.growth._t);      // the moment the last frame shows
   }
   S.viewKind = 'growth';
   $('grReset').disabled = false;

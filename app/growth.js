@@ -58,14 +58,29 @@ export class Growth {
     this.normals = cry.families.map(f => f.members.map(h => planeNormal(h, cry.cell)));
     this.frames = Math.round(this.o.seconds * this.o.fps);
     if (this.o.by === 'cells') {
-      // grow until the crystal holds endCells unit cells: integrate well past the size that
-      // takes, then find the time at which the count is reached
-      this.o.endSize = 4 * a * Math.cbrt(Math.max(1, this.o.endCells));
-      this.buildPath();
-      let lo = 0, hi = this.path[this.path.length - 1].t;
-      for (let k = 0; k < 40; k++) { const m = (lo + hi) / 2; if (this.cellsAt(m) < this.o.endCells) lo = m; else hi = m; }
-      this.tEnd = hi;
-      this.o.endSize = this.sizeOf(this.shapeAt(hi));
+      // grow until the crystal holds endCells unit cells: integrate past the size that takes
+      // (further if a long thin crystal needs it), then find when the count is reached.
+      // Count around the same centre the frames are drawn about.
+      this.centre = this.crystalCentre();
+      const N = Math.min(50000, Math.max(1, Math.round(+this.o.endCells || 1)));   // a typed value is not held to the field's limits
+      // a gradual rate change runs to the final size, which is only known once the count is
+      // found: start from an estimate and settle it (a few rounds)
+      this.Lsched = 2 * a * Math.cbrt(N);
+      for (let round = 0; round < 3; round++) {
+        this.o.endSize = this.Lsched * 1.3;
+        this.buildPath();
+        for (let k = 0; k < 8 && this.cellsAt(this.path[this.path.length - 1].t) < N; k++) { this.o.endSize *= 1.6; this.buildPath(); }
+        // first over the table's rows, then between the two that bracket the count
+        const P = this.path; let lo = 0, hi = P.length - 1;
+        while (hi - lo > 1) { const m = (lo + hi) >> 1; if (this.cellsAt(P[m].t) < N) lo = m; else hi = m; }
+        let tl = P[lo].t, th = P[hi].t;
+        for (let k = 0; k < 12; k++) { const m = (tl + th) / 2; if (this.cellsAt(m) < N) tl = m; else th = m; }
+        this.tEnd = th;
+        const L = this.sizeOf(this.shapeAt(th)), settled = Math.abs(L / this.Lsched - 1) < 0.02;
+        this.Lsched = L;
+        if (settled || !(this.schedule && this.schedule.mode === 'gradual')) break;
+      }
+      this.o.endSize = this.Lsched;
     } else this.buildPath();
   }
   // the unit cells inside the crystal at time t (their centres inside every face), as
@@ -75,7 +90,7 @@ export class Growth {
     this.cry.families.forEach((f, i) => { for (const n of this.normals[i]) planes.push({ n: new THREE.Vector3(...n), d: d[i] }); });
     const A = this.cry.cell.map(r => new THREE.Vector3(...r));
     const Mi = new THREE.Matrix3().set(...[0, 1, 2].flatMap(r => [A[0].getComponent(r), A[1].getComponent(r), A[2].getComponent(r)])).invert();
-    const R = Math.max(...d) * 2;
+    const R = this.sizeOf(wulffShape(this.cry.families, this.cry.cell, d)) / 2 + A.reduce((m, v) => Math.max(m, v.length()), 0);
     const span = [0, 1, 2].map(k => Math.ceil(R / A[k].length()) + 1);
     const c0 = centre.clone().applyMatrix3(Mi), base = [0, 1, 2].map(k => Math.floor(c0.getComponent(k)));
     const out = [], x = new THREE.Vector3();
@@ -85,14 +100,20 @@ export class Growth {
     }
     return out;
   }
-  cellsAt(t) { return this.cellOffsets(t).length; }
+  cellsAt(t) { return this.cellOffsets(t, this.centre).length; }
+  // the crystal's centre: the centre tile if a tiling is shown, else the origin
+  crystalCentre() {
+    const v = this.v;
+    if (!this._centre) this._centre = v && v.data ? v.clusterInstances().center.clone() : new THREE.Vector3();
+    return this._centre;
+  }
 
   // rates at a crystal size (Angstrom)
   ratesAt(L) {
     const base = this.cry.base, sch = this.schedule;
     if (!sch) return base.map((b, i) => b * this.cry.mult[i]);
     if (sch.mode === 'sudden') return base.map((b, i) => b * (L < sch.atSize ? sch.start[i] : sch.end[i]));
-    const L0 = this.o.startCells * this.a, L1 = this.o.endSize;
+    const L0 = this.o.startCells * this.a, L1 = this.Lsched ?? this.o.endSize;
     const u = Math.min(1, Math.max(0, Math.log(L / L0) / Math.log(L1 / L0)));
     return base.map((b, i) => b * Math.pow(sch.start[i], 1 - u) * Math.pow(sch.end[i], u));
   }
@@ -183,7 +204,7 @@ export class Growth {
       applyLighting(v);
     }
     // the centre of the crystal: the centre tile if a tiling is shown, else the origin
-    const centre = v.data ? this._centre || (this._centre = v.clusterInstances().center.clone()) : new THREE.Vector3();
+    const centre = this.crystalCentre();
     const extra = new THREE.Group(); extra.position.copy(centre);
     if (w.cells > 0.003) extra.add(this.cellBlocks(shape, planes, w.cells, centre));
     if (w.poly > 0.003) extra.add(this.polyhedron(shape, w.poly));
