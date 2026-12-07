@@ -154,7 +154,9 @@ file is an MP4 of exactly the set length, ready for PowerPoint or Keynote. **Pre
 it in the window first. For a cut-away cluster, untick **Tiles → Cluster → Cut away the front
 half**, or you will see its open side as it turns. Growth videos are separate (**Crystal →
 Grow**): there each face family can also change its rate from the start of the growth to the
-end, gradually or at a chosen size (**Rates during growth**). A preview or recording ends on
+end, gradually or at a chosen size (**Rates during growth**). By default the video runs by
+**unit cell count**: set how many cells the crystal ends with, and see each cell as a block
+or, after Tile, as its cages; switch "Run by" to *Final size* for the zoom-out video. A preview or recording ends on
 the grown crystal; **Reset** goes back to the crystal of the Faces panel. In **Faces**, click a
 face in the view (or a family's name) to pick its family out, and point at a row to see its
 faces; the list shows the families on the crystal, the others under **Also the families not

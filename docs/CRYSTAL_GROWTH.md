@@ -35,7 +35,15 @@ the crystal growing from a nucleus to microns.
    that builds up) or **at a size** (a modulator added part-way). The faces' distances are
    integrated in steps of about 1% of the size, so a face that slows can come back after it
    has vanished. Scripts: `growthVideo({"rates": {"{111}": [1, 0.3]}, "rateChange":
-   "gradual"})`. The video zooms out on a log
+   "gradual"})`.
+   **Run by cell count (default).** Grow → "Run by" = *Unit cell count*: you set how many
+   unit cells the crystal ends with (e.g. 2000), and every frame shows the cells actually
+   used, as plain blocks or as the cages of the natural tiling (after Tile). A cell counts
+   when its centre is inside all face planes; the count goes up a layer at a time, so the
+   last frame can pass the target a little (300 asked → 329 on ZIF-8). The overlay reads
+   "N unit cells · size across". Scripts: `growthVideo({"by": "cells", "endCells": 2000,
+   "draw": "cages"})`. "Run by" = *Final size* keeps the older behaviour below: the
+   video zooms out on a log
    scale with a scale bar, showing the cages of the natural tiling (small sizes), the
    unit cells (up to ~40 cells across), then the faceted crystal.
 

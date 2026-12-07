@@ -22,7 +22,11 @@ import { surface, applyLighting, LOOK } from './look.js';
 
 export const GROWTH_DEFAULTS = {
   startCells: 1,          // nucleus diameter, in unit cells
-  endSize: 1e5,           // final size, Angstrom (1e5 = 10 um)
+  by: 'size',             // 'size': grow to endSize, drawn as cages, then cells, then the faceted crystal;
+                          // 'cells': grow until endCells unit cells are inside, drawn as cells (or cages) throughout
+  endSize: 1e5,           // final size, Angstrom (1e5 = 10 um), with by 'size'
+  endCells: 2000,         // unit cells in the final crystal, with by 'cells'
+  draw: 'blocks',         // with by 'cells': 'blocks' (a block per unit cell) or 'cages' (the tiling's cages inside)
   seconds: 12, fps: 30,
   cagesUpTo: 2.5,         // cages are shown up to this many cells across
   cellsUpTo: 40,          // unit-cell blocks up to this many cells across
@@ -53,8 +57,35 @@ export class Growth {
     this.schedule = sch;
     this.normals = cry.families.map(f => f.members.map(h => planeNormal(h, cry.cell)));
     this.frames = Math.round(this.o.seconds * this.o.fps);
-    this.buildPath();
+    if (this.o.by === 'cells') {
+      // grow until the crystal holds endCells unit cells: integrate well past the size that
+      // takes, then find the time at which the count is reached
+      this.o.endSize = 4 * a * Math.cbrt(Math.max(1, this.o.endCells));
+      this.buildPath();
+      let lo = 0, hi = this.path[this.path.length - 1].t;
+      for (let k = 0; k < 40; k++) { const m = (lo + hi) / 2; if (this.cellsAt(m) < this.o.endCells) lo = m; else hi = m; }
+      this.tEnd = hi;
+      this.o.endSize = this.sizeOf(this.shapeAt(hi));
+    } else this.buildPath();
   }
+  // the unit cells inside the crystal at time t (their centres inside every face), as
+  // offsets from the crystal's centre; 'centre' places the crystal in the lattice
+  cellOffsets(t, centre = new THREE.Vector3()) {
+    const d = this.distances(t), planes = [];
+    this.cry.families.forEach((f, i) => { for (const n of this.normals[i]) planes.push({ n: new THREE.Vector3(...n), d: d[i] }); });
+    const A = this.cry.cell.map(r => new THREE.Vector3(...r));
+    const Mi = new THREE.Matrix3().set(...[0, 1, 2].flatMap(r => [A[0].getComponent(r), A[1].getComponent(r), A[2].getComponent(r)])).invert();
+    const R = Math.max(...d) * 2;
+    const span = [0, 1, 2].map(k => Math.ceil(R / A[k].length()) + 1);
+    const c0 = centre.clone().applyMatrix3(Mi), base = [0, 1, 2].map(k => Math.floor(c0.getComponent(k)));
+    const out = [], x = new THREE.Vector3();
+    for (let i = -span[0]; i <= span[0]; i++) for (let j = -span[1]; j <= span[1]; j++) for (let k = -span[2]; k <= span[2]; k++) {
+      x.set(0, 0, 0).addScaledVector(A[0], base[0] + i + 0.5).addScaledVector(A[1], base[1] + j + 0.5).addScaledVector(A[2], base[2] + k + 0.5).sub(centre);
+      if (planes.every(p => p.n.dot(x) <= p.d)) out.push(x.clone());
+    }
+    return out;
+  }
+  cellsAt(t) { return this.cellOffsets(t).length; }
 
   // rates at a crystal size (Angstrom)
   ratesAt(L) {
@@ -108,9 +139,12 @@ export class Growth {
   sizeAt(k) {
     const L0 = this.o.startCells * this.a, L1 = this.o.endSize;
     const u = this.frames > 1 ? k / (this.frames - 1) : 1;
+    // counting cells: even steps of size, so the cells pile on at a steady pace
+    if (this.o.by === 'cells') return L0 + (L1 - L0) * u;
     return L0 * Math.pow(L1 / L0, u);
   }
   weights(L) {
+    if (this.o.by === 'cells') return this.o.draw === 'cages' && this.v.data ? { cages: 1, cells: 0, poly: 0 } : { cages: 0, cells: 1, poly: 0 };
     const cells = L / this.a, w = this.o.fade;
     const lc = Math.log10(cells);
     const cagesOut = this.v.data ? smooth((Math.log10(this.o.cagesUpTo) + w / 2 - lc) / w) : 0;
@@ -121,7 +155,9 @@ export class Growth {
   // ------------------------------------------------------------ drawing one frame
   renderFrame(k) {
     const L = this.sizeAt(k);
-    const t = L <= this.o.startCells * this.a ? 0 : this.timeForSize(L);
+    // counting cells, the last frame is the moment the count is reached
+    const t = this.o.by === 'cells' && k === this.frames - 1 && this.tEnd != null ? this.tEnd : L <= this.o.startCells * this.a ? 0 : this.timeForSize(L);
+    this._t = t; this.lastCells = null;
     const shape = this.shapeAt(t);
     const size = this.sizeOf(shape);
     const w = this.weights(size);
@@ -172,7 +208,9 @@ export class Growth {
     v.camera.near = dist / 50; v.camera.far = dist * 50; v.camera.updateProjectionMatrix();
     v.controls.update();
     v.render();
-    return { size, weights: w, visibleHeight: 2 * dist * Math.tan((v.camera.fov / 2) * Math.PI / 180) };
+    // the unit cells in the crystal now (counted when growing by cells)
+    const cells = this.o.by === 'cells' ? (this.lastCells ?? this.cellOffsets(t, centre).length) : null;
+    return { size, cells, weights: w, visibleHeight: 2 * dist * Math.tan((v.camera.fov / 2) * Math.PI / 180) };
   }
 
   cellBlocks(shape, planes, opacity, centre) {
@@ -182,25 +220,14 @@ export class Growth {
     // map the unit cube to the cell parallelepiped, slightly shrunk to show the bricks
     const M = new THREE.Matrix4().makeBasis(A[0], A[1], A[2]).multiply(new THREE.Matrix4().makeScale(0.9, 0.9, 0.9));
     geo.applyMatrix4(M);
-    const R = this.sizeOf(shape) / 2;
-    const Mi = new THREE.Matrix3().set(...[0, 1, 2].flatMap(r => [A[0].getComponent(r), A[1].getComponent(r), A[2].getComponent(r)])).invert();
-    // cells near the centre: the range of indices covering the bounding sphere
-    const span = [0, 1, 2].map(k => Math.ceil(R / A[k].length()) + 1);
-    // cell centres measured from the crystal centre (which sits at 'centre' in the frame of the cell)
-    const c0 = new THREE.Vector3().copy(centre).applyMatrix3(Mi);     // fractional
-    const base = [0, 1, 2].map(k => Math.floor(c0.getComponent(k)));
-    const P = planes.map(p => ({ n: new THREE.Vector3(...p.n), d: p.d }));
-    const offsets = [];
-    for (let i = -span[0]; i <= span[0]; i++) for (let j = -span[1]; j <= span[1]; j++) for (let k = -span[2]; k <= span[2]; k++) {
-      const f = new THREE.Vector3(base[0] + i + 0.5, base[1] + j + 0.5, base[2] + k + 0.5);
-      const x = A[0].clone().multiplyScalar(f.x).add(A[1].clone().multiplyScalar(f.y)).add(A[2].clone().multiplyScalar(f.z)).sub(centre);
-      if (P.every(p => p.n.dot(x) <= p.d)) offsets.push(x);
-    }
+    const offsets = this.cellOffsets(this._t ?? 0, centre);
     // a nucleus smaller than one cell still shows the cell it sits in
     if (!offsets.length) {
-      const f = new THREE.Vector3(base[0] + 0.5, base[1] + 0.5, base[2] + 0.5);
-      offsets.push(A[0].clone().multiplyScalar(f.x).add(A[1].clone().multiplyScalar(f.y)).add(A[2].clone().multiplyScalar(f.z)).sub(centre));
+      const Mi = new THREE.Matrix3().set(...[0, 1, 2].flatMap(r => [A[0].getComponent(r), A[1].getComponent(r), A[2].getComponent(r)])).invert();
+      const c0 = centre.clone().applyMatrix3(Mi), f = [0, 1, 2].map(k => Math.floor(c0.getComponent(k)) + 0.5);
+      offsets.push(new THREE.Vector3().addScaledVector(A[0], f[0]).addScaledVector(A[1], f[1]).addScaledVector(A[2], f[2]).sub(centre));
     }
+    this.lastCells = offsets.length;
     const mat = surface(this.o.cellColor, { opacity });
     const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, offsets.length));
     const m = new THREE.Matrix4();

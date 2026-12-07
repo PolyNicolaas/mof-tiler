@@ -57,6 +57,7 @@ TOUR = [
     ["mode", "crystal"],
     ["video", {"seconds": 1, "fps": 6, "w": 320, "h": 240, "save": "tour_turn.mp4"}],
     ["growthVideo", {"seconds": 1, "fps": 6, "w": 320, "h": 240, "save": "tour_growth.mp4"}],
+    ["growthVideo", {"seconds": 1, "fps": 4, "w": 320, "h": 240, "by": "cells", "endCells": 60, "save": "tour_growth_cells.mp4"}],
     ["project.open", "OUT/tour.moftiler.json"],
     ["state"],
 ]

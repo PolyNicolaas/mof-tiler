@@ -332,7 +332,8 @@ async function growthFrameImage(k, width, height, canvas = null) {
   g.font = `${28 * u}px "IBM Plex Sans", Helvetica, Arial, sans-serif`;
   const w = info.weights;
   const what = w.cages > 0.5 ? 'cages of the natural tiling' : w.cells > 0.5 ? 'unit cells' : 'crystal faces';
-  g.fillText(`size ${formatLength(info.size)} · ${what}`, 60 * u, 122 * u);
+  g.fillText(info.cells != null ? `${info.cells.toLocaleString()} unit cell${info.cells === 1 ? '' : 's'} · ${formatLength(info.size)} across${w.cages > 0.5 ? ' · drawn as cages' : ''}`
+    : `size ${formatLength(info.size)} · ${what}`, 60 * u, 122 * u);
   const sch = S.growth.schedule;
   if (sch) {
     // name the rates that change: all along when gradual, from the size it happens when sudden
@@ -372,7 +373,7 @@ function schedFor() {
 function growthOptions() {
   const [w, h] = $('grRes').value.split('x').map(Number);
   const o = { startCells: +$('grStart').value, endSize: +$('grEnd').value, seconds: +$('grSec').value, fps: 30,
-    orbit: +$('grOrbit').value, bob: +$('grBob').value };
+    orbit: +$('grOrbit').value, bob: +$('grBob').value, by: $('grBy').value, endCells: +$('grCells').value, draw: $('grDraw').value, cellColor: $('grBrick').value };
   const mode = $('grMode').value, sc = schedFor();
   if (mode !== 'constant' && sc) o.schedule = { mode, atSize: +$('grAt').value * 10, start: [...sc.start], end: [...sc.end] };
   return { o, w, h };
@@ -393,6 +394,17 @@ export function fillGrowFamilies() {
   });
 }
 $('grMode').onchange = () => fillGrowFamilies();
+// grow to a size (cages, cells, then the faceted crystal) or to a number of unit cells (cells throughout)
+function growByRows() {
+  const cells = $('grBy').value === 'cells';
+  $('grEndRow').hidden = cells; $('grCellsRow').hidden = $('grDrawRow').hidden = !cells;
+  $('grDraw').querySelector('option[value=cages]').disabled = !v.data;
+  $('grByHint').textContent = cells
+    ? 'The crystal is the unit cells whose centres are inside its faces; it grows until it holds this many. Each face moves out at its rate (Faces, or the schedule below).'
+    : 'Every face starts at the same distance and moves out at its rate (Faces panel). The view zooms out as the crystal grows: cages of the tiling, then unit cells, then the faceted crystal.';
+}
+$('grBy').onchange = growByRows;
+growByRows();
 // scripts: growthVideo({rates: {'{111}': [start, end]}, rateChange: 'gradual' | 'sudden', changeAt})
 export function scheduleFromApi(o) {
   if (!o.rates && !o.changeRates) return null;

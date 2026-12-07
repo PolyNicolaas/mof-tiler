@@ -354,10 +354,13 @@
       </div>
       <div class="page" data-page="grow">
         <section class="card"><h3>Growth</h3>
+          <label class="field"><span>Grow until</span><select id="grBy"><option value="cells" selected>it holds a number of unit cells</option><option value="size">it reaches a size</option></select></label>
+          <label class="field" id="grCellsRow"><span>Unit cells</span><input id="grCells" type="number" min="1" max="100000" step="100" value="2000"></label>
+          <label class="field" id="grDrawRow"><span>Each cell drawn as</span><select id="grDraw"><option value="blocks">a block</option><option value="cages">its cages (tiling)</option></select></label>
+          <label class="field" id="grEndRow"><span>Final size</span><select id="grEnd"><option value="1000">100 nm</option><option value="10000">1 µm</option><option value="100000" selected>10 µm</option><option value="1000000">100 µm</option></select></label>
           <label class="field"><span>Nucleus (unit cells across)</span><input id="grStart" type="number" min="0.5" max="10" step="0.5" value="1"></label>
-          <label class="field"><span>Unit-cell bricks</span><input id="grBrick" type="color" value="#9ab7d8"></label>
-          <label class="field"><span>Final size</span><select id="grEnd"><option value="1000">100 nm</option><option value="10000">1 µm</option><option value="100000" selected>10 µm</option><option value="1000000">100 µm</option></select></label>
-          <div class="hint">Every face starts at the same distance and moves out at its rate (Faces panel). The view zooms out as the crystal grows: cages of the tiling, then unit cells, then the faceted crystal.</div>
+          <label class="field"><span>Block colour</span><input id="grBrick" type="color" value="#9ab7d8"></label>
+          <div class="hint" id="grByHint"></div>
         </section>
         <section class="card"><h3>Rates during growth</h3>
           <label class="field"><span>The rates</span><select id="grMode">

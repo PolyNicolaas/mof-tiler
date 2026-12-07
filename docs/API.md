@@ -582,8 +582,11 @@ The crystal growing from a nucleus, through cages and cells, to its shape (Cryst
 | `h` | integer |  | 1080 | height, pixels |
 | `seconds` | number |  | 12 | length |
 | `fps` | integer |  | 30 | frames per second |
+| `by` | string | "cells", "size" | "size" | grow until the crystal holds endCells unit cells ('cells', drawn as cells or cages throughout) or reaches endSize ('size': cages, then cells, then the faceted crystal) |
+| `endCells` | integer |  | 2000 | with by 'cells': unit cells in the final crystal |
+| `draw` | string | "blocks", "cages" | "blocks" | with by 'cells': each cell as a block, or the tiling's cages inside the crystal |
 | `startCells` | number |  | 1 | nucleus size, unit cells |
-| `endSize` | number |  | 100000 | final size, Å |
+| `endSize` | number |  | 100000 | with by 'size': final size, Å |
 | `orbit` | number |  | 0 | degrees the camera turns over the video |
 | `bob` | number |  | 0 | degrees of up-and-down sweep |
 | `rates` | object |  |  | rate per face family over the growth, relative to the model: [start, end] or one value, e.g. {'{111}': [1, 0.3], '{100}': 2}; families left out keep the Faces rates |
