@@ -52,7 +52,7 @@ state()
 
 What is open and how it is shown. Call it after every step that matters, and before deciding what to do next.
 
-*Returns:* {mode, loaded: {structure, tiling, signature, crystal}, structure: {atoms, formula, unresolved}, view: {ortho, locked, heightAngstrom, kind}, labels, crystalFamilies, busy}
+*Returns:* {mode, loaded: {structure, tiling, signature, crystal}, structure: {atoms, formula, cifFormula, matchesCif, unresolved}, view: {ortho, locked, heightAngstrom, kind}, labels, crystalFamilies, busy}
 
 *Step:* `["state"]`
 
@@ -129,7 +129,7 @@ Restores everything a project file holds: structure, edits, tiling, look, labels
 cleanup([how], {options})        // async
 ```
 
-Keeps the major part of each disorder, keeps atoms at ≥ 0.5 occupancy, removes loose molecules. Every edit is listed and can be undone in the app. `unresolved` must be empty before tile().
+Keeps the major part of each disorder (for a group disordered about a symmetry element, PART -n, one orientation), keeps atoms at ≥ 0.5 occupancy, removes loose molecules. Every edit is listed and can be undone in the app. `unresolved` must be empty before tile(); compare state().structure.formula with cifFormula.
 
 *Needs:* structure open.
 
@@ -139,7 +139,7 @@ Keeps the major part of each disorder, keeps atoms at ≥ 0.5 occupancy, removes
 
 | Option | Type | Values | Default | Meaning |
 |---|---|---|---|---|
-| `keepH` | boolean |  | true | keep hydrogens on disordered or half-occupied sites (hydroxyls, water) with the atom they are bonded to |
+| `keepH` | boolean |  | true | when a disorder group or low-occupancy site is removed, keep its hydrogens that are bonded to kept atoms (hydroxyls, water); false: they go with their group |
 
 *Returns:* {edits: [text], unresolved: [kind], atoms}
 
@@ -210,7 +210,7 @@ Sets the viewing direction and projection. A direction also frames the drawing t
 | Option | Type | Values | Default | Meaning |
 |---|---|---|---|---|
 | `along` | string\|vec3 | "a", "b", "c" |  | look down a crystal direction: 'a', 'b', 'c' or [u, v, w] |
-| `tileAxis` | string | "vertex", "face", "antiface" |  | Tiles mode: look down the symmetry axis through a vertex, face or the opposite face of the centre tile |
+| `tileAxis` | string | "vertex", "twofold", "threefold", "fourfold", "sixfold", "face", "antiface" |  | Tiles mode: look down a rotation axis of the centre tile. 'vertex': its 3-fold axis (the classic view), or its highest-order axis; 'twofold' / 'threefold' / 'fourfold' / 'sixfold': an axis of that order; 'face': through the middle of its largest face; 'antiface': the same axis from the other side |
 | `up` | string\|vec3 | "a", "b", "c" |  | which crystal direction points up on screen: 'a', 'b', 'c' or [u, v, w] (its part across the line of sight); null for the default |
 | `ortho` | boolean |  |  | orthographic projection (no perspective): use it with a scale bar or pictures to compare |
 | `lock` | boolean |  |  | keep this direction and scale for the next pictures (a matched series) |
@@ -298,7 +298,7 @@ The predicted crystal shape (opens Crystal mode), from the open structure's atom
 surface(family, {options})        // async
 ```
 
-The atoms at one crystal face, broken bonds marked.
+The atoms at one crystal face, broken bonds marked. terms are the possible cuts, cheapest first (cost: bonds broken per cell area); cuts, the bonds broken by the one shown; exposed, the atoms with a broken bond on top. The view keeps its own orientation (Up does not apply).
 
 *Needs:* crystal open.
 
@@ -311,7 +311,7 @@ The atoms at one crystal face, broken bonds marked.
 | `termination` | integer |  |  | which cut through the cell (0 = the first listed) |
 | `view` | string | "top", "side", "tilt" |  | look at the face from above, the side or at a tilt |
 
-*Returns:* {terms, cuts, exposed}
+*Returns:* {terms: [{label, cost, metalPerNm2, ligandPerNm2}], cuts: [{pair, perNm2}], exposed: [[element, count]]}
 
 *Step:* `["surface","{111}",{"view":"tilt"}]`
 
@@ -485,7 +485,7 @@ A 3D file of what is shown, made of closed solids.
 video({options})        // async
 ```
 
-A turntable video of the current view.
+A turntable video of the current view. Slow: rendering takes roughly half a minute per second of 1080p video.
 
 *Needs:* a structure, tiling or crystal open.
 

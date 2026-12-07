@@ -50,7 +50,7 @@ A worked example: the framework of UiO-66 with its pores, for a one-column journ
    ![The clean-up: seven edits listed, and Ready to tile](img/ui-cleanup.png)
 
 3. **Pores → Show the pores** draws the largest empty sphere in each cavity and lists the
-   sizes (see [8. Pores](#8-pores-structure--pores)). **Opacity** (0.2 by default) sets how
+   sizes (see [8. Pores](#8-pores-structure--pores)); window sizes are not computed. **Opacity** (0.2 by default) sets how
    much of the framework shows through.
 
    ![Pores shown: 8.5 Å and 6.7 Å in UiO-66](img/ui-pores.png)

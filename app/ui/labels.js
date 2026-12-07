@@ -41,6 +41,13 @@ export function labelContext(project, view) {
     const shown = new Set(v.shownTiles.map(t => t.tile.type));
     ctx.legend = { items: v.data.types.map((t, i) => ({ i, t })).filter(({ i }) => shown.has(i))
       .map(({ i, t }) => ({ color: v.opts.colors[i], runs: symbolRuns(t.symbol), shape: 'square' })) };
+    // the framework drawn inside the tiles: its elements (and pores) belong in the key too
+    if (v.opts.showAtoms && S.st && v.structure) {
+      const showH = atomOpts().showHydrogens;
+      ctx.legend.items.push(...elementLegend(S.st.atoms.filter(a => showH || a.el !== 'H').map(a => a.el)));
+      const po = atomOpts().pores;
+      if (po) ctx.legend.items.push(...po.kinds.map((k, i) => ({ color: PORE_COLORS[i % PORE_COLORS.length], runs: `pore Ø ${k.d.toFixed(1)} Å`, shape: 'circle' })));
+    }
     if (v.data.frame === 'crystal') ctx.len = perUnit;
     ctx.axes = cellAxes(v.data.cell, cam);
   } else if (S.mode === 'net' && v.data?.nets) {
@@ -52,8 +59,10 @@ export function labelContext(project, view) {
     const one = $('cryOneColor').checked;
     const colorOf = i => (one ? $('cryColor').value : S.cry.colors[i]);
     const tot = S.cry.shape.areaByFamily.reduce((a, b) => a + b, 0);
-    if (!one) ctx.legend = { items: S.cry.order.filter(i => S.cry.shape.areaByFamily[i] / tot > 0.005)
-      .map(i => ({ color: colorOf(i), runs: [...familyRuns(S.cry.families[i].label), { t: `  ${(100 * S.cry.shape.areaByFamily[i] / tot).toFixed(0)}%` }], shape: 'square' })) };
+    // every family on the shape, also tiny facets (shown as < 1%)
+    const pct = i => { const p = 100 * S.cry.shape.areaByFamily[i] / tot; return p < 0.5 ? '< 1%' : `${p.toFixed(0)}%`; };
+    if (!one) ctx.legend = { items: S.cry.order.filter(i => S.cry.shape.areaByFamily[i] / tot > 1e-5)
+      .map(i => ({ color: colorOf(i), runs: [...familyRuns(S.cry.families[i].label), { t: `  ${pct(i)}` }], shape: 'square' })) };
     ctx.axes = cellAxes(S.cry.cell, cam);
     cam.updateMatrixWorld();
     const camPos = cam.position, toward = new THREE_V(0, 0, 1).applyQuaternion(cam.quaternion);

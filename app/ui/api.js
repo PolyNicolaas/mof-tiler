@@ -25,7 +25,7 @@ window.mofTilerAPI = {
   help: name => helpText(name),
   state: () => ({
     mode: S.mode, loaded: { structure: S.st?.name || null, tiling: v.data?.name || null, signature: v.data?.signature || null, crystal: S.cry?.name || null },
-    structure: S.st ? { atoms: S.st.atoms.length, formula: formulaOf(S.st.atoms), unresolved: unresolvedOf() } : null,
+    structure: S.st ? { atoms: S.st.atoms.length, formula: formulaOf(S.st.atoms), ...cifCheck(), unresolved: unresolvedOf() } : null,
     view: { ortho: v.camera.ortho, locked: !!v.lock, heightAngstrom: +v.visibleHeight().toFixed(2), kind: S.mode === 'crystal' ? S.viewKind : S.mode },
     labels: labelOpts(),
     crystalFamilies: S.cry?.families ? S.cry.families.map(f => f.label) : null,
@@ -120,6 +120,16 @@ const tally = atoms => { const c = {}; for (const a of atoms) c[a.el] = (c[a.el]
 function formulaOf(atoms) {
   const c = tally(atoms), order = Object.keys(c).sort((a, b) => (a === 'C' ? -2 : a === 'H' ? -1 : 0) - (b === 'C' ? -2 : b === 'H' ? -1 : 0) || a.localeCompare(b));
   return order.map(e => e + (c[e] > 1 ? c[e] : '')).join(' ');
+}
+// the CIF's own formula per cell (_chemical_formula_sum × Z) and whether the atoms match it; a
+// mismatch is a hint (a formula may include solvent the clean-up removed, or count a disorder twice)
+function cifCheck() {
+  const f = S.st?.cifFormula;
+  if (!f) return { cifFormula: null, matchesCif: null };
+  const c = {}; for (const a of S.st.atoms) c[a.el] = (c[a.el] || 0) + 1;
+  const els = new Set([...Object.keys(f), ...Object.keys(c)]);
+  const order = [...els].sort((a, b) => (a === 'C' ? -2 : a === 'H' ? -1 : 0) - (b === 'C' ? -2 : b === 'H' ? -1 : 0) || a.localeCompare(b));
+  return { cifFormula: order.filter(e => f[e]).map(e => e + (f[e] !== 1 ? f[e] : '')).join(' '), matchesCif: [...els].every(e => Math.abs((f[e] || 0) - (c[e] || 0)) < 0.5) };
 }
 function unresolvedOf() { return (S.st?.issues || []).filter(i => ['disorder', 'partial', 'clash'].includes(i.kind)).map(i => i.kind); }
 const NEEDS = {

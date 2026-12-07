@@ -49,7 +49,8 @@ with MofTiler() as app:
     print(app.call("openCIF", "/abs/path/MOF.cif")["structure"])
     print(app.call("cleanup", "suggested"))
     app.call("view", {"along": "c", "ortho": True})
-    app.save("picture", "png", {"w": 1600, "h": 1600}, out="figs/check.png")   # then look at it
+    app.save("picture", "png", {"w": 1600, "h": 1600, "dpi": 300}, out="figs/check.png")   # then look at it
+    print(app.info)       # what was saved: widthCm, heightCm, dpi, fontPt, vector
 ```
 
 Calls are checked. A misspelt option, a wrong value or a call made before anything is open
@@ -66,9 +67,13 @@ first, e.g. `atoms(): option style "ballstik" is not one of "ballstick", "stick"
      going on.
    - `unresolved` must be empty before tiling. If it still lists `disorder`, `partial` or
      `clash`, say so rather than guessing.
-   - Hydrogens on disordered or half-occupied sites (hydroxyls, water) are kept with their
-     atom (`{"keepH": false}` drops them). Whether hydrogens are drawn is separate:
-     `atoms({"hydrogens": true})`.
+   - Compare `state()["structure"]["formula"]` with `cifFormula` (the CIF's own
+     `_chemical_formula_sum` × Z); `matchesCif` says whether they agree. Fewer atoms than the CIF
+     is expected when solvent was removed; more atoms means a disorder was kept twice: say so.
+   - When a disorder group or low-occupancy site is removed, its hydrogens bonded to kept atoms
+     (hydroxyls, water) stay (`{"keepH": false}`: they go with their group). A group disordered
+     about a symmetry element (PART -n, e.g. ZIF-8's methyl hydrogens) keeps one orientation.
+     Whether hydrogens are drawn is separate: `atoms({"hydrogens": true})`.
 3. **Tile** (only for cages, nets and cage-built crystals): `tile()`, then check that
    `state()["loaded"]["signature"]` is set. Seconds to minutes the first time, cached after.
 4. **Show** what was asked (table below), then `view`, `look` and `labels`. Settings stay until
@@ -85,11 +90,12 @@ first, e.g. `atoms(): option style "ballstik" is not one of "ballstick", "stick"
 | The person asks for | Calls |
 |---|---|
 | The framework | `atoms({"cells": [2,2,1]})`, `view({"along": "c", "ortho": true})` |
-| Its pores | add `pores({"show": true})` (opacity 0.2 by default; the legend lists diameters). Looking down a cell axis, cavities of different sizes can lie behind one another, so the colours mix: say so in the caption, or look along another direction (e.g. `[1,1,0]`) |
-| The cages (natural tiling) | `tile()`, `mode("tiles")`, `tiles({"shells": 1})`, `view({"tileAxis": "vertex", "ortho": true})`; framework inside: `tiles({"showAtoms": true, "tileOpacity": 0.4})` |
+| Its pores | add `pores({"show": true})` (opacity 0.2 by default; the legend lists diameters). These are the cavities' largest included spheres; windows (pore-limiting diameters) are not computed. Looking down a cell axis, cavities of different sizes can lie behind one another, so the colours mix: say so in the caption, or look along another direction (e.g. `[1,1,0]`) |
+| The cages (natural tiling) | `tile()`, `mode("tiles")`, `tiles({"shells": 1})`, `view({"tileAxis": "vertex", "ortho": true})` (3-fold axis; also `"fourfold"`, `"twofold"`, or `"along"` a cell direction); framework inside: `tiles({"showAtoms": true, "tileOpacity": 0.4})` |
+| One cage with its framework | `tiles({"shells": 1, "typeShells": {"0": 0}, "showAtoms": true, "tileOpacity": 0.35})` (type 0 alone; use the cage's index from `tiles()["types"]`) |
 | One cage type alone | `tiles({"shells": 0, "hidden": [i, ...]})` with indices from `tiles()["types"]` |
 | The crystal shape | `crystal({"model": "bfdh"})` or `{"model": "net"}` (growth rates from the links made per slice); a slower-growing family gets larger: `crystal({"rates": {"{111}": 0.5}})` (only families in `state()["crystalFamilies"]`). The two models can disagree: say which one you used. The result's `source` says what the shape came from (the structure's atoms when one is open) |
-| A crystal face's chemistry | `surface("{111}", {"view": "tilt"})` |
+| A crystal face's chemistry | `surface("{111}", {"view": "tilt"})`; `terms` lists the possible cuts, cheapest first; `{"termination": i}` picks one (e.g. linkers or metals on top) |
 | A crystal made of its cages | after `tile()`: `cagesCrystal({"across": 8, "cut": true})` |
 | A crystal axis pointing up | `view({"along": [1,1,0], "up": "c"})` (also keeps a series upright; works in every mode) |
 | Pictures to compare (series, before/after) | first view `view({..., "ortho": true, "lock": true})`, then one `picture` per case; `view({"lock": false})` after |

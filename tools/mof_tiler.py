@@ -61,6 +61,7 @@ class StepError(RuntimeError):
 class MofTiler:
     def __init__(self, app_dir=APP, width=1400, height=1000, chrome=None):
         self.app_dir, self.size, self.chrome = os.path.abspath(app_dir), (width, height), chrome
+        self.info = None                  # what the app said about the last file saved
 
     def __enter__(self):
         from playwright.sync_api import sync_playwright
@@ -121,8 +122,12 @@ class MofTiler:
         return out
 
     def save(self, method, *args, out):
-        """Call a method that returns a file and write it to `out`."""
-        return self.write(self.call(method, *args), out)
+        """Call a method that returns a file and write it to `out`; returns the path. What the
+        app says about the file (for pictures: widthCm, heightCm, dpi, fontPt, vector) is kept
+        in `self.info`."""
+        r = self.call(method, *args)
+        self.info = r.get("info")
+        return self.write(r, out)
 
     def run(self, steps, out_dir="."):
         """Run a list of steps; returns the result of each (files are written, not returned).

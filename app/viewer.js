@@ -327,8 +327,10 @@ export class Viewer {
         f.forEach((x, d) => { lo[d] = Math.min(lo[d], x); hi[d] = Math.max(hi[d], x); });
       }
       const origin = lo.map(Math.floor), repeat = hi.map((x, d) => Math.ceil(x) - origin[d]);
-      const dir = this.viewDir;
-      const clip = p => p.distanceTo(center) <= fit * o.shrink + 1 && (!o.cutFront || !dir || p.clone().sub(center).dot(dir) <= 1) && this.keeps(p);
+      // the front cut takes atoms away only when there are tiles in front to cut (not for one cage)
+      const dir = this.shownTiles.length > 1 ? this.viewDir : null;
+      // the full-size tiles' reach (not the shrunk drawing): metal nodes sit on the tiles' corners
+      const clip = p => p.distanceTo(center) <= fit + 1.5 && (!o.cutFront || !dir || p.clone().sub(center).dot(dir) <= 1) && this.keeps(p);
       const ao = { ...ATOM_DEFAULTS, ...o, ...(this.atomOpts || {}), origin, repeat, showCell: false, clip };
       this.group.add(buildStructure(st, ao).group);
     }
@@ -422,12 +424,15 @@ export class Viewer {
         for (let i = 0; i < f.length; i++)
           dirs.push(new THREE.Vector3(...f[i]).add(new THREE.Vector3(...f[(i + 1) % f.length])).multiplyScalar(0.5).sub(c));
       }
+      // 'vertex': a 3-fold axis if there is one, else the highest order; 'twofold', 'threefold',
+      // 'fourfold', 'sixfold': an axis of that order (the highest order if the tile has none)
+      const want = { twofold: 2, threefold: 3, fourfold: 4, sixfold: 6 }[kind];
       let best = null;
       for (const d of dirs) {
         if (d.length() < tol) continue;
         const axis = d.clone().normalize();
         const order = [6, 4, 3, 2].find(k => maps(axis, k)) || 1;
-        const rank = (order === 3 ? 10 : order) ;
+        const rank = want ? (order === want ? 100 : order) : (order === 3 ? 10 : order);
         if (!best || rank > best.rank) best = { rank, axis };
       }
       cands = best ? [best.axis.clone().multiplyScalar(scale).add(c)] : [c.clone().add(new THREE.Vector3(0, 0, 1))];
@@ -534,7 +539,8 @@ export class Viewer {
   applyUp() {
     const c = this.camera, t = this.controls.target, d = c.position.clone().sub(t).normalize();
     const want = this.lock?.up || this.upDir;
-    if (!want) return;
+    // a drawing with its own orientation (a surface: top, side, tilt) is not turned
+    if (!want || this.group.children.some(g => g.userData?.ownUp)) return;
     const u = want.clone().addScaledVector(d, -want.dot(d));
     if (u.length() < 1e-3) return;
     c.up.copy(u.normalize()); c.lookAt(t); this.controls.update();

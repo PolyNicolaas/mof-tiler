@@ -121,8 +121,8 @@ const wrap = x => x - Math.floor(x);
 export class Structure {
   // plain data for passing between the page and the background worker
   toData() {
-    const { name, cell, cellParams, atoms, spacegroup, source, bonds, issues, warnings, history, ignoreClash, listedBonds } = this;
-    return { name, cell, cellParams, atoms, spacegroup, source, bonds, issues, warnings, history, ignoreClash, listedBonds };
+    const { name, cell, cellParams, atoms, spacegroup, source, bonds, issues, warnings, history, ignoreClash, listedBonds, cifFormula } = this;
+    return { name, cell, cellParams, atoms, spacegroup, source, bonds, issues, warnings, history, ignoreClash, listedBonds, cifFormula };
   }
   // the cell vectors a, b, c as rows (Cartesian); this.cell holds them as columns
   cellRows() { return [0, 1, 2].map(k => this.cell.map(r => r[k])); }
@@ -134,8 +134,9 @@ export class Structure {
     return st;
   }
 
-  constructor({ name, cell, cellParams, atoms, spacegroup, source, listedBonds = [] }) {
+  constructor({ name, cell, cellParams, atoms, spacegroup, source, listedBonds = [], cifFormula = null }) {
     this.name = name;
+    this.cifFormula = cifFormula;     // {element: count} per cell from _chemical_formula_sum × Z, if given
     this.listedBonds = listedBonds;   // [{a, b, d}] from the CIF's _geom_bond loop (site labels)
     this.cell = cell;                 // 3x3, columns a, b, c
     this.cellParams = cellParams;     // [a, b, c, alpha, beta, gamma]
@@ -365,8 +366,33 @@ export class Structure {
     const partial = this.issues.find(x => x.kind === 'partial');
     const pKeep = partial ? partial.atoms.filter(i => this.atoms[i].occ >= 0.5).map(i => this.atoms[i]) : [];
     const pDrop = partial ? sift(partial.atoms.filter(i => this.atoms[i].occ < 0.5).map(i => this.atoms[i])) : [];
+    // a negative group (PART -n) is disordered about a symmetry element: after expansion it holds
+    // every orientation at once (ZIF-8's methyl hydrogens: two sets of three on each methyl).
+    // Keep one orientation: link atoms too close to coexist and 2-colour each linked set.
+    const symCopies = [];
+    for (const g of keep.filter(g => String(g.group).trim().startsWith('-'))) {
+      const at = g.atoms.map(i => this.atoms[i]);
+      const tooClose = (a, b) => {
+        const d = this.minImage(a.frac, b.frac).d;
+        return isH(a) && isH(b) ? d < 1.25 : d < 0.75 * (element(a.el).radius + element(b.el).radius);
+      };
+      const nb = at.map((a, i) => at.map((b, j) => (j !== i && tooClose(a, b) ? j : -1)).filter(j => j >= 0));
+      const colour = new Array(at.length).fill(-1);
+      let ok = true;
+      for (let s = 0; s < at.length; s++) {
+        if (colour[s] >= 0 || !nb[s].length) continue;
+        colour[s] = 0; const queue = [s];             // the first image (the CIF's own atom) is kept
+        while (queue.length) { const i = queue.shift(); for (const j of nb[i]) { if (colour[j] < 0) { colour[j] = 1 - colour[i]; queue.push(j); } else if (colour[j] === colour[i]) ok = false; } }
+      }
+      if (ok) symCopies.push(...at.filter((a, i) => colour[i] === 1));
+      else did.push(`could not separate the orientations of ${name(g)}: decide it by hand`);
+    }
     for (const g of keep) { this.acceptAtoms(g.atoms, 'suggested', `kept ${name(g)}`); did.push(`kept ${name(g)}`); }
     drop.forEach((g, k) => { this.removeAtoms(idx(dropAtoms[k]), 'suggested', `removed ${name(g)}: it overlaps a kept group`); did.push(`removed ${name(g)}`); });
+    if (symCopies.length) {
+      this.removeAtoms(idx(symCopies), 'suggested', `removed ${symCopies.length} atoms: the symmetry-made second orientation of a disordered group (one orientation kept)`);
+      did.push(`removed ${symCopies.length} atoms of a second orientation made by symmetry (one kept)`);
+    }
     if (pKeep.length) { this.acceptAtoms(idx(pKeep), 'suggested', `set ${pKeep.length} partially occupied atoms (>= 0.5) to full occupancy`); did.push(`kept ${pKeep.length} partially occupied atoms`); }
     if (pDrop.length) { this.removeAtoms(idx(pDrop), 'suggested', `removed ${pDrop.length} atoms with occupancy below 0.5`); did.push(`removed ${pDrop.length} low-occupancy atoms`); }
     if (removeLoose) for (const f of this.issues.filter(x => x.kind === 'fragment')) {
@@ -515,7 +541,14 @@ export function readCIF(text, sourceName = 'input.cif', progress = () => {}) {
     }
   }
   progress(`Finding bonds between ${atoms.length} atoms`);
-  const st = new Structure({ name: String(name).trim(), cell, cellParams, atoms, listedBonds,
+  // the CIF's own formula per cell (_chemical_formula_sum × Z), to check the atoms against
+  let cifFormula = null;
+  const fs = it['_chemical_formula_sum'], Z = num(it['_cell_formula_units_z']);
+  if (!isNull(fs) && Z > 0) {
+    cifFormula = {};
+    for (const m of String(fs).matchAll(/([A-Z][a-z]?)\s*([0-9.]*)/g)) cifFormula[m[1]] = Math.round((m[2] ? +m[2] : 1) * Z * 100) / 100;
+  }
+  const st = new Structure({ name: String(name).trim(), cell, cellParams, atoms, listedBonds, cifFormula,
     spacegroup: it['_symmetry_space_group_name_h-m'] || it['_space_group_name_h-m_alt'] || '', source: sourceName });
   const extra = st.bonds.filter(b => b.listed);
   if (extra.length) {

@@ -208,7 +208,11 @@ export const apiPores = async (o = {}) => {
   if (o.show != null) $('poShow').checked = !!o.show;
   if (o.opacity != null) $('poOp').value = o.opacity;
   const d = $('poShow').checked || o.compute ? await computePores() : poreData;
-  showPoreKinds(); draw(false); await idle();
+  showPoreKinds();
+  // redraw what is shown: the structure, or the tiles with the framework (and pores) inside
+  if (S.mode === 'tiles' && v.data) { v.build(false); await idle(); if (v.opts.showAtoms) v.fitTight(); }
+  else draw(false);
+  await idle();
   return d ? d.kinds.map(k => ({ diameter: +k.d.toFixed(2), perCell: k.count })) : [];
 };
 

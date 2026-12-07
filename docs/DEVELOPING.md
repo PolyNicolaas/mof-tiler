@@ -93,6 +93,7 @@ scripts/check.sh --engine   # also tile() on a test structure and the reference 
 |---|---|
 | `tools/check_app.mjs` | Every module parses and every import resolves (catches moved files) |
 | `engine/test/test_structure.mjs` | CIF reading on the examples |
+| `engine/test/test_cleanup.mjs` | The suggested clean-up leaves nothing unresolved and matches each example CIF's own formula |
 | `tools/gen_api_docs.mjs --check` | `docs/API.md` matches `apiSpec.js` |
 | `tools/mof_tiler.py tools/smoke.json` | A headless run that saves every kind of file |
 | `tools/check_api.py` | The API against its description, and a tour of every call |
