@@ -33,7 +33,11 @@ function unquarantine(dir) {
   const done = path.join(dir, '.unquarantined');
   if (fs.existsSync(done)) return;
   try {
-    require('child_process').execFileSync('/usr/bin/xattr', ['-dr', 'com.apple.quarantine', dir]);
+    const { execFileSync } = require('child_process');
+    // some files (Julia's sources, package files) are read-only, and xattr needs write access;
+    // this copy is the user's own, so make it writable first
+    execFileSync('/bin/chmod', ['-R', 'u+w', dir]);
+    execFileSync('/usr/bin/xattr', ['-dr', 'com.apple.quarantine', dir]);
     fs.writeFileSync(done, '');
   } catch (e) { console.error('engine bundle: could not clear the quarantine mark:', e.message); }
 }

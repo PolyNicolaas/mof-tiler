@@ -42,7 +42,12 @@ jobs:
           APP=$(ls -d desktop/dist/mac*/mof-tiler.app | head -1)
           rm -rf /Users/Shared/mof-tiler          # as on a new Mac: the app places its engine itself
           # as if downloaded: macOS marks every file of the app as quarantined
+          # (Julia's own files are read-only, and xattr needs write access: lend it, then take it back)
+          find "$APP" -type f ! -perm -u+w > /tmp/readonly.txt
+          tr '\n' '\0' < /tmp/readonly.txt | xargs -0 chmod u+w
           xattr -rw com.apple.quarantine "0081;00000000;Safari;" "$APP"
+          tr '\n' '\0' < /tmp/readonly.txt | xargs -0 chmod u-w
+          echo "quarantined; $(wc -l < /tmp/readonly.txt) read-only files"
           MOFTILER_SELFTEST=$PWD/selftest "$APP/Contents/MacOS/mof-tiler"
           cat selftest/selftest.json
       - uses: actions/upload-artifact@v4
