@@ -93,10 +93,10 @@ export class Growth {
   //   near: also give, per row, the interval [s0, s1] of points deeper than 'near' below every
   //   face (or below every face that turns towards 'facing'): the points of the row outside it
   //   are the ones near the surface, the only ones that can be seen.
-  lattice(t, centre = new THREE.Vector3(), { f = [0.5, 0.5, 0.5], slack = 0, near = null, facing = null } = {}) {
+  lattice(t, centre = new THREE.Vector3(), { f = [0.5, 0.5, 0.5], slack = 0, near = null, facing = null, cell = this.cry.cell } = {}) {
     const d = this.distances(t), planes = [];
     this.cry.families.forEach((fam, i) => { for (const n of this.normals[i]) planes.push({ n: new THREE.Vector3(...n), d: d[i] + slack }); });
-    const A = this.cry.cell.map(r => new THREE.Vector3(...r));
+    const A = cell.map(r => new THREE.Vector3(...r));
     const Mi = new THREE.Matrix3().set(...[0, 1, 2].flatMap(r => [A[0].getComponent(r), A[1].getComponent(r), A[2].getComponent(r)])).invert();
     const R = this.sizeOf(wulffShape(this.cry.families, this.cry.cell, d)) / 2 + slack + A.reduce((m, v) => Math.max(m, v.length()), 0);
     // a box of i, j wide enough for the crystal's circumsphere (in units of the rows' spacing)
@@ -218,6 +218,7 @@ export class Growth {
     // counting cells, the last frame is the moment the count is reached
     const t = this.o.by === 'cells' && k === this.frames - 1 && this.tEnd != null ? this.tEnd : L <= this.o.startCells * this.a ? 0 : this.timeForSize(L);
     this._t = t; this.lastCells = null;
+    this.disposeFrame();
     const shape = this.shapeAt(t);
     const size = this.sizeOf(shape);
     const w = this.weights(size);
@@ -280,6 +281,18 @@ export class Growth {
     return { size, cells, weights: w, visibleHeight: 2 * dist * Math.tan((v.camera.fov / 2) * Math.PI / 180) };
   }
 
+  // free the GPU buffers of the frame on screen before drawing the next (clearing the group does
+  // not: a long video of a big crystal would hold every frame's buffers). The cage shapes,
+  // reused by every frame, stay.
+  disposeFrame() {
+    const keep = new Set((this._cageShapes || []).map(q => q.geo));
+    const seen = new Set();
+    this.v.group.traverse(o => {
+      if (o.isInstancedMesh) o.dispose();
+      if (o.geometry && !keep.has(o.geometry) && !seen.has(o.geometry)) { seen.add(o.geometry); o.geometry.dispose(); }
+      for (const m of [].concat(o.material || [])) if (!seen.has(m)) { seen.add(m); m.dispose(); }
+    });
+  }
   cellBlocks(shape, planes, opacity, centre) {
     const cell = this.cry.cell;
     const A = cell.map(r => new THREE.Vector3(...r));
@@ -313,7 +326,8 @@ export class Growth {
   // inside). Outlines while there are few enough to see.
   cageCopies(t) {
     const v = this.v, d = v.data, o = v.opts, g = new THREE.Group();
-    const A = this.cry.cell.map(r => new THREE.Vector3(...r));
+    // the tiles repeat with the tiling's cell (which can be finer than the crystal's)
+    const A = d.cell.map(r => new THREE.Vector3(...r));
     const Mi = new THREE.Matrix3().set(...[0, 1, 2].flatMap(r => [A[0].getComponent(r), A[1].getComponent(r), A[2].getComponent(r)])).invert();
     if (!this._cageShapes) this._cageShapes = d.tiles.map(tile => {
       // the tile about its own centre, as the viewer draws it (shrink, bulge)
@@ -346,7 +360,7 @@ export class Growth {
     const deep = 2.5 * Math.max(...this._cageShapes.map(q => q.r));
     const copies = [];
     for (const q of this._cageShapes) {
-      const L = this.lattice(t, centre, { f: q.f, near: deep, facing: this._dir });
+      const L = this.lattice(t, centre, { f: q.f, near: deep, facing: this._dir, cell: d.cell });
       copies.push([q, this.latticePoints(L, true)]);
     }
     const total = copies.reduce((n, [, p]) => n + p.length, 0);
