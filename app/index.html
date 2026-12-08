@@ -202,7 +202,8 @@
       </div>
 
       <div class="page" data-page="types">
-        <section class="card"><h3>Tile types</h3><div id="types" style="display:grid;gap:6px"></div></section>
+        <section class="card"><h3>Tile types <span class="hint" style="font-family:inherit">up to shell</span></h3><div id="types" style="display:grid;gap:6px"></div>
+          <div class="hint">Untick a type to hide it; the colour box sets its colour. Up to shell (with Shells of neighbours in Cluster): draw that type only out to that shell; blank draws it in every shell.</div></section>
       </div>
 
       <div class="page" data-page="cluster">
@@ -357,7 +358,7 @@
       <div class="page" data-page="grow">
         <section class="card"><h3>Growth</h3>
           <label class="field"><span>Grow until</span><select id="grBy"><option value="cells" selected>it holds a number of unit cells</option><option value="size">it reaches a size</option></select></label>
-          <label class="field" id="grCellsRow"><span>Unit cells</span><input id="grCells" type="number" min="1" max="10000000" step="any" value="2000"></label>
+          <label class="field" id="grCellsRow"><span>Unit cells</span><input id="grCells" type="number" min="1" max="10000000" step="any" value="2000" style="width:96px"></label>
           <label class="field" id="grDrawRow"><span>Each cell drawn as</span><select id="grDraw"><option value="blocks">a block</option><option value="cages">its cages (tiling)</option></select></label>
           <label class="field" id="grEndRow"><span>Final size</span><select id="grEnd"><option value="1000">100 nm</option><option value="10000">1 µm</option><option value="100000" selected>10 µm</option><option value="1000000">100 µm</option></select></label>
           <label class="field"><span>Nucleus (unit cells across)</span><input id="grStart" type="number" min="0.5" max="10" step="0.5" value="1"></label>
@@ -445,7 +446,7 @@
           <option value="slide4k">Slide 4K (3840 × 2160 px)</option>
           <option value="col1">Journal, one column (8.5 cm, 600 dpi)</option>
           <option value="col2">Journal, two columns (17.8 cm, 600 dpi)</option>
-          <option value="toc">Table-of-contents graphic (8.25 × 4.45 cm, 600 dpi)</option>
+          <option value="toc">TOC graphic (8.25 × 4.45 cm, 600 dpi)</option>
           <option value="poster">Poster panel (30 cm, 300 dpi)</option>
           <option value="square">Square (2048 × 2048 px)</option>
           <option value="custom">Custom</option>

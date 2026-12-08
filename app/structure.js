@@ -439,8 +439,14 @@ export class Structure {
       lines.push(`${labels.at(-1)} ${a.el} ${a.frac.map(x => wrap(x).toFixed(6)).join(' ')} ${a.occ.toFixed(3)}`);
     }
     // the bonds shown in the app, so topology analysis uses exactly these (mof-tiler reads them with Bonding.Input)
-    lines.push('# bonds: mof-tiler (as shown in the app)', 'loop_', '_geom_bond_atom_site_label_1', '_geom_bond_atom_site_label_2', '_geom_bond_distance');
-    for (const b of this.bonds) lines.push(`${labels[b.i]} ${labels[b.j]} ${b.d.toFixed(4)}`);
+    // With each bond, which copy of its second atom it reaches (the standard symmetry code, n_555
+    // = this cell): an atom bonded to two copies of the same atom (a small cell, or a net drawn
+    // from node centres) is otherwise read as one bond. Shifts are for the wrapped positions.
+    const shifts = this.bonds.map(b => [0, 1, 2].map(q => b.shift[q] + Math.floor(this.atoms[b.j].frac[q]) - Math.floor(this.atoms[b.i].frac[q])));
+    const coded = shifts.every(s => s.every(x => Math.abs(x) <= 4));
+    lines.push('# bonds: mof-tiler (as shown in the app)', 'loop_', '_geom_bond_atom_site_label_1', '_geom_bond_atom_site_label_2', '_geom_bond_distance',
+               ...(coded ? ['_geom_bond_site_symmetry_2'] : []));
+    this.bonds.forEach((b, k) => lines.push(`${labels[b.i]} ${labels[b.j]} ${b.d.toFixed(4)}` + (coded ? ` 1_${shifts[k].map(x => 5 + x).join('')}` : '')));
     return lines.join('\n') + '\n';
   }
 }

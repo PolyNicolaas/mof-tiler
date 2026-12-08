@@ -9,6 +9,7 @@ Endpoints (localhost only):
 The engine caches finished tilings (engine/bin/moftiler.jl), so a structure tiled before comes
 back at once. Only one tiling runs at a time; more wait their turn.
 """
+import re
 import http.server, json, os, shutil, socketserver, subprocess, sys, tempfile, threading, time, uuid
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -26,7 +27,8 @@ def failure_reason(log):
         return "the engine's Julia packages are not installed: run scripts/setup.sh once (about a minute), then tile again"
     for line in log:
         if line.lstrip().startswith("ERROR:"):
-            return line.strip()[len("ERROR:"):].strip()
+            # Julia wraps the message: "ERROR: LoadError: <the reason>"
+            return re.sub(r"^(?:(?:LoadError|InitError|TaskFailedException):\s*)+", "", line.strip()[len("ERROR:"):].strip())
     lines = [l for l in log if l.strip() and not l.lstrip().startswith(("@", "Stacktrace", "[", "in expression"))]
     return lines[-1].strip() if lines else "the engine failed"
 

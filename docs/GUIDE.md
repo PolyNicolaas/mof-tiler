@@ -89,6 +89,13 @@ tile alone** and **With its neighbours** are one click each); **3-fold**, **Face
 (`julia --project=engine engine/bin/moftiler.jl cif FILE.cif`) and open the result with
 **File → Open tiling**.
 
+What the engine reads: the bonds you see in Structure, each to the exact copy of its
+neighbour it reaches (written into the cleaned CIF), so an atom bonded to two copies of the
+same atom keeps both bonds. A CIF that is already a net (atoms at node and linker centres,
+every listed bond longer than 3 Å, as ToposPro writes them) is read as that net, each atom
+one vertex. A framework bonded in only one or two directions (chains, or the layers of a 2D
+COF) has no natural tiling; the message says which it is.
+
 In **Crystal**, the predicted shape comes from the structure's atoms (from the net only when a
 tiling is open on its own); the panel says which. The **⊥** button next to a face family shows
 that face's surface chemistry.

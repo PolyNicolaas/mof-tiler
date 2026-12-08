@@ -238,6 +238,15 @@ function engineUI() {
     : `${st.name}: the first time takes from seconds to many minutes for large cells; the result is kept.`;
   $('emptyHint').textContent = $('emptyTile').hidden ? '' : $('engineHint').textContent;
   if ($('emptyTile').hidden) $('emptyHint').innerHTML = 'or look at the <a href="#" id="exampleLink">NU-1301 tiling example</a>.';
+  // decisions left: one click to where they are made
+  if (!$('emptyTile').hidden && unresolved) {
+    $('emptyHint').innerHTML = `${st.name}: ${unresolved} clean-up decision${unresolved > 1 ? 's' : ''} left. <a href="#">Go to Clean up</a>`;
+    $('emptyHint').querySelector('a').onclick = e => {
+      e.preventDefault();
+      document.querySelector('.mode[data-mode="atoms"]').click();
+      const b = document.querySelector('.step[data-step="clean"]'); if (!b.classList.contains('open')) b.click();
+    };
+  }
   const ex = $('exampleLink'); if (ex) ex.onclick = e => { e.preventDefault(); loadExample(); };
 }
 document.addEventListener('mof:empty', engineUI);

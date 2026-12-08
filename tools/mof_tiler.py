@@ -93,15 +93,22 @@ class MofTiler:
     def call(self, method, *args, timeout=600000):
         """Call window.mofTilerAPI.<method>(*args); 'project.save' style names reach sub-objects.
         The driver's own step "screenshot" saves the whole interface: ["screenshot", {"save": "ui.png"}]."""
-        # absolute local files: hand their contents to the page
-        if method == "openCIF" and args and os.path.isabs(str(args[0])) and os.path.exists(args[0]):
-            args = (open(args[0]).read(), args[1] if len(args) > 1 else os.path.basename(args[0]))
+        # local files (absolute, or relative to the current folder): hand their contents to the
+        # page. A one-line string that names no file is a mistyped path, not CIF text.
+        def local(x):
+            if not isinstance(x, str) or "\n" in x or x.lstrip().startswith(("{", "data_")): return None
+            if os.path.exists(x): return os.path.abspath(x)
+            if os.path.exists(os.path.join(self.app_dir, x)): return None     # the page loads it (app/examples/...)
+            raise ApiError(f"{method}(): no such file: {x} (looked in {os.getcwd()} and the app folder)")
+        f = local(args[0]) if args and method in ("openCIF", "openTiling", "project.open") else None
+        if method == "openCIF" and f:
+            args = (open(f).read(), args[1] if len(args) > 1 else os.path.basename(f))
         if method == "openCIFUrl" and args and os.path.isabs(str(args[0])):
             return self.call("openCIF", args[0], timeout=timeout)
-        if method == "openTiling" and args and isinstance(args[0], str) and os.path.isabs(args[0]):
-            args = (json.load(open(args[0])),)
-        if method == "project.open" and args and isinstance(args[0], str) and os.path.isabs(args[0]):
-            args = (open(args[0]).read(),)
+        if method == "openTiling" and f:
+            args = (json.load(open(f)),)
+        if method == "project.open" and f:
+            args = (open(f).read(),)
         self.page.set_default_timeout(timeout)
         try:
             return self.page.evaluate(

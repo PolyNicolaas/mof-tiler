@@ -115,7 +115,7 @@ export function drawCrystal(resetCamera = false) {
   v.showCrystal(S.cry.shape, colors, { edgeWidth: +$('cryEdge').value, view: S.cry.view }, resetCamera);
   if (resetCamera && !v.lock) v.fitTight();
   renderFamilies();
-  $('chip').hidden = false;
+  $('chip').hidden = false; $('chip').classList.remove('warn');
   const tot = S.cry.shape.areaByFamily.reduce((a, b) => a + b, 0);
   const main = S.cry.order.filter(i => S.cry.shape.areaByFamily[i] / tot > 0.01).slice(0, 4)
     .map(i => `${S.cry.families[i].label} ${(100 * S.cry.shape.areaByFamily[i] / tot).toFixed(0)}%`);
@@ -290,7 +290,7 @@ export function drawSurface(resetCamera = false) {
     `<table style="width:100%;margin:4px 0">${rows}<tr><td><b>total</b></td><td style="text-align:right"><b>${slab.totalPerNm2.toFixed(2)}</b></td></tr></table>` +
     `Exposed atoms in this slab (haloed): ${ex || 'none'}.<br>Open metal sites: ${t.metalPerNm2.toFixed(2)} bonds/nm²; dangling linker ends: ${t.ligandPerNm2.toFixed(2)} bonds/nm². ` +
     `These are where solvent, modulators or capping agents bind.`;
-  $('chip').hidden = false;
+  $('chip').hidden = false; $('chip').classList.remove('warn');
   $('chip').textContent = `${S.cry.name} · ${S.cry.families[S.surf.fam].label} surface · ${t.label}`;
 }
 $('sfFam').onchange = () => surfaceFace(+$('sfFam').value);

@@ -13,7 +13,8 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 function failureReason(log) {
   const text = log.join('\n');
   if (/does not seem to be installed|not found in current path/.test(text)) return "the engine's Julia packages are not installed: run scripts/setup.sh once, then tile again";
-  for (const l of log) { const t = l.trim(); if (t.startsWith('ERROR:') && t.slice(6).trim()) return t.slice(6).trim(); }
+  // Julia wraps the message: "ERROR: LoadError: <the reason>"
+  for (const l of log) { const t = l.trim(); if (t.startsWith('ERROR:') && t.slice(6).trim()) return t.slice(6).trim().replace(/^(?:(?:LoadError|InitError|TaskFailedException):\s*)+/, ''); }
   const rest = log.filter(l => l.trim() && !/^\s*(@|Stacktrace|\[|in expression)/.test(l));
   return rest.length ? rest[rest.length - 1].trim() : 'the engine failed';
 }
