@@ -208,7 +208,7 @@ export const API_SPEC = [
     options: { w: opt(I, 'width, pixels', { default: 1920 }), h: opt(I, 'height, pixels', { default: 1080 }),
                seconds: opt(N, 'length', { default: 12 }), fps: opt(I, 'frames per second', { default: 30 }),
                by: opt(S, "grow until the crystal holds endCells unit cells ('cells', drawn as cells or cages throughout) or reaches endSize ('size': cages, then cells, then the faceted crystal)", { values: ['cells', 'size'], default: 'size' }),
-               endCells: opt(I, "with by 'cells': unit cells in the final crystal", { default: 2000 }),
+               endCells: opt(I, "with by 'cells': unit cells in the final crystal (1 to 10,000,000; only the visible surface is drawn)", { default: 2000 }),
                draw: opt(S, "with by 'cells': each cell as a block, or the tiling's cages inside the crystal", { values: ['blocks', 'cages'], default: 'blocks' }),
                startCells: opt(N, 'nucleus size, unit cells', { default: 1 }), endSize: opt(N, "with by 'size': final size, Å", { default: 1e5 }),
                orbit: opt(N, 'degrees the camera turns over the video', { default: 0 }), bob: opt(N, 'degrees of up-and-down sweep', { default: 0 }),

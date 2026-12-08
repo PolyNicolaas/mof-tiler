@@ -350,6 +350,8 @@ async function growthFrameImage(k, width, height, canvas = null) {
   return { url: canvas ? null : c.toDataURL('image/png'), info };
 }
 window.mofTilerGrowth = {
+  // keep the last frame on screen, drawn all round so it can be turned (as after a preview)
+  end: () => endGrowth(),
   // o.changeAt (Angstrom) and o.changeRates ({label or hkl digits: multiplier}): new rates
   // from that size on, e.g. a modulator added part-way through the synthesis
   make: o => {
@@ -506,6 +508,7 @@ async function runGrowth(record) {
 function endGrowth() {
   if (S.growth) {
     const k = S.growth.frames - 1;
+    S.growth.cull = false;                          // it can be turned now: draw it all round
     S.growth.renderFrame(k);
     S.growthShape = S.growth.shapeAt(S.growth._t);      // the moment the last frame shows
   }

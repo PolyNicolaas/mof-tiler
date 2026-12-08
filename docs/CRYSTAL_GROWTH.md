@@ -41,7 +41,12 @@ the crystal growing from a nucleus to microns.
    used, as plain blocks or as the cages of the natural tiling (after Tile). A cell counts
    when its centre is inside all face planes; the count goes up a layer at a time, so the
    last frame can pass the target a little (300 asked → 329 on ZIF-8). The overlay reads
-   "N unit cells · size across". Scripts: `growthVideo({"by": "cells", "endCells": 2000,
+   "N unit cells · size across". Counts up to 10 million work: cells are counted row by row
+   (each row of the lattice inside the crystal is one interval, found from the face planes
+   without visiting its cells), and only the cells within two cells of the surface on the
+   side the camera sees are drawn (cages: copies of each tile's shape, outlined while there
+   are at most 3,000). A million cells: about 1 s to set up, ~80,000 blocks drawn. The last
+   frame kept on screen is drawn all round, so it can be turned. Scripts: `growthVideo({"by": "cells", "endCells": 2000,
    "draw": "cages"})`. "Run by" = *Final size* keeps the older behaviour below: the
    video zooms out on a log
    scale with a scale bar, showing the cages of the natural tiling (small sizes), the

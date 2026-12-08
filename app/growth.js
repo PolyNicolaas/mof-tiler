@@ -57,12 +57,13 @@ export class Growth {
     this.schedule = sch;
     this.normals = cry.families.map(f => f.members.map(h => planeNormal(h, cry.cell)));
     this.frames = Math.round(this.o.seconds * this.o.fps);
+    this.cull = true;          // frames draw only the side the camera sees; the kept last frame draws all round
     if (this.o.by === 'cells') {
       // grow until the crystal holds endCells unit cells: integrate past the size that takes
       // (further if a long thin crystal needs it), then find when the count is reached.
       // Count around the same centre the frames are drawn about.
       this.centre = this.crystalCentre();
-      const N = Math.min(50000, Math.max(1, Math.round(+this.o.endCells || 1)));   // a typed value is not held to the field's limits
+      const N = Math.min(1e7, Math.max(1, Math.round(+this.o.endCells || 1)));   // a typed value is not held to the field's limits
       // a gradual rate change runs to the final size, which is only known once the count is
       // found: start from an estimate and settle it (a few rounds)
       this.Lsched = 2 * a * Math.cbrt(N);
@@ -83,24 +84,62 @@ export class Growth {
       this.o.endSize = this.Lsched;
     } else this.buildPath();
   }
-  // the unit cells inside the crystal at time t (their centres inside every face), as
-  // offsets from the crystal's centre; 'centre' places the crystal in the lattice
-  cellOffsets(t, centre = new THREE.Vector3()) {
+  // The lattice inside the crystal at time t, row by row. A point of the lattice is
+  // A·(base + ijk + f) (f: the fractional offset of what is counted, a cell centre by default);
+  // it is inside when it is inside every face plane. Along one row (i, j fixed) each plane
+  // bounds k from one side, so a row is an interval of k found without visiting its points:
+  // counting a million cells takes as long as counting a thousand.
+  // rows(t, centre, { f, slack, near, facing }) -> { count, rows: [[i, j, k0, k1, s0, s1]] }
+  //   near: also give, per row, the interval [s0, s1] of points deeper than 'near' below every
+  //   face (or below every face that turns towards 'facing'): the points of the row outside it
+  //   are the ones near the surface, the only ones that can be seen.
+  lattice(t, centre = new THREE.Vector3(), { f = [0.5, 0.5, 0.5], slack = 0, near = null, facing = null } = {}) {
     const d = this.distances(t), planes = [];
-    this.cry.families.forEach((f, i) => { for (const n of this.normals[i]) planes.push({ n: new THREE.Vector3(...n), d: d[i] }); });
+    this.cry.families.forEach((fam, i) => { for (const n of this.normals[i]) planes.push({ n: new THREE.Vector3(...n), d: d[i] + slack }); });
     const A = this.cry.cell.map(r => new THREE.Vector3(...r));
     const Mi = new THREE.Matrix3().set(...[0, 1, 2].flatMap(r => [A[0].getComponent(r), A[1].getComponent(r), A[2].getComponent(r)])).invert();
-    const R = this.sizeOf(wulffShape(this.cry.families, this.cry.cell, d)) / 2 + A.reduce((m, v) => Math.max(m, v.length()), 0);
-    const span = [0, 1, 2].map(k => Math.ceil(R / A[k].length()) + 1);
+    const R = this.sizeOf(wulffShape(this.cry.families, this.cry.cell, d)) / 2 + slack + A.reduce((m, v) => Math.max(m, v.length()), 0);
+    // a box of i, j wide enough for the crystal's circumsphere (in units of the rows' spacing)
+    const span = [0, 1].map(k => Math.ceil(R * Math.hypot(...[0, 1, 2].map(r => Mi.elements[r * 3 + k]))) + 1);
     const c0 = centre.clone().applyMatrix3(Mi), base = [0, 1, 2].map(k => Math.floor(c0.getComponent(k)));
-    const out = [], x = new THREE.Vector3();
-    for (let i = -span[0]; i <= span[0]; i++) for (let j = -span[1]; j <= span[1]; j++) for (let k = -span[2]; k <= span[2]; k++) {
-      x.set(0, 0, 0).addScaledVector(A[0], base[0] + i + 0.5).addScaledVector(A[1], base[1] + j + 0.5).addScaledVector(A[2], base[2] + k + 0.5).sub(centre);
-      if (planes.every(p => p.n.dot(x) <= p.d)) out.push(x.clone());
+    const a2 = planes.map(p => p.n.dot(A[2]));
+    // (the camera is near enough to see a little past the faces turned square to it)
+    const front = facing ? planes.map(p => p.n.dot(facing) / p.n.length() > -0.35) : planes.map(() => true);
+    const rows = []; let count = 0;
+    const x = new THREE.Vector3();
+    for (let i = -span[0]; i <= span[0]; i++) for (let j = -span[1]; j <= span[1]; j++) {
+      x.set(0, 0, 0).addScaledVector(A[0], base[0] + i + f[0]).addScaledVector(A[1], base[1] + j + f[1]).addScaledVector(A[2], base[2] + f[2]).sub(centre);
+      let lo = -Infinity, hi = Infinity, ilo = -Infinity, ihi = Infinity;
+      for (let q = 0; q < planes.length; q++) {
+        const b = planes[q].n.dot(x), a = a2[q], dd = planes[q].d;
+        // b + k a <= dd (inside); deep: b + k a <= dd - near
+        if (Math.abs(a) < 1e-12) { if (b > dd) { lo = 1; hi = 0; break; } if (near != null && front[q] && b > dd - near) { ilo = 1; ihi = 0; } continue; }
+        const k = (dd - b) / a;
+        if (a > 0) hi = Math.min(hi, k); else lo = Math.max(lo, k);
+        if (near != null && front[q]) { const kn = (dd - near - b) / a; if (a > 0) ihi = Math.min(ihi, kn); else ilo = Math.max(ilo, kn); }
+      }
+      const k0 = Math.ceil(lo - 1e-9), k1 = Math.floor(hi + 1e-9);
+      if (k1 < k0) continue;
+      count += k1 - k0 + 1;
+      const s0 = Math.max(k0, Math.ceil(ilo - 1e-9)), s1 = Math.min(k1, Math.floor(ihi + 1e-9));
+      rows.push([i, j, k0, k1, s0, s1]);
+    }
+    return { count, rows, A, base, centre, f };
+  }
+  // the lattice points of a lattice() result near the surface (all of them without 'near'), as
+  // positions relative to the centre
+  latticePoints(L, nearOnly) {
+    const { rows, A, base, centre, f } = L, out = [], x = new THREE.Vector3();
+    for (const [i, j, k0, k1, s0, s1] of rows) for (let k = k0; k <= k1; k++) {
+      if (nearOnly && k >= s0 && k <= s1) { k = s1; continue; }       // the hidden middle of the row
+      x.set(0, 0, 0).addScaledVector(A[0], base[0] + i + f[0]).addScaledVector(A[1], base[1] + j + f[1]).addScaledVector(A[2], base[2] + k + f[2]).sub(centre);
+      out.push(x.clone());
     }
     return out;
   }
-  cellsAt(t) { return this.cellOffsets(t, this.centre).length; }
+  // the unit cells inside the crystal at time t (all of them), as offsets from 'centre'
+  cellOffsets(t, centre = new THREE.Vector3()) { return this.latticePoints(this.lattice(t, centre), false); }
+  cellsAt(t) { return this.lattice(t, this.crystalCentre()).count; }
   // the crystal's centre: the centre tile if a tiling is shown, else the origin
   crystalCentre() {
     const v = this.v;
@@ -188,6 +227,24 @@ export class Growth {
       const d = this.distances(t)[i];
       for (const n of this.normals[i]) planes.push({ n, d });
     });
+    // the view direction (the camera is placed at the end): only what faces it needs drawing
+    const dir = new THREE.Vector3(...this.o.view).normalize();
+    // orbit: turn the view direction about the vertical screen axis, eased in and out
+    const u = this.frames > 1 ? k / (this.frames - 1) : 0;
+    if (this.o.orbit || this.o.bob) {
+      const ease = x => 0.5 - 0.5 * Math.cos(Math.PI * x);
+      const up = new THREE.Vector3(0, 1, 0);
+      dir.applyAxisAngle(up, THREE.MathUtils.degToRad(this.o.orbit * ease(u)));
+      const side = new THREE.Vector3().crossVectors(up, dir).normalize();
+      dir.applyAxisAngle(side, THREE.MathUtils.degToRad(this.o.bob * Math.sin(2 * Math.PI * u)));
+    }
+    this._dir = this.cull ? dir.clone() : null;
+    // counting cells, cages are drawn like the blocks: a few at the surface, as copies of one shape
+    if (this.o.by === 'cells' && w.cages > 0.003 && v.data) {
+      v.group.clear(); v.lineMaterials = [];
+      applyLighting(v);
+      v.group.add(this.cageCopies(t));
+    } else
     // cages (uses the viewer's tiling; build() clears the group)
     if (w.cages > 0.003 && v.data) {
       const maxSize = this._maxTile || (this._maxTile = Math.max(...v.data.tiles.map(tl => {
@@ -209,17 +266,6 @@ export class Growth {
     if (w.cells > 0.003) extra.add(this.cellBlocks(shape, planes, w.cells, centre));
     if (w.poly > 0.003) extra.add(this.polyhedron(shape, w.poly));
     v.group.add(extra);
-    // camera: fixed direction, distance so the crystal fills the frame
-    const dir = new THREE.Vector3(...this.o.view).normalize();
-    // orbit: turn the view direction about the vertical screen axis, eased in and out
-    const u = this.frames > 1 ? k / (this.frames - 1) : 0;
-    if (this.o.orbit || this.o.bob) {
-      const ease = x => 0.5 - 0.5 * Math.cos(Math.PI * x);
-      const up = new THREE.Vector3(0, 1, 0);
-      dir.applyAxisAngle(up, THREE.MathUtils.degToRad(this.o.orbit * ease(u)));
-      const side = new THREE.Vector3().crossVectors(up, dir).normalize();
-      dir.applyAxisAngle(side, THREE.MathUtils.degToRad(this.o.bob * Math.sin(2 * Math.PI * u)));
-    }
     // frame the crystal, and while unit cells are drawn at least one whole cell
     const cellR = 0.5 * Math.hypot(...[0, 1, 2].map(k => this.cry.cell[0][k] + this.cry.cell[1][k] + this.cry.cell[2][k]));
     const R = w.cells > 0.003 ? Math.max(size / 2, cellR) : size / 2;
@@ -230,7 +276,7 @@ export class Growth {
     v.controls.update();
     v.render();
     // the unit cells in the crystal now (counted when growing by cells)
-    const cells = this.o.by === 'cells' ? (this.lastCells ?? this.cellOffsets(t, centre).length) : null;
+    const cells = this.o.by === 'cells' ? (this.lastCells ?? this.lattice(t, centre).count) : null;
     return { size, cells, weights: w, visibleHeight: 2 * dist * Math.tan((v.camera.fov / 2) * Math.PI / 180) };
   }
 
@@ -241,20 +287,86 @@ export class Growth {
     // map the unit cube to the cell parallelepiped, slightly shrunk to show the bricks
     const M = new THREE.Matrix4().makeBasis(A[0], A[1], A[2]).multiply(new THREE.Matrix4().makeScale(0.9, 0.9, 0.9));
     geo.applyMatrix4(M);
-    const offsets = this.cellOffsets(this._t ?? 0, centre);
+    // count every cell; draw those within two cells of a face turned to the camera (the rest
+    // are hidden behind them)
+    const edge = Math.max(...A.map(a => a.length()));
+    const L = this.lattice(this._t ?? 0, centre, { near: 2 * edge, facing: this._dir });
+    const offsets = this.latticePoints(L, true);
+    this.lastCells = L.count;
     // a nucleus smaller than one cell still shows the cell it sits in
     if (!offsets.length) {
       const Mi = new THREE.Matrix3().set(...[0, 1, 2].flatMap(r => [A[0].getComponent(r), A[1].getComponent(r), A[2].getComponent(r)])).invert();
       const c0 = centre.clone().applyMatrix3(Mi), f = [0, 1, 2].map(k => Math.floor(c0.getComponent(k)) + 0.5);
       offsets.push(new THREE.Vector3().addScaledVector(A[0], f[0]).addScaledVector(A[1], f[1]).addScaledVector(A[2], f[2]).sub(centre));
     }
-    this.lastCells = offsets.length;
+    if (!L.count) this.lastCells = 0;
     const mat = surface(this.o.cellColor, { opacity });
     const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, offsets.length));
     const m = new THREE.Matrix4();
     offsets.forEach((x, idx) => { m.makeTranslation(x.x, x.y, x.z); mesh.setMatrixAt(idx, m); });
     mesh.count = offsets.length;
     return mesh;
+  }
+
+  // the natural tiling's cages inside the crystal: one shape per tile of the cell, drawn as
+  // copies at the lattice points near the visible surface (a tile counts when its centre is
+  // inside). Outlines while there are few enough to see.
+  cageCopies(t) {
+    const v = this.v, d = v.data, o = v.opts, g = new THREE.Group();
+    const A = this.cry.cell.map(r => new THREE.Vector3(...r));
+    const Mi = new THREE.Matrix3().set(...[0, 1, 2].flatMap(r => [A[0].getComponent(r), A[1].getComponent(r), A[2].getComponent(r)])).invert();
+    if (!this._cageShapes) this._cageShapes = d.tiles.map(tile => {
+      // the tile about its own centre, as the viewer draws it (shrink, bulge)
+      const c = new THREE.Vector3(...tile.center), pos = [], nrm = [], seg = [];
+      let r = 0;
+      for (const face of tile.faces) {
+        const pts = face.map(p => new THREE.Vector3(...p).sub(c).multiplyScalar(o.shrink));
+        const fc = pts.reduce((a, b) => a.clone().add(b), new THREE.Vector3()).multiplyScalar(1 / pts.length);
+        const fn = new THREE.Vector3();
+        for (let k = 0; k < pts.length; k++) fn.add(new THREE.Vector3().subVectors(pts[k], fc).cross(new THREE.Vector3().subVectors(pts[(k + 1) % pts.length], fc)));
+        fn.normalize(); if (fn.dot(fc) < 0) fn.negate();
+        const span = Math.max(...pts.map(p => p.distanceTo(fc))), apex = fc.clone().add(fn.clone().multiplyScalar(o.bulge * span));
+        for (let k = 0; k < pts.length; k++) {
+          const a = pts[k], b = pts[(k + 1) % pts.length]; r = Math.max(r, a.length());
+          const na = fn.clone().add(new THREE.Vector3().subVectors(a, fc).normalize().multiplyScalar(o.bulge * 3.5)).normalize();
+          const nb = fn.clone().add(new THREE.Vector3().subVectors(b, fc).normalize().multiplyScalar(o.bulge * 3.5)).normalize();
+          pos.push(apex.x, apex.y, apex.z, a.x, a.y, a.z, b.x, b.y, b.z);
+          nrm.push(fn.x, fn.y, fn.z, na.x, na.y, na.z, nb.x, nb.y, nb.z);
+          seg.push(a.x, a.y, a.z, b.x, b.y, b.z);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+      // where the tile sits in its cell (fractional, wrapped into the cell)
+      const fr = c.clone().applyMatrix3(Mi).toArray().map(x => x - Math.floor(x));
+      return { tile, geo, seg, r, f: fr };
+    });
+    const centre = this.crystalCentre(), mats = new Map();
+    const deep = 2.5 * Math.max(...this._cageShapes.map(q => q.r));
+    const copies = [];
+    for (const q of this._cageShapes) {
+      const L = this.lattice(t, centre, { f: q.f, near: deep, facing: this._dir });
+      copies.push([q, this.latticePoints(L, true)]);
+    }
+    const total = copies.reduce((n, [, p]) => n + p.length, 0);
+    const lines = total <= 3000 ? new Map() : null;
+    const m = new THREE.Matrix4();
+    for (const [q, pts] of copies) {
+      if (!pts.length) continue;
+      const type = q.tile.type;
+      if (!mats.has(type)) mats.set(type, surface(o.colors[type] || '#cccccc', { side: THREE.DoubleSide, polygonOffset: true }));
+      const mesh = new THREE.InstancedMesh(q.geo, mats.get(type), pts.length);
+      pts.forEach((p, i) => { m.makeTranslation(p.x + centre.x, p.y + centre.y, p.z + centre.z); mesh.setMatrixAt(i, m); });
+      g.add(mesh);
+      if (lines) for (const p of pts) {
+        const arr = lines.get(type) || (lines.set(type, []), lines.get(type));
+        for (let k = 0; k < q.seg.length; k += 3) arr.push(q.seg[k] + p.x + centre.x, q.seg[k + 1] + p.y + centre.y, q.seg[k + 2] + p.z + centre.z);
+      }
+    }
+    // (a crystal of many cages: their outlines would be finer than a pixel, a grey haze)
+    if (lines) for (const seg of lines.values()) g.add(v.fatLines(seg, o.edgeWidth));
+    return g;
   }
 
   polyhedron(shape, opacity) {

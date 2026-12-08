@@ -583,7 +583,7 @@ The crystal growing from a nucleus, through cages and cells, to its shape (Cryst
 | `seconds` | number |  | 12 | length |
 | `fps` | integer |  | 30 | frames per second |
 | `by` | string | "cells", "size" | "size" | grow until the crystal holds endCells unit cells ('cells', drawn as cells or cages throughout) or reaches endSize ('size': cages, then cells, then the faceted crystal) |
-| `endCells` | integer |  | 2000 | with by 'cells': unit cells in the final crystal |
+| `endCells` | integer |  | 2000 | with by 'cells': unit cells in the final crystal (1 to 10,000,000; only the visible surface is drawn) |
 | `draw` | string | "blocks", "cages" | "blocks" | with by 'cells': each cell as a block, or the tiling's cages inside the crystal |
 | `startCells` | number |  | 1 | nucleus size, unit cells |
 | `endSize` | number |  | 100000 | with by 'size': final size, Å |
