@@ -74,7 +74,7 @@ export function openPanel(step) {
     openSurface(S.surf?.fam ?? S.cry.order[0]);
   // the shape's steps show the shape again after a surface
   if (['faces', 'grow', 'cstyle'].includes(S.openStep) && S.mode === 'crystal' && S.viewKind === 'surface') drawCrystal(true);
-  coverView();
+  placeGrip(); coverView();
 }
 // keep the drawing beside an open panel rather than under it
 function coverView() {
@@ -87,6 +87,40 @@ window.addEventListener('resize', () => requestAnimationFrame(coverView));
 document.querySelectorAll('.mode').forEach(b => (b.onclick = () => setMode(b.dataset.mode)));
 document.querySelectorAll('.step').forEach(b => (b.onclick = () => openPanel(b.dataset.step)));
 $('panelClose').onclick = () => openPanel(null);
+// the panel's width: drag its right edge, or the widen button; remembered between sessions
+const PANEL_W = 360, PANEL_WIDE = 560;
+function setPanelWidth(w, save = true) {
+  const p = $('panel'), view = $('view');
+  const max = Math.max(PANEL_W, (view?.getBoundingClientRect().width || innerWidth) - 160);
+  w = Math.round(Math.min(max, Math.max(300, w)));
+  p.style.width = w + 'px';
+  $('panelWide').classList.toggle('on', w > PANEL_W + 40);
+  $('panelWide').title = w > PANEL_W + 40 ? 'Narrow the panel (or drag its right edge)' : 'Widen the panel (or drag its right edge)';
+  if (save) try { localStorage.setItem('mofTiler.panelWidth', w); } catch {}
+  placeGrip(); coverView();
+}
+function placeGrip() {
+  const p = $('panel'), g = $('panelGrip');
+  g.hidden = p.hidden;
+  if (p.hidden) return;
+  g.style.left = (p.offsetLeft + p.offsetWidth - 5) + 'px';
+  g.style.top = p.offsetTop + 'px'; g.style.height = p.offsetHeight + 'px';
+}
+$('panelWide').onclick = () => setPanelWidth(parseFloat($('panel').style.width || PANEL_W) > PANEL_W + 40 ? PANEL_W : PANEL_WIDE);
+{
+  const g = $('panelGrip');
+  g.onpointerdown = e => {
+    e.preventDefault(); g.setPointerCapture(e.pointerId); g.classList.add('drag');
+    const x0 = e.clientX, w0 = $('panel').offsetWidth;
+    g.onpointermove = m => setPanelWidth(w0 + m.clientX - x0, false);
+    g.onpointerup = () => { g.onpointermove = g.onpointerup = null; g.classList.remove('drag'); setPanelWidth($('panel').offsetWidth); };
+  };
+  g.ondblclick = () => setPanelWidth(PANEL_W);
+  new ResizeObserver(() => { placeGrip(); coverView(); }).observe($("panel"));
+  let w = PANEL_W; try { w = +localStorage.getItem('mofTiler.panelWidth') || PANEL_W; } catch {}
+  setPanelWidth(w, false);
+}
+window.addEventListener('resize', () => requestAnimationFrame(placeGrip));
 export function updateEmpty() {
   const has = S.mode === 'atoms' ? !!S.st : S.mode === 'net' ? !!v.data?.nets : S.mode === 'crystal' ? !!S.cry : !!v.data;
   $('empty').hidden = has;

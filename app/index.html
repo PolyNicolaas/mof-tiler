@@ -89,8 +89,10 @@
     </nav>
 
     <!-- ===== the open step's settings -->
+    <div class="panel-grip" id="panelGrip" hidden title="Drag to resize the panel; double-click for its usual width"></div>
     <aside class="panel" id="panel" hidden>
       <div class="panel-head"><h2 id="panelTitle"></h2><span class="hint" id="panelHint"></span>
+        <button class="panel-x" id="panelWide" aria-label="Widen this panel" title="Widen the panel (or drag its right edge)"><svg class="ic" viewBox="0 0 24 24"><path d="M4 12h16 M8 8l-4 4 4 4 M16 8l4 4-4 4"/></svg></button>
         <button class="panel-x" id="panelClose" aria-label="Close this panel" title="Close (Esc)"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
 
       <div class="page" data-page="open">
