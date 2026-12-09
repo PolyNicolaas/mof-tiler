@@ -715,7 +715,7 @@ export class Viewer {
     this.mode = 'crystal'; this.leaveSplit();
     this.group.clear(); this.lineMaterials = [];
     const o = { ...this.opts, ...opts };
-    const { meshes, edges } = shapeFaces(shape, fam => colors[fam] === null ? null : surface(colors[fam] || '#cccccc', { side: THREE.DoubleSide, flatShading: true, polygonOffset: true }));
+    const { meshes, edges } = shapeFaces(shape, fam => colors[fam] === null ? null : surface(colors[fam] || '#cccccc', { side: THREE.DoubleSide, flatShading: true, polygonOffset: true, shine: 0.12 }));
     for (const mesh of meshes) { mesh.userData.outline = { color: LOOK.outline, width: o.edgeWidth }; this.group.add(mesh); }
     if (edges.length) this.group.add(this.fatLines(edges.flatMap(p => [p.x, p.y, p.z]), o.edgeWidth));
     if (opts.extra) this.group.add(opts.extra);

@@ -12,7 +12,7 @@ import { LOOK, surface } from '../look.js';
 import { shapeFaces } from '../meshes.js';
 import { wulffShape } from '../morphology.js';
 import { $, S, nextFrame, progress, toast, v, withBusy } from './core.js';
-import { drawCrystal } from './crystal.js';
+import { drawCrystal, growthSchedule, setGrowthSchedule } from './crystal.js';
 
 const SHARE = 0.05;          // a family counts on a shape when it has this share of the surface
 const RARE = 0.005;          // kinds met in fewer of the tries are listed together, not one by one
@@ -120,7 +120,7 @@ function renderThumbs() {
   // look from where the main view looks, so the pictures match the crystal on screen
   const dir = v.camera.position.clone().sub(v.controls.target).normalize();
   for (const kd of result.kinds) {
-    const { meshes, edges } = shapeFaces(kd.shape, fam => surface(S.cry.colors[fam] || '#cccccc', { side: THREE.DoubleSide, flatShading: true, polygonOffset: true }));
+    const { meshes, edges } = shapeFaces(kd.shape, fam => surface(S.cry.colors[fam] || '#cccccc', { side: THREE.DoubleSide, flatShading: true, polygonOffset: true, shine: 0.12 }));
     const g = new THREE.Group(); meshes.forEach(m => g.add(m));
     const lg = new THREE.BufferGeometry().setFromPoints(edges); g.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: LOOK.outline })));
     scene.add(g);
@@ -189,13 +189,26 @@ function paintMap() {
   g.strokeStyle = 'rgba(0,0,0,.25)'; g.setLineDash([4 * devicePixelRatio, 4 * devicePixelRatio]);
   g.beginPath(); g.moveTo(W / 2, 0); g.lineTo(W / 2, Hh); g.moveTo(0, Hh / 2); g.lineTo(W, Hh / 2); g.stroke(); g.setLineDash([]);
   const px = (Math.log10(S.cry.mult[mapData.x]) + 1) / 2 * W, py = (1 - (Math.log10(S.cry.mult[mapData.y]) + 1) / 2) * Hh;
+  // the growth path (Grow → Rates during growth): from its start rates to its end rates
+  const path = growthSchedule();
+  if (path) {
+    const at = m => [(Math.log10(m[mapData.x]) + 1) / 2 * W, (1 - (Math.log10(m[mapData.y]) + 1) / 2) * Hh];
+    const [sx, sy] = at(path.start), [ex, ey] = at(path.end), u = devicePixelRatio;
+    if (Math.hypot(ex - sx, ey - sy) > 4 * u) {
+      g.strokeStyle = '#111'; g.fillStyle = '#111'; g.lineWidth = 2.5 * u;
+      if (path.mode === 'sudden') g.setLineDash([6 * u, 4 * u]);
+      g.beginPath(); g.moveTo(sx, sy); g.lineTo(ex, ey); g.stroke(); g.setLineDash([]);
+      const a = Math.atan2(ey - sy, ex - sx);
+      g.beginPath(); g.moveTo(ex, ey); g.lineTo(ex - 12 * u * Math.cos(a - 0.4), ey - 12 * u * Math.sin(a - 0.4)); g.lineTo(ex - 12 * u * Math.cos(a + 0.4), ey - 12 * u * Math.sin(a + 0.4)); g.closePath(); g.fill();
+    }
+  }
   g.fillStyle = '#fff'; g.strokeStyle = '#111'; g.lineWidth = 2 * devicePixelRatio;
   g.beginPath(); g.arc(px, py, 6 * devicePixelRatio, 0, 2 * Math.PI); g.fill(); g.stroke();
   $('shXLab').textContent = `${S.cry.families[mapData.x].label} rate →`;
   $('shYLab').textContent = `${S.cry.families[mapData.y].label} rate →`;
   $('shMapHint').textContent = byE
     ? `Shading: how elongated the crystal is (pale: as wide as long; dark: up to ${eMax.toFixed(1)} × longer than wide).`
-    : 'Colours: the kinds of shape below (the stripe on each card). The dot is the present rates; click to move it.';
+    : 'Colours: the kinds of shape below (the stripe on each card). The dot is the present rates; click to move it. Shift-click: grow from the dot to there (the arrow; Grow → Preview).';
 }
 
 function render() {
@@ -237,6 +250,12 @@ $('shMap').onclick = e => {
   const r = $('shMap').getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
   const mult = [...S.cry.mult];
   mult[mapData.x] = Math.pow(10, -1 + 2 * fx); mult[mapData.y] = Math.pow(10, 1 - 2 * fy);
+  if (e.shiftKey) {
+    // a growth path: the crystal starts at the dot's rates and ends at these, changing gradually
+    setGrowthSchedule(S.cry.mult, mult, 'gradual'); paintMap();
+    toast('Growth path set: Grow → Preview shows the crystal changing along the arrow', 5000);
+    return;
+  }
   useRates(mult);
 };
 $('shMap').onmousemove = e => {

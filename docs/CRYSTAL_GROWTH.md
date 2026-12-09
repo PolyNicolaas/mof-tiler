@@ -38,7 +38,15 @@ the crystal growing from a nucleus to microns.
    "gradual"})`.
    **Run by cell count (default).** Grow → "Run by" = *Unit cell count*: you set how many
    unit cells the crystal ends with (e.g. 2000), and every frame shows the cells actually
-   used, as plain blocks or as the cages of the natural tiling (after Tile). A cell counts
+   used, as blocks or as the cages of the natural tiling (after Tile). A block is the cell's
+   Wigner–Seitz cell by default (space-filling, with the lattice's own shape: a hexagonal prism
+   for a hexagonal lattice, so a hexagonal rod is built of hexagonal blocks) or its
+   parallelepiped (`blockShape: "box"`); each is coloured as the face family it lies under (the
+   face plane it is nearest to going out; `blockColor: "one"` for one colour), and outlined while
+   there are at most 4,000. By final size, one representation is drawn at a time (cages, cells,
+   then the faceted crystal), switching where the next one leads, rather than see-through
+   cross-fades that showed every hidden edge. Previews keep to the clock (late frames are
+   skipped); recordings draw every frame. A cell counts
    when its centre is inside all face planes; the count goes up a layer at a time, so the
    last frame can pass the target a little (300 asked → 329 on ZIF-8). The overlay reads
    "N unit cells · size across". Counts up to 10 million work: cells are counted row by row

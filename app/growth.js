@@ -19,6 +19,7 @@ import { niceLength } from './annotate.js';
 import { shapeFaces } from './meshes.js';
 import { wulffShape, planeNormal } from './morphology.js';
 import { surface, applyLighting, LOOK } from './look.js';
+import { ConvexHull } from './vendor/ConvexHull.js';
 
 export const GROWTH_DEFAULTS = {
   startCells: 1,          // nucleus diameter, in unit cells
@@ -39,7 +40,32 @@ export const GROWTH_DEFAULTS = {
   fill: 0.62,             // fraction of the frame height the crystal fills
   colors: null,           // per family (polyhedron)
   cellColor: '#9ab7d8',
+  blockShape: 'cell',     // each unit cell drawn as 'cell': its Wigner-Seitz cell (space-filling, with the
+                          // lattice's own symmetry: a hexagonal prism for a hexagonal lattice), or 'box':
+                          // the cell's parallelepiped
+  blockColor: 'face',     // 'face': each block in the colour of the face family it lies under; 'one': cellColor
 };
+
+// The Wigner-Seitz cell of a lattice (rows of A: the cell vectors): the points nearer the origin
+// than any other lattice point, as triangles (BufferGeometry) and its outline (edges between
+// faces that are not in one plane)
+export function wignerSeitz(A) {
+  const V = A.map(r => new THREE.Vector3(...r));
+  const dual = [];
+  for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (let k = -2; k <= 2; k++) {
+    if (!i && !j && !k) continue;
+    const g = new THREE.Vector3().addScaledVector(V[0], i).addScaledVector(V[1], j).addScaledVector(V[2], k);
+    dual.push(g.clone().multiplyScalar(2 / g.lengthSq()));          // plane x·ĝ = |g|/2, as a dual point
+  }
+  const hull = new ConvexHull().setFromPoints(dual), verts = [];
+  for (const f of hull.faces) if (f.constant > 1e-12) verts.push(f.normal.clone().multiplyScalar(1 / f.constant));
+  const cell = new ConvexHull().setFromPoints(verts), pos = [];
+  for (const f of cell.faces) { let e = f.edge; do { const p = e.head().point; pos.push(p.x, p.y, p.z); e = e.next; } while (e !== f.edge); }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
 
 const smooth = x => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
@@ -221,13 +247,14 @@ export class Growth {
     this.disposeFrame();
     const shape = this.shapeAt(t);
     const size = this.sizeOf(shape);
-    const w = this.weights(size);
-    const v = this.v;
+    const w0 = this.weights(size), v = this.v;
+    // one representation at a time, the one that leads (see-through cross-fades of solids
+    // showed every hidden edge): cages, then cells, then the faceted crystal
+    const lead = Object.entries(w0).sort((a, b) => b[1] - a[1])[0][0];
+    const w = { cages: lead === 'cages' ? 1 : 0, cells: lead === 'cells' ? 1 : 0, poly: lead === 'poly' ? 1 : 0 };
     const planes = [];
-    this.cry.families.forEach((f, i) => {
-      const d = this.distances(t)[i];
-      for (const n of this.normals[i]) planes.push({ n, d });
-    });
+    const dt = this.distances(t);
+    this.cry.families.forEach((f, i) => { for (const n of this.normals[i]) planes.push({ n, d: dt[i], family: i }); });
     // the view direction (the camera is placed at the end): only what faces it needs drawing
     const dir = new THREE.Vector3(...this.o.view).normalize();
     // orbit: turn the view direction about the vertical screen axis, eased in and out
@@ -296,10 +323,19 @@ export class Growth {
   cellBlocks(shape, planes, opacity, centre) {
     const cell = this.cry.cell;
     const A = cell.map(r => new THREE.Vector3(...r));
-    const geo = new THREE.BoxGeometry(1, 1, 1);
-    // map the unit cube to the cell parallelepiped, slightly shrunk to show the bricks
-    const M = new THREE.Matrix4().makeBasis(A[0], A[1], A[2]).multiply(new THREE.Matrix4().makeScale(0.9, 0.9, 0.9));
-    geo.applyMatrix4(M);
+    // the block: the Wigner-Seitz cell, or the parallelepiped (the unit cube mapped to the cell),
+    // slightly shrunk so the bricks show
+    if (!this._block) {
+      let geo;
+      if (this.o.blockShape === 'box') {
+        geo = new THREE.BoxGeometry(1, 1, 1);
+        geo.applyMatrix4(new THREE.Matrix4().makeBasis(A[0], A[1], A[2]));
+        geo = geo.toNonIndexed();
+      } else geo = wignerSeitz(cell);
+      geo.scale(0.92, 0.92, 0.92);
+      this._block = { geo, edges: new THREE.EdgesGeometry(geo, 15) };
+    }
+    const geo = this._block.geo;
     // count every cell; draw those within two cells of a face turned to the camera (the rest
     // are hidden behind them)
     const edge = Math.max(...A.map(a => a.length()));
@@ -313,12 +349,34 @@ export class Growth {
       offsets.push(new THREE.Vector3().addScaledVector(A[0], f[0]).addScaledVector(A[1], f[1]).addScaledVector(A[2], f[2]).sub(centre));
     }
     if (!L.count) this.lastCells = 0;
-    const mat = surface(this.o.cellColor, { opacity });
+    // colour: the face family each block lies under (the face plane it is nearest to going out),
+    // so the blocks carry the same colours as the faceted crystal; or one colour
+    const byFace = this.o.blockColor !== 'one' && this.o.colors;
+    const mat = surface(byFace ? '#ffffff' : this.o.cellColor, { opacity, flatShading: true });
     const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, offsets.length));
-    const m = new THREE.Matrix4();
-    offsets.forEach((x, idx) => { m.makeTranslation(x.x, x.y, x.z); mesh.setMatrixAt(idx, m); });
+    const m = new THREE.Matrix4(), col = new THREE.Color();
+    // only the faces the crystal has now (a family whose planes lie outside it is not a face)
+    const tot = shape.areaByFamily.reduce((a, b) => a + b, 0) || 1;
+    const onShape = planes.filter(p => shape.areaByFamily[p.family] / tot > 1e-4);
+    if (onShape.length) planes = onShape;
+    const fam = planes.map(p => p.family);
+    offsets.forEach((x, idx) => {
+      m.makeTranslation(x.x, x.y, x.z); mesh.setMatrixAt(idx, m);
+      if (byFace) {
+        let best = -Infinity, bi = 0;
+        for (let q = 0; q < planes.length; q++) { const s = planes[q].n[0] * x.x + planes[q].n[1] * x.y + planes[q].n[2] * x.z - planes[q].d; if (s > best) { best = s; bi = q; } }
+        mesh.setColorAt(idx, col.set(this.o.colors[fam[bi]] || this.o.cellColor));
+      }
+    });
     mesh.count = offsets.length;
-    return mesh;
+    if (offsets.length > 4000) return mesh;
+    // outlines while the blocks are big enough to see them
+    const g = new THREE.Group(); g.add(mesh);
+    const ep = this._block.edges.attributes.position.array, seg = new Float32Array(ep.length * offsets.length);
+    offsets.forEach((x, idx) => { for (let k = 0; k < ep.length; k += 3) { seg[idx * ep.length + k] = ep[k] + x.x; seg[idx * ep.length + k + 1] = ep[k + 1] + x.y; seg[idx * ep.length + k + 2] = ep[k + 2] + x.z; } });
+    const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(seg, 3));
+    g.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: LOOK.outline, transparent: true, opacity: 0.55 * opacity })));
+    return g;
   }
 
   // the natural tiling's cages inside the crystal: one shape per tile of the cell, drawn as
@@ -386,7 +444,10 @@ export class Growth {
   polyhedron(shape, opacity) {
     const g = new THREE.Group();
     const colors = this.o.colors || this.cry.families.map(() => '#7fb3e6');
-    const { meshes, edges } = shapeFaces(shape, fam => surface(colors[fam], { flatShading: true, side: THREE.DoubleSide, opacity }));
+    // faces too small to see (a family just touching an edge) would draw as coloured slivers
+    const tot = shape.faces.reduce((a, f) => a + f.area, 0) || 1;
+    const shown = { ...shape, faces: shape.faces.filter(f => f.area / tot > 1e-4) };
+    const { meshes, edges } = shapeFaces(shown, fam => surface(colors[fam], { flatShading: true, side: THREE.DoubleSide, opacity, shine: 0.12 }));
     for (const m of meshes) g.add(m);
     g.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(edges), new THREE.LineBasicMaterial({ color: LOOK.outline, transparent: true, opacity })));
     return g;
