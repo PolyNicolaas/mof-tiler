@@ -10,6 +10,7 @@ export const S = {
   st: null,
   sel: new Set(),
   elementColors: {},
+  elementSizes: {},       // ball size per element, times the usual
   labelsReady: false,
   nTypeColors: {},
   hiddenElements: new Set(),   // elements not drawn
@@ -32,8 +33,11 @@ restoreLook();
 export const v = new Viewer(document.getElementById('view'));
 window.mofTiler = v;            // headless rendering and the agent drive this object
 export const $ = id => document.getElementById(id);
+// tile symbols for the screen: [4^6.6^8] -> [4⁶.6⁸] (plain text, so menus and messages can show it)
+const SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+export const sym = s => String(s ?? '').replace(/\^(\d+)/g, (_, d) => [...d].map(c => SUP[+c]).join(''));
 export const toast = (t, ms = 2500) => {
-  $('toast').textContent = t; $('toast').hidden = false;
+  $('toast').textContent = sym(t); $('toast').hidden = false;
   clearTimeout(toast.t); toast.t = setTimeout(() => ($('toast').hidden = true), ms);
 };
 export const download = (data, name, type) => {
@@ -122,3 +126,6 @@ export const b64 = async data => {
 // as opening a project does, holds its own badge meanwhile)
 export const idle = async () => { await nextFrame(); while (S.busyDepth > (S.idleFloor || 0)) await new Promise(r => setTimeout(r, 50)); await nextFrame(); };
 export const fileOut = async f => ({ name: f.name, type: f.type, bytes: (f.data.size ?? f.data.length), ...(f.info ? { info: f.info } : {}), base64: await b64(f.data) });
+// a message goes on click, and when you change stage
+$('toast').addEventListener('click', () => ($('toast').hidden = true));
+new MutationObserver(() => ($('toast').hidden = true)).observe(document.body, { attributes: true, attributeFilter: ['data-mode'] });

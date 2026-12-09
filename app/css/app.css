@@ -29,7 +29,7 @@ header.top .right { margin-left: auto; align-self: center; display: flex; gap: 8
 .chip { position: absolute; right: 10px; top: 10px; font: 500 calc(12px * var(--text))/1.3 var(--font-mono); background: var(--surface);
   border: 1px solid var(--rule); padding: calc(6px * var(--space)) calc(9px * var(--space)); border-radius: calc(6px * var(--corner)); max-width: 46%; text-align: right; }
 .chip.warn { border-color: var(--warn); color: var(--warn); }
-.toast { position: absolute; left: 50%; bottom: 72px; transform: translateX(-50%); background: var(--ink); color: var(--surface);
+.toast { cursor: pointer; position: absolute; left: calc(50% + var(--covered, 0px) / 2); bottom: 72px; transform: translateX(-50%); background: var(--ink); color: var(--surface);
   font-size: calc(13px * var(--text)); padding: calc(7px * var(--space)) calc(12px * var(--space)); border-radius: calc(7px * var(--corner));
   box-shadow: var(--shadow-toast); z-index: 30; }
 
@@ -145,7 +145,12 @@ select { padding: 4px 6px; border: 1px solid var(--rule); border-radius: 6px; ba
 .issue .t { font-weight: 600; display: flex; gap: 8px; align-items: center; }
 .issue .t .ic { color: var(--warn); }
 .issue.opt .t .ic { color: var(--muted); }
-.els { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
+.els { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 6px; }
+.els input.elsize { width: 52px; flex: none; padding: 2px 4px; }
+.tbsize { display: inline-flex; align-items: center; gap: 6px; font-size: calc(12px * var(--text)); color: var(--muted); }
+.tbsize input[type=range] { width: 90px; }
+.tbsize output { min-width: 3.2em; font-variant-numeric: tabular-nums; }
+#selColor { width: 26px; height: 20px; padding: 0; border: 0; background: none; }
 .els label { display: flex; align-items: center; gap: 6px; }
 input[type=color] { width: 26px; height: 22px; border: 1px solid var(--rule); border-radius: 5px; padding: 1px; background: var(--surface); cursor: pointer; }
 .type { display: grid; grid-template-columns: 18px 30px 1fr auto; align-items: center; gap: 6px; }
@@ -263,3 +268,50 @@ output.val { margin-left: 6px; color: var(--muted); font: 500 calc(11px * var(--
 .grrates input[type=range] { flex: 1 1 0; width: 0; min-width: 0; }   /* not the 150px every other slider has: two per row must fit */
 .grrates .v { flex: none; min-width: 3.6em; }
 .grrates .v { font: 500 calc(10.5px * var(--text))/1 var(--font-mono); color: var(--muted); }
+/* clean-up cards: stepping through the places an issue's atoms are; what each deletion does */
+.spotnav { display: inline-flex; align-items: center; gap: 4px; font-size: calc(12px * var(--text)); color: var(--muted); }
+.spotnav[hidden] { display: none; }
+.clashgrp { margin: 6px 0 4px; line-height: 1.45; }
+.clashgrp .bad { color: var(--warn); }
+.clashgrp .good { color: var(--good, #1a7f37); }
+/* the tile shelf: the kinds of tile, on the right of the view in Tiles mode */
+.shelf { position: absolute; right: var(--edge); top: var(--edge); width: 150px; max-height: calc(100% - 2 * var(--edge)); z-index: 20;
+  display: flex; flex-direction: column; gap: 8px; padding: 10px; box-sizing: border-box;
+  background: color-mix(in srgb, var(--surface) 92%, transparent); border: 1px solid var(--rule); border-radius: calc(12px * var(--corner));
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .08); }
+.shelf[hidden], .shelf-tab[hidden] { display: none; }
+.shelf-head { display: flex; align-items: center; gap: 6px; }
+.shelf-head .hint { font-size: calc(11px * var(--text)); color: var(--muted); flex: 1; line-height: 1.2; }
+.shelf-head .panel-x { width: 26px; height: 26px; }
+.shelf-list { overflow-y: auto; display: grid; gap: 6px; min-height: 0; }
+.tcard { display: grid; justify-items: center; gap: 2px; padding: 6px 4px; border: 1px solid var(--rule); border-radius: calc(8px * var(--corner));
+  background: var(--surface); cursor: pointer; font: inherit; color: var(--ink); }
+.tcard:hover { border-color: var(--accent); }
+.tcard.on { border-color: #ffb000; box-shadow: 0 0 0 2px #ffb00055; }
+.tcard.off { opacity: .45; }
+.tcard img, .tcard .noimg { width: 88px; height: 88px; display: block; }
+.tcard .tsym { font: 500 calc(11.5px * var(--text))/1.2 var(--font-mono); display: flex; align-items: center; gap: 5px; }
+.tcard .tsym i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; flex: none; }
+.tcard .tcount { font-size: calc(11px * var(--text)); color: var(--muted); }
+.shelf-foot { display: grid; gap: 4px; }
+.shelf-foot .btn.on { border-color: var(--accent); color: var(--accent); }
+.shelf-foot .hint { font-size: calc(11px * var(--text)); color: var(--muted); line-height: 1.3; }
+.shelf-tab { position: absolute; right: var(--edge); top: var(--edge); z-index: 20; }
+body.shelf-on .chip { right: 172px; }
+.tbsize:has(input:disabled), #selColor:disabled { opacity: .4; }
+/* Crystal → Shapes: the map and the kinds of shape */
+.shmapbox { position: relative; padding: 0 0 32px 18px; }
+#shMap { width: 100%; aspect-ratio: 1; display: block; border: 1px solid var(--rule); border-radius: 4px; cursor: crosshair; }
+.shxlab { position: absolute; bottom: 0; padding-left: 18px; left: 50%; transform: translateX(-50%); font-size: calc(11px * var(--text)); color: var(--muted); }
+.shylab { position: absolute; left: 0; top: 50%; transform: translate(-50%, -50%) rotate(-90deg); transform-origin: center; font-size: calc(11px * var(--text)); color: var(--muted); white-space: nowrap; margin-left: 8px; }
+.shtick { position: absolute; bottom: 16px; font-size: calc(10px * var(--text)); color: var(--muted); }
+.shtick.t0 { left: 18px; } .shtick.t1 { left: calc(50% + 9px); transform: translateX(-50%); } .shtick.t2 { right: 0; }
+.shkinds { display: grid; gap: 6px; }
+.shkind { border-left-width: 6px !important; display: grid; grid-template-columns: 76px 1fr; gap: 8px; align-items: center; text-align: left; padding: 4px; border: 1px solid var(--rule); border-radius: calc(8px * var(--corner)); background: var(--surface); cursor: pointer; font: inherit; color: var(--ink); }
+.shkind:hover { border-color: var(--accent); }
+.shkind.on { border-color: #ffb000; box-shadow: 0 0 0 2px #ffb00055; }
+.shkind img, .shkind .noimg { width: 76px; height: 76px; }
+.shtxt { display: grid; gap: 2px; }
+.shlab { font: 500 calc(12px * var(--text))/1.3 var(--font-mono); display: flex; gap: 6px; align-items: center; }
+.shlab i { width: 10px; height: 10px; border-radius: 2px; flex: none; display: inline-block; }
+.shkind .hint { font-size: calc(11px * var(--text)); }

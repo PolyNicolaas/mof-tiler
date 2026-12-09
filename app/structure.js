@@ -221,7 +221,7 @@ export class Structure {
       for (const k of [a + '\u0000' + b, b + '\u0000' + a]) (listed.get(k) || listed.set(k, []).get(k)).push(d);
       dmax = Math.max(dmax, d);
     }
-    this.bonds = [];
+    this.bonds = []; this._core = null;
     this.forPairs(Math.max(2 * rmaxEl + tol, dmax + 0.05), (i, j, d, shift) => {
       const ri = element(this.atoms[i].el).radius, rj = element(this.atoms[j].el).radius;
       if (d < ri + rj + tol && d > 0.4) { this.bonds.push({ i, j, shift, d }); return; }
@@ -252,6 +252,77 @@ export class Structure {
       out.push({ atoms: members, dim: rank(loops) });
     }
     return out;
+  }
+
+  // The framework's core: the heavy atoms that carry the periodic net. Bonds that are bridges
+  // (taking one away splits the graph) are set aside; what stays joined by the other bonds falls
+  // into blocks, and the core is every block with a ring that runs round the crystal (a loop
+  // with a lattice translation). Hydrogens, substituents, rings that hang by one bond and loose
+  // molecules are not in it; linkers bonded at two or more ends are. Returns a Uint8Array,
+  // 1 = not in the core. without: atom indices to leave out first (what a deletion would do).
+  core(without = null) {
+    const n = this.atoms.length, out = new Uint8Array(n).fill(1);
+    const heavy = i => this.atoms[i].el !== 'H' && !(without && without.has(i));
+    const E = this.bonds.filter(b => heavy(b.i) && heavy(b.j));
+    const adj = Array.from({ length: n }, () => []);
+    E.forEach((b, e) => { adj[b.i].push(e); adj[b.j].push(e); });
+    // bridges (Tarjan, without recursion)
+    const disc = new Int32Array(n).fill(-1), low = new Int32Array(n), bridge = new Uint8Array(E.length);
+    let t = 0;
+    for (let s = 0; s < n; s++) {
+      if (disc[s] >= 0 || !heavy(s)) continue;
+      disc[s] = low[s] = t++;
+      const st = [[s, -1, 0]];
+      while (st.length) {
+        const top = st[st.length - 1], u = top[0];
+        if (top[2] < adj[u].length) {
+          const e = adj[u][top[2]++]; if (e === top[1]) continue;
+          const w = E[e].i === u ? E[e].j : E[e].i;
+          if (disc[w] < 0) { disc[w] = low[w] = t++; st.push([w, e, 0]); } else low[u] = Math.min(low[u], disc[w]);
+        } else {
+          st.pop();
+          if (st.length) { const p = st[st.length - 1][0]; low[p] = Math.min(low[p], low[u]); if (low[u] > disc[p]) bridge[top[1]] = 1; }
+        }
+      }
+    }
+    // blocks joined by the other bonds; a block is periodic when a loop in it has a translation
+    const seen = new Uint8Array(n), off = new Array(n);
+    for (let s = 0; s < n; s++) {
+      if (seen[s] || !heavy(s)) continue;
+      const members = [s]; seen[s] = 1; off[s] = [0, 0, 0];
+      let periodic = false;
+      for (let q = 0; q < members.length; q++) {
+        const u = members[q];
+        for (const e of adj[u]) {
+          if (bridge[e]) continue;
+          const b = E[e], fwd = b.i === u, w = fwd ? b.j : b.i;
+          const o = [0, 1, 2].map(k => off[u][k] + (fwd ? b.shift[k] : -b.shift[k]));
+          if (!seen[w]) { seen[w] = 1; off[w] = o; members.push(w); }
+          else if (!periodic && o.some((x, k) => x !== off[w][k])) periodic = true;
+        }
+      }
+      if (periodic) for (const i of members) out[i] = 0;
+    }
+    return out;
+  }
+  // What deleting these atoms would do to the framework: the atoms of the core that would be
+  // left hanging (no longer between two links) and in how many pieces. {atoms: 0} means the
+  // framework stays whole (e.g. deleting one of two alternative positions); anything more means
+  // links of the net are cut, and the tiling changes.
+  deletionImpact(indices) {
+    const del = new Set(indices);
+    const before = this._core || (this._core = this.core()), after = this.core(del);
+    const lost = [];
+    for (let i = 0; i < this.atoms.length; i++) if (!before[i] && after[i] && !del.has(i)) lost.push(i);
+    const L = new Set(lost), adj = new Map(lost.map(i => [i, []]));
+    for (const { i, j } of this.bonds) if (L.has(i) && L.has(j) && i !== j) { adj.get(i).push(j); adj.get(j).push(i); }
+    let pieces = 0; const seen = new Set();
+    for (const s of lost) {
+      if (seen.has(s)) continue; pieces++;
+      const q = [s]; seen.add(s);
+      while (q.length) for (const w of adj.get(q.pop())) if (!seen.has(w)) { seen.add(w); q.push(w); }
+    }
+    return { atoms: lost.length, pieces };
   }
 
   // ---------------------------------------------------------------- problems
@@ -287,9 +358,27 @@ export class Structure {
       const tag = i => { const a = this.atoms[i]; return isNull(a.group) ? null : `${isNull(a.assembly) ? '' : a.assembly + ':'}${a.group}`; };
       const between = new Set();
       for (const { i, j } of clashes) { const a = tag(i), b = tag(j); if (a && b && a !== b) between.add([a, b].sort().join(' vs ')); }
+      // by pair of site labels: what deleting each side would do to the framework. When every
+      // way of deleting cuts links of the net, the short contacts are strain in the model (as in
+      // NU-1301's modelled linkers), not wrong atoms: keeping them is the right call.
+      const byPair = new Map();
+      for (const c of clashes) {
+        const [p, q] = [c.i, c.j].sort((x, y) => this.atoms[x].label < this.atoms[y].label ? -1 : this.atoms[x].label > this.atoms[y].label ? 1 : x - y);
+        const key = this.atoms[p].label + '–' + this.atoms[q].label;
+        if (!byPair.has(key)) byPair.set(key, { key, a: this.atoms[p].label, b: this.atoms[q].label, ia: new Set(), ib: new Set(), pairs: [], dMin: Infinity });
+        const g = byPair.get(key); g.ia.add(p); g.ib.add(q); g.pairs.push(c); g.dMin = Math.min(g.dMin, c.d);
+      }
+      const groups = [...byPair.values()].sort((x, y) => y.pairs.length - x.pairs.length).slice(0, 6).map(g => {
+        // the same site twice (copies made by symmetry): one of each pair goes
+        const choices = g.a === g.b ? [{ label: g.a, atoms: [...g.ib], merge: true }]
+          : [{ label: g.a, atoms: [...g.ia] }, { label: g.b, atoms: [...g.ib] }];
+        for (const ch of choices) ch.impact = this.deletionImpact(ch.atoms);
+        return { key: g.key, count: g.pairs.length, dMin: g.dMin, atoms: [...new Set(g.pairs.flatMap(c => [c.i, c.j]))], choices,
+          strain: choices.every(ch => ch.impact.atoms > 0) };
+      });
       issues.push({ kind: 'clash', pairs: clashes, atoms: [...new Set(clashes.flatMap(c => [c.i, c.j]))],
         labels: [...new Set(clashes.map(c => [this.atoms[c.i].label, this.atoms[c.j].label].sort().join('–')))],
-        between: [...between] });
+        between: [...between], groups, strain: groups.length > 0 && groups.every(g => g.strain) });
     }
     // isolated fragments (finite molecules next to a periodic framework)
     const fr = this.fragments();
@@ -336,6 +425,27 @@ export class Structure {
   // that remain are left for a person to decide. With keepH, hydrogens are never removed: those
   // in a dropped group, at low occupancy or not bonded are kept at full occupancy (CIFs often put
   // hydroxyl or water hydrogens on disordered or half-occupied sites). Returns what was done.
+  // A negative group (PART -n) is disordered about a symmetry element: after expansion it holds
+  // every orientation at once (ZIF-8's methyl hydrogens: two sets of three on each methyl).
+  // Returns the atoms (indices) of the other orientations, so one is left: atoms too close to
+  // coexist are linked and each linked set is 2-coloured, the CIF's own atom keeping its place.
+  // null when the orientations cannot be told apart this way.
+  secondOrientation(atomIdx) {
+    const isH = a => a.el === 'H' || a.el === 'D';
+    const at = atomIdx.map(i => this.atoms[i]);
+    const tooClose = (a, b) => {
+      const d = this.minImage(a.frac, b.frac).d;
+      return isH(a) && isH(b) ? d < 1.25 : d < 0.75 * (element(a.el).radius + element(b.el).radius);
+    };
+    const nb = at.map((a, i) => at.map((b, j) => (j !== i && tooClose(a, b) ? j : -1)).filter(j => j >= 0));
+    const colour = new Array(at.length).fill(-1);
+    for (let s0 = 0; s0 < at.length; s0++) {
+      if (colour[s0] >= 0 || !nb[s0].length) continue;
+      colour[s0] = 0; const queue = [s0];
+      while (queue.length) { const i = queue.shift(); for (const j of nb[i]) { if (colour[j] < 0) { colour[j] = 1 - colour[i]; queue.push(j); } else if (colour[j] === colour[i]) return null; } }
+    }
+    return atomIdx.filter((_, i) => colour[i] === 1);
+  }
   suggestedCleanup({ removeLoose = true, keepH = false } = {}) {
     const did = [];
     const partner = new Map();
@@ -356,7 +466,7 @@ export class Structure {
       if (g.atoms.some(i => [...(partner.get(i) || [])].some(j => kept.has(j)))) drop.push(g);
       else { keep.push(g); g.atoms.forEach(i => kept.add(i)); }
     }
-    const name = g => `group ${g.group}${g.assembly !== '(no assembly)' ? ` (assembly ${g.assembly})` : ''}, occupancy ${g.occ}`;
+    const name = g => `the disordered atoms of CIF group ${g.group}${g.assembly !== '(no assembly)' ? `, assembly ${g.assembly}` : ''} (occupancy ${g.occ})`;
     const objs = g => g.atoms.map(i => this.atoms[i]);
     const idx = atoms => atoms.map(a => this.atoms.indexOf(a)).filter(i => i >= 0);
     const isH = a => a.el === 'H' || a.el === 'D';
@@ -371,20 +481,8 @@ export class Structure {
     // Keep one orientation: link atoms too close to coexist and 2-colour each linked set.
     const symCopies = [];
     for (const g of keep.filter(g => String(g.group).trim().startsWith('-'))) {
-      const at = g.atoms.map(i => this.atoms[i]);
-      const tooClose = (a, b) => {
-        const d = this.minImage(a.frac, b.frac).d;
-        return isH(a) && isH(b) ? d < 1.25 : d < 0.75 * (element(a.el).radius + element(b.el).radius);
-      };
-      const nb = at.map((a, i) => at.map((b, j) => (j !== i && tooClose(a, b) ? j : -1)).filter(j => j >= 0));
-      const colour = new Array(at.length).fill(-1);
-      let ok = true;
-      for (let s = 0; s < at.length; s++) {
-        if (colour[s] >= 0 || !nb[s].length) continue;
-        colour[s] = 0; const queue = [s];             // the first image (the CIF's own atom) is kept
-        while (queue.length) { const i = queue.shift(); for (const j of nb[i]) { if (colour[j] < 0) { colour[j] = 1 - colour[i]; queue.push(j); } else if (colour[j] === colour[i]) ok = false; } }
-      }
-      if (ok) symCopies.push(...at.filter((a, i) => colour[i] === 1));
+      const extra = this.secondOrientation(g.atoms);
+      if (extra) symCopies.push(...extra.map(i => this.atoms[i]));
       else did.push(`could not separate the orientations of ${name(g)}: decide it by hand`);
     }
     for (const g of keep) { this.acceptAtoms(g.atoms, 'suggested', `kept ${name(g)}`); did.push(`kept ${name(g)}`); }

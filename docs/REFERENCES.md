@@ -73,3 +73,51 @@ The first two groups are required by the methods the tool implements or calls.
   the Pores step reports (computed here on a grid, not with Zeo++).
 - A. Bondi, "van der Waals volumes and radii", *J. Phys. Chem.* **68**, 441–451 (1964).
   doi:10.1021/j100785a001 — van der Waals radii for the pore search.
+
+## Crystal shape and growth (Crystal mode)
+
+- A. Bravais, *Études cristallographiques* (Gauthier-Villars, Paris, 1866) — the law of
+  Bravais: faces of densely populated lattice planes dominate.
+- G. Friedel, "Études sur la loi de Bravais", *Bull. Soc. Fr. Minéral.* **30**, 326–455
+  (1907). doi:10.3406/bulmi.1907.2820
+- J. D. H. Donnay and D. Harker, "A new law of crystal morphology extending the law of
+  Bravais", *Am. Mineral.* **22**, 446–467 (1937) — BFDH rates, with the space group's
+  absences.
+- P. Hartman and W. G. Perdok, "On the relations between structure and morphology of
+  crystals. I", *Acta Cryst.* **8**, 49–52 (1955). doi:10.1107/S0365110X55000121 — the
+  attachment (links per growth slice) rates.
+- G. Wulff, "Zur Frage der Geschwindigkeit des Wachsthums und der Auflösung der
+  Krystallflächen", *Z. Kristallogr.* **34**, 449–530 (1901).
+  doi:10.1524/zkri.1901.34.1.449 — the shape for given face rates.
+
+## Rendering and colour
+
+- J. Jimenez, X.-C. Wu, A. Pesce and A. Jarabo, "Practical Realtime Strategies for Accurate
+  Indirect Occlusion", Activision technical memo ATVI-TR-16-01 (2016) — GTAO, the ambient
+  occlusion (three.js GTAOPass).
+- M. Okabe and K. Ito, "Color Universal Design (CUD): how to make figures and presentations
+  that are friendly to colorblind people" (2002, revised 2008), https://jfly.uni-koeln.de/color/
+  — the Okabe–Ito palette (Look ▸ Palette).
+- Jmol: an open-source Java viewer for chemical structures in 3D, http://www.jmol.org/ —
+  element colours.
+- three.js, https://threejs.org (MIT).
+- J. Bezanson, A. Edelman, S. Karpinski and V. B. Shah, "Julia: A Fresh Approach to
+  Numerical Computing", *SIAM Rev.* **59**, 65–98 (2017). doi:10.1137/141000671
+
+## Example structures
+
+- S. Gražulis et al., "Crystallography Open Database (COD): an open-access collection of
+  crystal structures and platform for world-wide collaboration", *Nucleic Acids Res.* **40**,
+  D420–D427 (2012). doi:10.1093/nar/gkr900
+- MOF-5: H. Li, M. Eddaoudi, M. O'Keeffe and O. M. Yaghi, *Nature* **402**, 276–279 (1999),
+  doi:10.1038/46248; structure used: N. Lock et al., *J. Phys. Chem. C* **114**, 16181 (2010),
+  doi:10.1021/jp103212z (COD 1516287).
+- ZIF-8: K. S. Park et al., *PNAS* **103**, 10186–10191 (2006), doi:10.1073/pnas.0602439103;
+  structure used: E. De Zitter et al., *CrystEngComm* **26**, 5644–5654 (2024),
+  doi:10.1039/d4ce00735b (COD 7249359).
+- HKUST-1: S. S.-Y. Chui et al., *Science* **283**, 1148–1150 (1999),
+  doi:10.1126/science.283.5405.1148; structure used: V. K. Peterson et al., *Chem. Mater.*
+  **26**, 4712 (2014) (COD 4002052).
+- NU-1000: J. E. Mondloch et al., "Vapor-Phase Metalation by Atomic Layer Deposition in a
+  Metal–Organic Framework", *J. Am. Chem. Soc.* **135**, 10294–10297 (2013).
+  doi:10.1021/ja4050828

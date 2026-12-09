@@ -16,6 +16,7 @@ import { buildNet, NET_DEFAULTS } from './netView.js';
 import { sceneToPrims } from './vector.js';
 import { shapeFaces, balls, sticks } from './meshes.js';
 import { PointIndex } from './pointIndex.js';
+import { tileFaces } from './tileMesh.js';
 import { EffectComposer } from './vendor/post/EffectComposer.js';
 import { RenderPass } from './vendor/post/RenderPass.js';
 import { GTAOPass } from './vendor/post/GTAOPass.js';
@@ -63,6 +64,9 @@ export const DEFAULTS = {
   tileOpacity: 1,       // below 1, tiles are see-through (useful with atoms shown)
   showAtoms: false,     // draw the structure's atoms inside the shown tiles (same crystal frame only)
   atomTiles: 'all',     // which shown tiles get atoms: 'all', 'centre', or a list of tile keys / type indices
+  atomMargin: 1.5,      // Å: how far outside a tile's faces its atoms may reach (atomTiles other than 'all')
+  outlineColor: null,   // tile rims: null (the Look's outline colour), '#hex', or 'tile' (each tile's colour, darker)
+  pack: false,          // one tile of each kind, packed together as one connected piece (overrides shells)
 };
 
 // options that belong to one tiling (type indices, tile keys, a cage-crystal shape)
@@ -78,6 +82,67 @@ function stickOf(g, m) {
   const a = new THREE.Vector3(0, g.boundingBox.min.y, 0).applyMatrix4(m), b = new THREE.Vector3(0, g.boundingBox.max.y, 0).applyMatrix4(m);
   const r = Math.max(P.radiusTop, P.radiusBottom) * _e.setFromMatrixColumn(m, 0).length();
   return { a, b, r };
+}
+
+// One side of a window drawn as a channel: from the rim of this tile's (shrunk) face to the
+// window's free opening in the shared face, the van der Waals outline found by apertures.js.
+// The cross-section turns smoothly from the face's polygon into the opening's shape, and meets
+// the other tile's half at the opening with the same slope, so the two read as one neck.
+// w: the window; move: from where it was found to this copy; facePts: the face as drawn
+// (THREE.Vector3s); acc: {pos, idx} to add to; returns the throat ring (for its rim) or null
+const CH_SAMPLES = 72, CH_ROWS = 10, CH_HARMONICS = 10;
+function channelHalf(w, move, facePts, acc, mouth = 0.6, bulge = 0) {
+  const P = new THREE.Vector3(...w.point).add(move), u = new THREE.Vector3(...w.u), wv = new THREE.Vector3(...w.w), n = new THREE.Vector3(...w.normal);
+  const poly = facePts.map(p => { const d = p.clone().sub(P); return [d.dot(u), d.dot(wv), d.dot(n)]; });
+  const hA = poly.reduce((a, q) => a + q[2], 0) / poly.length;
+  if (!w.radii?.length) return null;
+  if (Math.abs(hA) < 0.05) return 'nogap';                            // tiles at full size: no gap to bridge
+  const RAYS = w.radii.length, rOpen = [], rFace = [];
+  // the opening's outline, smoothed: its first CH_HARMONICS Fourier terms (the overall shape of
+  // the van der Waals opening, without the small bumps of single atoms)
+  const F = [];
+  for (let m = 0; m <= CH_HARMONICS; m++) {
+    let a = 0, b = 0;
+    for (let j = 0; j < RAYS; j++) { const t = 2 * Math.PI * m * j / RAYS; a += w.radii[j] * Math.cos(t); b += w.radii[j] * Math.sin(t); }
+    F.push([a * (m ? 2 : 1) / RAYS, b * (m ? 2 : 1) / RAYS]);
+  }
+  for (let k = 0; k < CH_SAMPLES; k++) {
+    const th0 = 2 * Math.PI * k / CH_SAMPLES;
+    rOpen.push(Math.max(0.3, F.reduce((sum, [a, b], m) => sum + a * Math.cos(m * th0) + b * Math.sin(m * th0), 0)));
+    // where the ray meets the face's rim
+    const th = 2 * Math.PI * k / CH_SAMPLES, dx = Math.cos(th), dy = Math.sin(th);
+    let best = Infinity;
+    for (let i = 0; i < poly.length; i++) {
+      const [ax, ay] = poly[i], [bx, by] = poly[(i + 1) % poly.length], ex = bx - ax, ey = by - ay;
+      const den = dx * ey - dy * ex; if (Math.abs(den) < 1e-12) continue;
+      const t = (ax * ey - ay * ex) / den, sP = (ax * dy - ay * dx) / den;
+      if (t > 0 && sP >= -1e-6 && sP <= 1 + 1e-6) best = Math.min(best, t);
+    }
+    if (!isFinite(best)) return null;                                   // the opening lies outside this face
+    rFace.push(best);
+  }
+  // the mouth on the tile: between the opening (mouth 0) and the face's rim (1), on the face as
+  // drawn (bowed out by bulge: a cone from the rim to the face's middle)
+  const fc = facePts.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / facePts.length);
+  const span = Math.max(...facePts.map(p => p.distanceTo(fc))), sg = Math.sign(hA);
+  const rO = rOpen.map((x, k) => Math.min(x, 0.95 * rFace[k]));
+  const rM = rO.map((x, k) => x + (rFace[k] - x) * mouth);
+  const hM = rM.map((x, k) => { const off = bulge * span * (1 - x / rFace[k]); return sg * Math.max(Math.abs(hA) - off, 0.15 * Math.abs(hA)); });
+  const base = acc.pos.length / 3, throat = [];
+  for (let r = 0; r <= CH_ROWS; r++) {
+    const s = r / CH_ROWS, g = (1 - Math.cos(Math.PI * s)) / 2;
+    for (let k = 0; k < CH_SAMPLES; k++) {
+      const th = 2 * Math.PI * k / CH_SAMPLES, rr = rM[k] + (rO[k] - rM[k]) * g, h = hM[k] * (1 - s);
+      const q = P.clone().addScaledVector(u, rr * Math.cos(th)).addScaledVector(wv, rr * Math.sin(th)).addScaledVector(n, h);
+      acc.pos.push(q.x, q.y, q.z);
+      if (r === CH_ROWS) throat.push(q);
+    }
+  }
+  for (let r = 0; r < CH_ROWS; r++) for (let k = 0; k < CH_SAMPLES; k++) {
+    const k2 = (k + 1) % CH_SAMPLES, a = base + r * CH_SAMPLES + k, b = base + r * CH_SAMPLES + k2, c = a + CH_SAMPLES, d = b + CH_SAMPLES;
+    acc.idx.push(a, b, d, a, d, c);
+  }
+  return throat;
 }
 
 export class Viewer {
@@ -142,6 +207,11 @@ export class Viewer {
       const half = this.split ? r.width / 2 : r.width, right = this.split && e.clientX - r.left > half;
       const x = ((e.clientX - r.left - (right ? half : 0)) / half) * 2 - 1, y = -((e.clientY - r.top) / r.height) * 2 + 1;
       this.raycaster.setFromCamera(new THREE.Vector2(x, y), right ? this.camera2 : this.camera);
+      // on an atom of the structure: onDoublePick(atomIndex) (selects every atom of its element)
+      if (this.mode === 'structure' && this.onDoublePick && this.pickables) {
+        const ah = this.raycaster.intersectObjects(this.pickables, false)[0];
+        if (ah && ah.object.userData.atomIndex) { this.onDoublePick(ah.object.userData.atomIndex[ah.instanceId], e); return; }
+      }
       const objs = []; (right ? this.group2 : this.group).traverse(o => { if (o.isMesh && o.visible) objs.push(o); });
       const hit = this.raycaster.intersectObjects(objs, false)[0];
       // an atom (an instance of a sphere) is turned about at its centre, anything else where it was hit
@@ -180,17 +250,20 @@ export class Viewer {
   // a panel covering the left `px` pixels of the view: draw the picture centred in what is left
   // (on screen only; saved pictures and videos are centred in their own frame)
   setCovered(px = 0) { this.coveredPx = px; this.resize(); }
+  // the same for a panel over the right edge (the tile shelf)
+  setCoveredRight(px = 0) { if ((this.coveredRightPx || 0) === px) return; this.coveredRightPx = px; this.resize(); }
+  coverShift(w) { return ((this.coveredPx || 0) - (this.coveredRightPx || 0)) / w; }
   // back to one view after the two nets side by side: the camera gets the full width again
   leaveSplit() {
     if (!this.split) return;
     this.split = false;
     const w = this.container.clientWidth || 800, h = this.container.clientHeight || 800;
-    this.camera.aspect = w / h; this.camera.shiftX = this.exporting ? 0 : (this.coveredPx || 0) / w; this.camera.updateProjectionMatrix();
+    this.camera.aspect = w / h; this.camera.shiftX = this.exporting ? 0 : this.coverShift(w); this.camera.updateProjectionMatrix();
   }
   resize() {
     const w = this.container.clientWidth || 800, h = this.container.clientHeight || 800;
     this.renderer.setSize(w, h, false);
-    this.camera.shiftX = this.split || this.exporting ? 0 : (this.coveredPx || 0) / w;
+    this.camera.shiftX = this.split || this.exporting ? 0 : this.coverShift(w);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     for (const m of this.lineMaterials) m.resolution.set(w, h);
@@ -230,7 +303,8 @@ export class Viewer {
       new THREE.Vector3(...d.tiles[a].center).length() <= new THREE.Vector3(...d.tiles[b].center).length() ? a : b);
     const center = new THREE.Vector3(...d.tiles[ci].center);
     // with shells, reach far enough for them (neighbouring tile centres are < ~1.5 sizes apart)
-    const R = Math.max(o.radius * maxSize * 2, o.shells > 0 ? maxSize * (1.5 * o.shells + 1) : 0);
+    const reach = o.pack ? d.types.length + 1 : o.shells;
+    const R = Math.max(o.radius * maxSize * 2, reach > 0 ? maxSize * (1.5 * reach + 1) : 0);
     const n = A.map(a => Math.ceil(R / a.length()) + 1);
     const out = [];
     for (let i = -n[0]; i <= n[0]; i++) for (let j = -n[1]; j <= n[1]; j++) for (let k = -n[2]; k <= n[2]; k++) {
@@ -249,19 +323,49 @@ export class Viewer {
         return P.every(p => p.n.dot(x) <= p.d);
       });
     }
-    if (o.shells > 0) {
-      // face-sharing neighbours, found through matching face centroids (within 0.01 A)
-      const cen = (face, s) => face.reduce((a, p) => a.add(new THREE.Vector3(...p)), new THREE.Vector3()).multiplyScalar(1 / face.length).add(s).toArray();
-      const faces = new PointIndex(0.02, 0.01);
-      out.forEach((inst, i) => inst.tile.faces.forEach(f => faces.add(cen(f, inst.shift), i)));
-      const start = out.reduce((best, inst, i) => inst.dist < out[best].dist ? i : best, 0);
+    // face-sharing neighbours, found through matching face centroids (within 0.01 A)
+    const cen = (face, s) => face.reduce((a, p) => a.add(new THREE.Vector3(...p)), new THREE.Vector3()).multiplyScalar(1 / face.length).add(s).toArray();
+    let faces = null;
+    const neighbours = i => {
+      if (!faces) { faces = new PointIndex(0.02, 0.01); out.forEach((inst, k) => inst.tile.faces.forEach(f => faces.add(cen(f, inst.shift), k))); }
+      return [...new Set(out[i].tile.faces.flatMap(f => faces.get(cen(f, out[i].shift))))].filter(j => j !== i);
+    };
+    const start = out.reduce((best, inst, i) => inst.dist < out[best].dist ? i : best, 0);
+    if (o.pack) {
+      // one tile of each kind (not hidden), joined face to face: from the centre tile, add the
+      // nearest tile of a missing kind (through as few other tiles as possible), until every
+      // kind is there. Ties go to the tile nearer the centre, so the piece stays compact.
+      const want = new Set(d.types.map((_, i) => i).filter(i => !o.hidden.includes(i)));
+      const chosen = [start], inSet = new Set([start]), have = new Set([out[start].tile.type]);
+      while ([...want].some(t => !have.has(t))) {
+        // breadth-first from the piece, a ring of neighbours at a time; in the first ring with a
+        // missing kind, take the tile touching the piece on most faces (then the nearest)
+        const prev = new Map(chosen.map(i => [i, -1]));
+        let ring = [...chosen], found = -1;
+        while (ring.length && found < 0) {
+          const next = [];
+          for (const u of ring) for (const w of neighbours(u)) if (!prev.has(w)) { prev.set(w, u); next.push(w); }
+          const cands = next.filter(w => want.has(out[w].tile.type) && !have.has(out[w].tile.type));
+          if (cands.length) {
+            const touch = w => neighbours(w).filter(j => inSet.has(j)).length;
+            found = cands.sort((a, b) => touch(b) - touch(a) || out[a].dist - out[b].dist)[0];
+          }
+          ring = next;
+        }
+        if (found < 0) break;
+        const path = [];
+        for (let x = found; !inSet.has(x); x = prev.get(x)) path.unshift(x);
+        for (const x of path) { chosen.push(x); inSet.add(x); have.add(out[x].tile.type); }
+      }
+      sel = chosen.map((i, k) => ({ ...out[i], shell: k === 0 ? 0 : 1 }));
+      this.packMissing = [...want].filter(t => !have.has(t));
+    } else if (o.shells > 0) {
       const shell = new Map([[start, 0]]);
       let frontier = [start];
       for (let d = 1; d <= o.shells; d++) {
         const next = [];
-        for (const i of frontier) for (const f of out[i].tile.faces)
-          for (const j of faces.get(cen(f, out[i].shift)))
-            if (!shell.has(j)) { shell.set(j, d); next.push(j); }
+        for (const i of frontier) for (const j of neighbours(i))
+          if (!shell.has(j)) { shell.set(j, d); next.push(j); }
         frontier = next;
       }
       // typeShells: {type: last shell} keeps a tile type only up to that shell, for
@@ -277,7 +381,7 @@ export class Viewer {
     }
     // the cut faces the camera: the locked direction when the view is locked, else the view's
     const cutDir = this.lock && !this.explicitView ? this.lock.dir : this.viewDir;
-    if (o.cutFront && cutDir) {
+    if (o.cutFront && cutDir && !o.pack) {
       sel = sel.filter(inst => inst.dist < 1e-6 ||
         new THREE.Vector3(...inst.tile.center).add(inst.shift).sub(center).dot(cutDir) <= 1e-6);
     }
@@ -299,33 +403,7 @@ export class Viewer {
       const { tile, shift, key } = inst;
       if (o.hidden.includes(tile.type) || hiddenTiles.has(key)) continue;
       this.shownTiles.push(inst);
-      const c = new THREE.Vector3(...tile.center).add(shift);
-      const pos = [], nrm = [], seg = [];
-      const polys = [];
-      for (const face of tile.faces) {
-        const pts = face.map(p => new THREE.Vector3(...p).add(shift).sub(c).multiplyScalar(o.shrink).add(c));
-        const fc = pts.reduce((a, b) => a.clone().add(b), new THREE.Vector3()).multiplyScalar(1 / pts.length);
-        // face normal (outward)
-        let fn = new THREE.Vector3();
-        for (let k = 0; k < pts.length; k++) {
-          const a = pts[k], b = pts[(k + 1) % pts.length];
-          fn.add(new THREE.Vector3().subVectors(a, fc).cross(new THREE.Vector3().subVectors(b, fc)));
-        }
-        fn.normalize();
-        if (fn.dot(new THREE.Vector3().subVectors(fc, c)) < 0) fn.negate();
-        polys.push({ pts, n: fn.clone() });
-        const span = Math.max(...pts.map(p => p.distanceTo(fc)));
-        const apex = fc.clone().add(fn.clone().multiplyScalar(o.bulge * span));
-        for (let k = 0; k < pts.length; k++) {
-          const a = pts[k], b = pts[(k + 1) % pts.length];
-          // smooth-ish normals: apex uses the face normal, rim vertices lean outwards
-          const na = fn.clone().add(new THREE.Vector3().subVectors(a, fc).normalize().multiplyScalar(o.bulge * 3.5)).normalize();
-          const nb = fn.clone().add(new THREE.Vector3().subVectors(b, fc).normalize().multiplyScalar(o.bulge * 3.5)).normalize();
-          pos.push(apex.x, apex.y, apex.z, a.x, a.y, a.z, b.x, b.y, b.z);
-          nrm.push(fn.x, fn.y, fn.z, na.x, na.y, na.z, nb.x, nb.y, nb.z);
-          seg.push(a.x, a.y, a.z, b.x, b.y, b.z);
-        }
-      }
+      const { c, pos, nrm, seg, polys } = tileFaces(tile, shift, o.shrink, o.bulge);
       if (!meshesByType.has(tile.type)) { meshesByType.set(tile.type, { pos: [], nrm: [], keys: [], polys: [] }); linesByType.set(tile.type, []); }
       const m = meshesByType.get(tile.type);
       for (let t = 0; t < pos.length / 9; t++) m.keys.push(key);
@@ -353,8 +431,10 @@ export class Viewer {
       this.group.add(mesh); this.pickables.push(mesh);
       // outlines fade faster than see-through tiles, or they dominate a fading cluster
       const lineOp = o.tileOpacity < 0.999 ? Math.pow(o.tileOpacity, 2) : 1;
-      mesh.userData.outline = { color: LOOK.outline, width: o.edgeWidth, opacity: lineOp };
-      this.group.add(this.fatLines(linesByType.get(type), o.edgeWidth, lineOp));
+      // the rim: the Look's outline colour, one colour of the tiles' own, or each tile's colour, darker
+      const rim = o.outlineColor === 'tile' ? '#' + new THREE.Color(o.colors[type] || '#cccccc').multiplyScalar(0.55).getHexString() : o.outlineColor || LOOK.outline;
+      mesh.userData.outline = { color: rim, width: o.edgeWidth, opacity: lineOp };
+      if (o.edgeWidth > 0) this.group.add(this.fatLines(linesByType.get(type), o.edgeWidth, lineOp, rim));
     }
     if (o.showAtoms && this.structure && this.shownTiles.length) {
       // atoms of the structure inside the shown tiles' region (bounding sphere, and the front cut)
@@ -392,10 +472,11 @@ export class Viewer {
       this.frame(center, Math.min(R, fit || R) * o.shrink, this.viewDir || [0, 0, 1], 1.05);
     }
     this.render();
+    if (this.onBuilt) this.onBuilt();
   }
 
   // atoms only in some of the shown tiles: a test for a point being inside one of them (each
-  // tile as the planes of its faces, widened by 1.5 A so the nodes on its corners stay), or null
+  // tile as the planes of its faces, widened by atomMargin (1.5 A) so the nodes on its corners stay), or null
   atomTileTest(sel) {
     if (!sel || sel === 'all') return null;
     const want = sel === 'centre' ? this.shownTiles.filter(t => t.dist < 1e-6)
@@ -410,7 +491,8 @@ export class Viewer {
         return { n, fc };
       });
     });
-    return p => hulls.some(h => h.every(({ n, fc }) => n.dot(p.clone().sub(fc)) <= 1.5));
+    const m = this.opts.atomMargin ?? 1.5;
+    return p => hulls.some(h => h.every(({ n, fc }) => n.dot(p.clone().sub(fc)) <= m));
   }
 
   // ---------------------------------------------------------------- apertures
@@ -421,7 +503,7 @@ export class Viewer {
   // ap: {windowAt(centroid), kinds, colors, opacity, necks, hidden (kind indices), tilePore, poreColor}
   apertureGroup(ap) {
     const g = new THREE.Group(); g.userData.apertures = true;
-    const fills = new Map(), lofts = new Map(), rims = new Map(), pores = new Map();
+    const fills = new Map(), lofts = new Map(), rims = new Map(), pores = new Map(), chans = new Map();
     const push = (m, k, ...xs) => { if (!m.has(k)) m.set(k, []); m.get(k).push(...xs); };
     const hidden = new Set(ap.hidden || []);
     const col = k => ap.colors[k % ap.colors.length];
@@ -442,7 +524,24 @@ export class Viewer {
         // the window was found on one copy of this face: move it here
         const move = c.clone().sub(new THREE.Vector3(...w.center)).add(shift);
         const pt = new THREE.Vector3(...w.point).add(move), ring = w.outline.map(p => new THREE.Vector3(...p).add(move));
-        if (!drawnWindows.get(pt.toArray()).length) {
+        if (ap.style !== 'opening') {
+          // a channel from this tile's face to the opening; the other tile draws its half
+          const tc = new THREE.Vector3(...tile.center).add(shift);
+          const facePts = f.map(p => new THREE.Vector3(...p).add(shift).sub(tc).multiplyScalar(this.opts.shrink).add(tc));
+          if (!chans.has(w.kind)) chans.set(w.kind, { pos: [], idx: [] });
+          const throat = channelHalf(w, move, facePts, chans.get(w.kind), ap.mouth ?? 0.6, this.opts.bulge);
+          if (throat === 'nogap' && !drawnWindows.get(pt.toArray()).length) {
+            // no gap between the tiles: the opening itself, flat in the face
+            drawnWindows.add(pt.toArray(), 1);
+            for (let i = 0; i < ring.length; i++) {
+              const a = ring[i], b = ring[(i + 1) % ring.length];
+              push(fills, w.kind, pt.x, pt.y, pt.z, a.x, a.y, a.z, b.x, b.y, b.z); push(rims, w.kind, a.x, a.y, a.z, b.x, b.y, b.z);
+            }
+          } else if (Array.isArray(throat) && !drawnWindows.get(pt.toArray()).length) {
+            drawnWindows.add(pt.toArray(), 1);
+            for (let i = 0; i < throat.length; i++) { const a = throat[i], b = throat[(i + 1) % throat.length]; push(rims, w.kind, a.x, a.y, a.z, b.x, b.y, b.z); }
+          }
+        } else if (!drawnWindows.get(pt.toArray()).length) {
           drawnWindows.add(pt.toArray(), 1);
           for (let i = 0; i < ring.length; i++) {
             const a = ring[i], b = ring[(i + 1) % ring.length];
@@ -484,6 +583,14 @@ export class Viewer {
     // with necks, the necks carry the picture: the window fills step back to a see-through film
     for (const [k, pos] of fills) g.add(mesh(pos, col(k), ap.necks ? Math.min(ap.opacity, 0.3) : ap.opacity));
     for (const [c, pos] of lofts) g.add(mesh(pos, c, Math.min(ap.opacity, 0.6)));
+    for (const [k, { pos, idx }] of chans) {
+      if (!pos.length) continue;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+      // necks step back to a see-through film, so the necks to the pores show through
+      const m = surface(col(k), { side: THREE.DoubleSide, opacity: ap.necks ? Math.min(ap.opacity, 0.35) : ap.opacity, polygonOffset: true });
+      g.add(new THREE.Mesh(geo, m));
+    }
     for (const [k, seg] of rims) g.add(this.fatLines(seg, Math.max(1, this.opts.edgeWidth * 0.75), 1, new THREE.Color(col(k)).multiplyScalar(0.55)));
     // the pores, coloured and hidden as in Pores (kinds by diameter)
     const byKind = new Map();
@@ -493,7 +600,7 @@ export class Viewer {
       if (!byKind.has(k)) byKind.set(k, []); byKind.get(k).push([p, r]);
     }
     for (const [k, list] of byKind) g.add(balls(list, surface((ap.poreColors || ['#f5b700'])[k % (ap.poreColors || ['#f5b700']).length], { opacity: ap.poreOpacity ?? 0.25 })));
-    g.userData.poreKinds = [...byKind.keys()]; g.userData.windowKinds = [...fills.keys()];
+    g.userData.poreKinds = [...byKind.keys()]; g.userData.windowKinds = [...new Set([...fills.keys(), ...[...chans].filter(([, c]) => c.pos.length).map(([k]) => k)])];
     return g;
   }
 
@@ -699,6 +806,21 @@ export class Viewer {
     this.applyLock();
     this.applyUp();
   }
+  // move in on a few points (atoms to check, say), keeping the direction you look from;
+  // pad (Å) leaves some of their surroundings in view
+  focusOn(points, pad = 5, cut = 2.5) {
+    const P = points.map(p => (p.isVector3 ? p : new THREE.Vector3(...p)));
+    if (!P.length) return;
+    const box = new THREE.Box3().setFromPoints(P), c = box.getCenter(new THREE.Vector3());
+    const half = box.getSize(new THREE.Vector3()).length() / 2, r = half + pad;
+    const dir = this.camera.position.clone().sub(this.controls.target).normalize();
+    this.frame(c, r, dir, 1.1);
+    // atoms in front would hide the spot in a dense framework: cut away everything nearer than
+    // a little in front of it (turning keeps the cut; Fit or any new framing ends it)
+    const dist = this.camera.position.distanceTo(c);
+    this.camera.near = Math.max(dist / 200, dist - half - cut); this.camera.updateProjectionMatrix();
+    this.render();
+  }
   // which way is up on screen: a direction in space (e.g. the c axis), or null for the default.
   // Only its part across the line of sight counts; looking straight along it, the default is kept.
   setUp(dir) { this.upDir = dir ? (dir.isVector3 ? dir.clone() : new THREE.Vector3(...dir)).normalize() : null; this.applyUp(); this.render(); }
@@ -831,14 +953,32 @@ export class Viewer {
     if (!(x0 < x1)) return;
     const t = this.controls.target, depth = t.dot(fwd);
     const center = right.clone().multiplyScalar((x0 + x1) / 2).addScaledVector(up, (y0 + y1) / 2).addScaledVector(fwd, depth);
-    const w = (this.container.clientWidth || 800), h = this.container.clientHeight || 800;
+    // the part of the view not under a panel (the drawing is moved into it, coverShift)
+    const W = (this.container.clientWidth || 800), h = this.container.clientHeight || 800;
+    const cl = this.exporting ? 0 : (this.coveredPx || 0), cr = this.exporting ? 0 : (this.coveredRightPx || 0);
+    const w = Math.max(W * 0.3, W - cl - cr);
     // pictures narrower than the screen keep its width, wider ones its height, so fitting the screen fits both
     const halfH = Math.max((y1 - y0) / 2, (x1 - x0) / 2 * h / w) * margin;
-    const dist = halfH / Math.tan(c.fov * Math.PI / 360);
+    let dist = halfH / Math.tan(c.fov * Math.PI / 360);
     const dir = c.position.clone().sub(t).normalize();
     t.copy(center); c.position.copy(center).addScaledVector(dir, dist);
     c.zoom = 1; c.near = dist / 200; c.far = dist * 100; c.updateProjectionMatrix();
-    this.controls.update(); this.render();
+    this.controls.update();
+    // in perspective, parts nearer than the middle look larger and can run off the edges:
+    // step back until everything is inside the free part of the view
+    if (!c.ortho) for (let it = 0; it < 4; it++) {
+      c.updateMatrixWorld(); c.updateProjectionMatrix();
+      const tanH = Math.tan(c.fov * Math.PI / 360), xl = -1 + 2 * cl / W, xr = 1 - 2 * cr / W, xm = (xl + xr) / 2, hw = (xr - xl) / 2;
+      let need = 0; const q = new THREE.Vector3();
+      this.eachDrawnPoint((p, r) => {
+        const z = p.clone().sub(c.position).dot(fwd) * -1; if (z <= 0) return;
+        q.copy(p).project(c); const rr = r / (z * tanH);
+        need = Math.max(need, (Math.abs(q.y) + rr) * margin, (Math.abs(q.x - xm) + rr * h / W) / hw * margin);
+      });
+      if (need <= 1.01) break;
+      dist *= need; c.position.copy(t).addScaledVector(dir, dist); c.near = dist / 200; c.far = dist * 100; this.controls.update();
+    }
+    c.updateProjectionMatrix(); this.render();
   }
   visibleHeight() {
     const c = this.camera;

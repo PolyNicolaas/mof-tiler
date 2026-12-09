@@ -134,13 +134,17 @@ export function findApertures(tiling, st, { step = 0.25 } = {}) {
     }
     if (!swept.length) long = short = Math.max(0, 2 * bv);
     const to3 = ([x, y]) => add(c, add(mul(u, x), mul(w, y)));
+    // the opening without its cusps: the probe's centres widened by the probe, within the
+    // outline, as a radius along each ray from the bottleneck (ray a at angle 2 pi a / RAYS)
+    const radii = (swept.length ? swept : outline2).map(([x, y], a) => {
+      const r = Math.hypot(x - bs, y - bt), R = Math.hypot(outline2[a][0] - bs, outline2[a][1] - bt);
+      return swept.length ? Math.min(R, r + PROBE) : r;
+    });
     windows.push({ key: id, ring: f.length, types, center: c, normal: n, ringRadius: ringR, point: to3([bs, bt]), d: Math.max(0, 2 * bv),
       outline: outline2.map(to3),
-      // the opening without its cusps: the probe's centres widened by the probe, within the outline
-      smooth: swept.length ? swept.map(([x, y], a) => {
-        const dx = x - bs, dy = y - bt, r = Math.hypot(dx, dy), R = Math.hypot(outline2[a][0] - bs, outline2[a][1] - bt), th = 2 * Math.PI * a / RAYS;
-        const rr = Math.min(R, r + PROBE); return to3([bs + rr * Math.cos(th), bt + rr * Math.sin(th)]);
-      }) : outline2.map(to3),
+      smooth: radii.map((rr, a) => { const th = 2 * Math.PI * a / RAYS; return to3([bs + rr * Math.cos(th), bt + rr * Math.sin(th)]); }),
+      // the face's plane: u and w across it (the rays' 0 and 90 degrees), n through it
+      u, w, radii,
       long, short: Math.max(short, 2 * bv), area: Math.abs(area), tile: ti, face: fi });
   }
   // kinds: same ring size, same pair of tile types, diameters within 0.3 A

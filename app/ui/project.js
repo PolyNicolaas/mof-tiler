@@ -42,7 +42,7 @@ function projectData() {
   return {
     format: PROJECT_FORMAT, saved: new Date().toISOString(), app: window.mofTilerAPI?.version,
     mode: S.mode, viewKind: S.viewKind, ui: uiState(), look: { ...LOOK },
-    structure: S.st ? S.st.toData() : null, elementColors: { ...S.elementColors },
+    structure: S.st ? S.st.toData() : null, elementColors: { ...S.elementColors }, elementSizes: { ...S.elementSizes },
     tiling: v.data ? { scene: v.data, opts: { ...v.opts } } : null,
     net: { typeColors: { ...S.nTypeColors } },
     crystal: S.cry ? { name: S.cry.name, labels: S.cry.families.map(f => f.label), mult: S.cry.mult, colors: S.cry.colors, view: S.cry.view || null } : null,
@@ -67,7 +67,7 @@ async function openProject(p) {
     setUiState(p.ui || {});
     // structure (with its edit history, so undo still works)
     S.st = p.structure ? Structure.fromData(p.structure) : null;
-    S.elementColors = p.elementColors || {}; S.sel = new Set();
+    S.elementColors = p.elementColors || {}; S.elementSizes = p.elementSizes || {}; S.sel = new Set();
     S.hiddenElements = new Set(p.hiddenElements || []);
     S.cams = {}; S.restoreCams = p.cameras ? { ...p.cameras } : null;
     // pores: found again (they are not stored), with their colours and hidden kinds

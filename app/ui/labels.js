@@ -126,7 +126,9 @@ document.querySelectorAll('input[name=imgFmt]').forEach(r => (r.onchange = () =>
   $('png').textContent = `Save ${f.toUpperCase()}`;
 }));
 // ---- the labels drawn live over the view, at the proportions of the picture to be saved
-function scheduleLabels() { if (!labelsQueued) { labelsQueued = true; requestAnimationFrame(drawLabels); } }
+// the tile shelf on the right covers the view's right edge: keep the legend clear of it
+const shelfInset = () => { const sh = $('shelf'); return sh && !sh.hidden && S.mode === 'tiles' && sh.offsetWidth ? sh.offsetWidth + 12 : 0; };
+export function scheduleLabels() { if (!labelsQueued) { labelsQueued = true; requestAnimationFrame(drawLabels); } }
 function drawLabels() {
   labelsQueued = false;
   const box = $('labels'), o = labelOpts();
@@ -139,7 +141,7 @@ function drawLabels() {
   const cam = v.camera; cam.updateMatrixWorld();
   const project = p => { const q = p.clone().project(cam); return [rect.x + (q.x + 1) / 2 * rect.w, rect.y + (1 - q.y) / 2 * rect.h]; };
   const ctx = { W, H, ...labelContext(project, { rect, camera: cam, visibleHeight: v.visibleHeight() }) };
-  const prims = annotationPrims(ctx, { x: 0, y: 0, w: W, h: H }, { ...o, fontPt: o.fontPt * W / docW, insetTop: $('chip').hidden ? 0 : 34 });
+  const prims = annotationPrims(ctx, { x: 0, y: 0, w: W, h: H }, { ...o, fontPt: o.fontPt * W / docW, insetTop: $('chip').hidden ? 0 : 34, insetRight: shelfInset() });
   box.innerHTML = toSVG(prims, W, H).replace(/^<\?xml[^>]*>\s*/, '');
 }
 v.onRender = scheduleLabels;

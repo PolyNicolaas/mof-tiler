@@ -259,7 +259,7 @@ export function slabGroup(slab, o = {}) {
   const g = new THREE.Group();
   const atomScale = o.atomScale ?? 0.28, br = o.bondRadius ?? 0.16;
   const colorOf = el => (o.colors && o.colors[el]) || element(el).color;
-  const ballR = el => atomScale * element(el).radius + 0.12;
+  const ballR = el => ((o.sizes && o.sizes[el]) || 1) * (atomScale * element(el).radius + 0.12);
   for (const [el, list] of groupBy(slab.atoms, a => a.el)) g.add(balls(list.map(a => [a.pos, ballR(el)]), lookSurface(colorOf(el))));
   // bonds: two half-sticks coloured by their atoms
   const halves = [];

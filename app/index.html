@@ -48,6 +48,16 @@
       <span id="emptyHint">or look at the <a href="#" id="exampleLink">NU-1301 tiling example</a>.</span>
     </div>
     <div class="chip" id="chip" hidden></div>
+    <aside class="shelf tiles-only" id="shelf" hidden aria-label="The kinds of tile">
+      <div class="shelf-head"><b>Kinds</b><span class="hint">click: select them all</span>
+        <button class="panel-x" id="shelfX" aria-label="Close the tile shelf" title="Close (the Tiles tab brings it back)"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+      <div class="shelf-list" id="shelfList"></div>
+      <div class="shelf-foot">
+        <button class="btn mini" id="packBtn" title="One tile of every kind, joined face to face, as one piece">One of each, packed</button>
+        <div class="hint" id="packInfo"></div>
+      </div>
+    </aside>
+    <button class="btn mini shelf-tab tiles-only" id="shelfTab" hidden title="Show the kinds of tile">Kinds ‹</button>
     <div class="splitlabel l" id="labL" hidden>From the structure</div>
     <div class="splitlabel r" id="labR" hidden>Reference</div>
     <div class="splitline" id="splitLine" hidden></div>
@@ -74,12 +84,14 @@
         <span class="step-sep net-only"></span>
         <!-- tiles -->
         <button class="step tiles-only" data-step="scene" title="Open a tiling made by the engine"><svg class="ic" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z M15 3v4h4 M9 14l3-3 3 3 M12 11v7"/></svg><span class="cap">Open</span></button>
-        <button class="step tiles-only" data-step="types" title="The kinds of tile: colour and visibility"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z M12 12l8-4.5M12 12L4 7.5M12 12v9"/></svg><span class="cap">Tiles</span></button>
+        <button class="step tiles-only" data-step="types" title="Each kind of tile: its colour, hide it, how far out it is drawn"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z M12 12l8-4.5M12 12L4 7.5M12 12v9"/></svg><span class="cap">Kinds</span></button>
         <button class="step tiles-only" data-step="cluster" title="Which tiles to show around the centre"><svg class="ic" viewBox="0 0 24 24"><path d="M14 12a2 2 0 1 1-4 0a2 2 0 1 1 4 0 M18 12a6 6 0 1 1-12 0a6 6 0 1 1 12 0 M21.5 12a9.5 9.5 0 1 1-19 0a9.5 9.5 0 1 1 19 0"/></svg><span class="cap">Cluster</span></button>
+        <button class="step tiles-only" data-step="apertures" title="The windows between cages: sizes, and how they are drawn"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18z M12 3l3 7 M21 12l-7 3 M12 21l-3-7 M3 12l7-3 M10 9l5 1-1 5-5-1z"/></svg><span class="cap">Apertures</span></button>
         <button class="step tiles-only" data-step="style" title="Material and outlines"><svg class="ic" viewBox="0 0 24 24"><path d="M15.5 3.5l5 5L9 20H4v-5z M13 6l5 5"/></svg><span class="cap">Style</span></button>
         <span class="step-sep tiles-only"></span>
         <!-- crystal -->
         <button class="step crystal-only" data-step="faces" title="Growth faces and their rates"><svg class="ic" viewBox="0 0 24 24"><path d="M12 2l8 6-3 12H7L4 8z M4 8h16 M12 2v6 M7 20l5-12 5 12"/></svg><span class="cap">Faces</span></button>
+        <button class="step crystal-only" data-step="shapes" title="Every shape the face rates can give: try many rates, map them"><svg class="ic" viewBox="0 0 24 24"><path d="M3 3h18v18H3z M3 12c4-1 6-5 9-9 M12 21c1-4 5-6 9-9 M8 21c0-5 3-8 13-9"/></svg><span class="cap">Shapes</span></button>
         <button class="step crystal-only" data-step="surface" title="The atoms and broken bonds at one face"><svg class="ic" viewBox="0 0 24 24"><path d="M3 15l9-4 9 4-9 4z M6 13.7V9 M12 11V6 M18 13.7V9"/><circle cx="6" cy="8" r="1.4"/><circle cx="12" cy="5" r="1.4"/><circle cx="18" cy="8" r="1.4"/></svg><span class="cap">Surface</span></button>
         <button class="step crystal-only" data-step="grow" title="A video of the crystal growing, from a nucleus to microns"><svg class="ic" viewBox="0 0 24 24"><path d="M4 5h12v14H4z M16 9l5-3v12l-5-3"/></svg><span class="cap">Grow</span></button>
         <button class="step crystal-only" data-step="cstyle" title="How the crystal is drawn"><svg class="ic" viewBox="0 0 24 24"><path d="M15.5 3.5l5 5L9 20H4v-5z M13 6l5 5"/></svg><span class="cap">Style</span></button>
@@ -146,10 +158,10 @@
       </div>
 
       <div class="page" data-page="colors">
-        <section class="card"><h3>Element colours <span>Jmol</span></h3><div id="els" class="els"></div>
+        <section class="card"><h3>Element colours and sizes <span>Jmol</span></h3><div id="els" class="els"></div>
           <label class="check"><input type="checkbox" id="bondOne"> One colour for all bonds <input id="bondColor" type="color" value="#9aa0a6" style="width:28px;height:18px;padding:0;border:0"></label>
-          <div class="hint">Untick an element to hide it (and its bonds). Bonds otherwise take their atoms' colours, half each.</div>
-          <button class="btn mini" id="resetColors">Reset to Jmol colours</button></section>
+          <div class="hint">Untick an element to hide it (and its bonds). The number sets the size of its balls, times the usual (Atoms sets the size of all). Bonds otherwise take their atoms' colours, half each. Double-click an atom in the drawing to select its element.</div>
+          <button class="btn mini" id="resetColors">Reset colours and sizes</button></section>
       </div>
 
       <div class="page" data-page="export">
@@ -202,8 +214,8 @@
       </div>
 
       <div class="page" data-page="types">
-        <section class="card"><h3>Tile types <span class="hint" style="font-family:inherit">up to shell</span></h3><div id="types" style="display:grid;gap:6px"></div>
-          <div class="hint">Untick a type to hide it; the colour box sets its colour. Up to shell (with Shells of neighbours in Cluster): draw that type only out to that shell; blank draws it in every shell.</div></section>
+        <section class="card"><h3>Kinds of tile <span class="hint" style="font-family:inherit">up to shell</span></h3><div id="types" style="display:grid;gap:6px"></div>
+          <div class="hint">Untick a kind to hide it; the colour box sets its colour. The shelf on the right shows each kind; click one there to select those tiles. Up to shell (with Shells of neighbours in Cluster): draw that type only out to that shell; blank draws it in every shell.</div></section>
       </div>
 
       <div class="page" data-page="cluster">
@@ -219,17 +231,34 @@
         </section>
         <section class="card"><h3>Atoms</h3>
           <label class="check"><input id="showAtoms" type="checkbox" disabled> Show the structure's atoms inside the tiles</label>
+          <label class="check"><input id="atomsSel" type="checkbox"> Only for the selected tiles (else every tile shown)</label>
+          <label class="field" title="How far outside a tile's faces its atoms may reach: more brings whole nodes and linker rings, less only what lies on the faces"><span>Reach past the faces (Å)</span><input id="atomMargin" type="range" min="0" max="5" step="0.25" value="1.5"></label>
+          <div class="hint">One tile with the atoms that build it: click it, then <b>With their atoms</b> in the tools below.</div>
           <div class="hint" id="atomsHint">Open the CIF this tiling was made from (Atoms mode) to show its atoms here.</div>
         </section>
-        <section class="card"><h3>Apertures</h3>
-          <label class="check"><input id="apShow" type="checkbox" disabled> Show the windows between cages</label>
-          <label class="check"><input id="apNecks" type="checkbox"> Necks: join each cage's pore through its windows</label>
-          <label class="field"><span>Neck colour</span><span class="row"><select id="apNeckColor"><option value="window">as its window</option><option value="pore">as its pore</option><option value="one">one colour</option></select><input id="apNeckOne" type="color" value="#8899aa" style="width:28px"></span></label>
-          <label class="check"><input id="apOuter" type="checkbox"> Also the outer windows of a cluster (to cages not drawn)</label>
-          <label class="field"><span>Opacity</span><input id="apOp" type="range" min="0.1" max="1" step="0.05" value="0.85"></label>
+      </div>
+
+      <div class="page" data-page="apertures">
+        <section class="card"><h3>Windows between cages</h3>
+          <label class="check"><input id="apShow" type="checkbox" disabled> Show the windows</label>
           <div class="hint" id="apHint">Needs the tiling found from the open structure (Tiles → Find the natural tiling).</div>
           <div id="apKinds" style="display:grid;gap:4px"></div>
-          <div class="hint">See them through the tiles: lower the tile opacity (Style), e.g. 0.3. Diameters are free diameters to van der Waals surfaces, rigid framework.</div>
+          <div class="hint">Each face two cages share is a window. Ø: the largest sphere that passes (pore-limiting diameter); then the widest × narrowest free spans (1 Å probe) and the free area. Untick a kind to hide it. Rigid framework, van der Waals surfaces.</div>
+        </section>
+        <section class="card"><h3>Drawn as</h3>
+          <div class="seg" role="radiogroup" title="How each window is drawn">
+            <input type="radio" name="apStyle" id="apChannel" value="channel" checked><label for="apChannel">Channels</label>
+            <input type="radio" name="apStyle" id="apOpening" value="opening"><label for="apOpening">Openings</label>
+          </div>
+          <div class="hint" id="apStyleHint"></div>
+          <label class="field ch-only" title="How wide each channel meets its tile: 0, as narrow as the window; 1, the whole face"><span>Channel mouth</span><input id="apMouth" type="range" min="0" max="1" step="0.05" value="0.6"></label>
+          <label class="field"><span>Opacity</span><input id="apOp" type="range" min="0.1" max="1" step="0.05" value="0.85"></label>
+          <label class="check"><input id="apOuter" type="checkbox"> Also the outer windows of a cluster (to cages not drawn)</label>
+        </section>
+        <section class="card"><h3>Necks to the pores</h3>
+          <label class="check"><input id="apNecks" type="checkbox"> Join each cage's pore to its windows</label>
+          <label class="field"><span>Neck colour</span><span class="row"><select id="apNeckColor"><option value="window">as its window</option><option value="pore">as its pore</option><option value="one">one colour</option></select><input id="apNeckOne" type="color" value="#8899aa" style="width:28px"></span></label>
+          <div class="hint">Pores and windows read as one void network. Best with one cage (The centre tile alone, in Cluster) and see-through tiles (Style, opacity about 0.12).</div>
         </section>
       </div>
 
@@ -237,9 +266,10 @@
         <section class="card"><h3>Tiles</h3>
           <label class="field"><span>Tile scale</span><input id="shrink" type="range" min="0.6" max="1" step="0.01"></label>
           <label class="field"><span>Face bulge</span><input id="bulge" type="range" min="0" max="0.4" step="0.01"></label>
-          <label class="field"><span>Outline width</span><input id="edgeWidth" type="range" min="0" max="6" step="0.25"></label>
+          <label class="field"><span>Rim width (px; 0: none)</span><input id="edgeWidth" type="range" min="0" max="6" step="0.25"></label>
+          <label class="field"><span>Rim colour</span><span class="row"><select id="rimMode"><option value="look">as Look's outline</option><option value="one">one colour</option><option value="tile">each tile's colour, darker</option></select><input id="rimColor" type="color" value="#111111" style="width:28px"></span></label>
           <label class="field"><span>Opacity</span><input id="tileOpacity" type="range" min="0.1" max="1" step="0.05" value="1"></label>
-          <div class="hint">Finish, lighting, background and outline colour: Look.</div>
+          <div class="hint">The dark rim of each tile is its outline: set its width and colour here (0 width hides it). Finish, lighting and background: Look.</div>
         </section>
         <section class="card"><h3>Style file</h3>
           <button class="btn" id="saveStyle">Save style (.json)</button>
@@ -338,6 +368,30 @@
           <div class="hint">Click a face in the view (or a family's name) to pick it out; point at a row to see its faces.</div>
         </section>
       </div>
+      <div class="page" data-page="shapes">
+        <section class="card"><h3>Find the shapes</h3>
+          <div class="hint">Tries many growth rates for the most important face families and sorts the crystals they give by which faces show. The shape depends only on how the rates compare, so this is the whole range the Faces sliders can reach.</div>
+          <label class="field"><span>Families to vary</span><select id="shK"><option>2</option><option>3</option><option>4</option><option selected>5</option><option>6</option></select></label>
+          <label class="field"><span>Sets of rates to try</span><select id="shN"><option value="500">500 (quick)</option><option value="2000" selected>2,000</option><option value="8000">8,000</option></select></label>
+          <button class="btn primary" id="shRun" disabled>Find the shapes</button>
+        </section>
+        <div id="shOut" hidden>
+          <section class="card"><h3>Map</h3>
+            <label class="field"><span>Across</span><select id="shX"></select></label>
+            <label class="field"><span>Up</span><select id="shY"></select></label>
+            <label class="field"><span>Colour by</span><select id="shColour"><option value="kind">kind of shape</option><option value="elongation">how elongated</option></select></label>
+            <div class="shmapbox"><span class="shylab" id="shYLab"></span><canvas id="shMap"></canvas><span class="shxlab" id="shXLab"></span>
+              <span class="shtick t0">×0.1</span><span class="shtick t1">×1</span><span class="shtick t2">×10</span></div>
+            <div class="hint" id="shMapHint"></div>
+          </section>
+          <section class="card"><h3>Kinds of shape</h3>
+            <div class="hint" id="shSummary"></div>
+            <div id="shKinds" class="shkinds"></div>
+            <div class="hint">Click a kind to use its rates (Faces then shows them). Shapes are Wulff constructions from the model's rates: what the faces could do, not a prediction of a real habit.</div>
+          </section>
+        </div>
+      </div>
+
       <div class="page" data-page="surface">
         <section class="card"><h3>Face <span id="sfFace" class="mono"></span></h3>
           <label class="stack"><span>Face family</span><select id="sfFam"></select></label>
@@ -514,18 +568,22 @@
     <button class="btn mini" id="tSelClear" disabled>Clear</button>
     <span class="tb-sep"></span>
     <button class="btn mini" id="tIsolate" disabled title="Hide every other tile">Show only these</button>
+    <button class="btn mini" id="tAtoms" disabled title="Show only the selected tiles, see-through, with the framework atoms that build them">With their atoms</button>
     <button class="btn mini warnbtn" id="tHide" disabled title="Hide the selected tiles (Delete key)"><svg class="ic" viewBox="0 0 24 24"><path d="M3 3l18 18 M10.6 6.1A9.8 9.8 0 0 1 12 6c5 0 9 6 9 6a17 17 0 0 1-2.6 3.2 M6.6 6.6C4.3 8.1 3 12 3 12s4 6 9 6c1.7 0 3.2-.6 4.5-1.4 M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>Hide</button>
     <button class="btn mini" id="tShowAll" disabled title="Bring back every hidden tile">Show all</button>
     <button class="btn icon" id="tUndo" disabled title="Undo the last hide (Ctrl/⌘ Z)" aria-label="Undo"><svg class="ic" viewBox="0 0 20 20"><path d="M7.5 5 3.5 9l4 4M4 9h7.5a5 5 0 0 1 0 10H9"/></svg></button>
   </div>
   <div class="toolbar tools atoms-only" role="toolbar" aria-label="Selection tools">
     <span class="tools-label">Tools</span>
-    <span class="hint" id="selinfo">Click an atom to select it; shift-click to add.</span>
+    <span class="hint" id="selinfo">Click an atom to select it; shift-click to add; double-click for its whole element.</span>
     <span class="spacer"></span>
     <button class="btn mini" id="selLabel" disabled title="Select every atom with the same label"><svg class="ic" viewBox="0 0 24 24"><path d="M4 4h4M4 4v4M20 4h-4M20 4v4M4 20h4M4 20v-4M20 20h-4M20 20v-4"/></svg>Same label</button>
     <button class="btn mini" id="selEl" disabled title="Select every atom of the same element">Same element</button>
     <button class="btn mini" id="selFrag" disabled title="Select the whole connected fragment">Fragment</button>
     <button class="btn mini" id="selClear" disabled>Clear</button>
+    <span class="tb-sep"></span>
+    <label class="tbsize" title="Ball size of the selected atoms' elements, times the usual (every atom of that element, here and in Tiles)">Size <input id="selSize" type="range" min="0.3" max="3" step="0.05" value="1" disabled><output id="selSizeOut">1.00×</output></label>
+    <input type="color" id="selColor" disabled title="Colour of the selected atoms' elements">
     <span class="tb-sep"></span>
     <button class="btn mini" id="selFull" disabled title="Treat the selected atoms as fully occupied">Occupancy 1</button>
     <button class="btn mini warnbtn" id="selDelete" disabled title="Delete the selected atoms (Delete key)"><svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13 M10 11v6M14 11v6"/></svg>Delete</button>

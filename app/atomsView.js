@@ -12,6 +12,7 @@ export const ATOM_DEFAULTS = {
   repeat: [1, 1, 1],       // unit cells along a, b, c
   showCell: true,
   elementColors: {},       // overrides, e.g. { Zr: '#00ffcc' }
+  elementSizes: {},        // ball size per element, times the usual, e.g. { Zr: 1.6, C: 0.8 }
   hiddenElements: [],      // elements not drawn (with their bonds)
   bondColor: null,         // one colour for every bond; null: each half in its atom's colour
   selectionColor: '#ffcc00',
@@ -40,7 +41,8 @@ export function buildStructure(st, o, selection = new Set()) {
 
   const at = i => st.atoms[i];
   const posIn = (frac, rep) => cart(wrapF(frac).map((x, d) => x + rep[d]));
-  const radius = el => o.style === 'spacefill' ? element(el).radius * 1.6 : o.style === 'stick' ? o.bondRadius : o.atomScale * element(el).radius + 0.12;
+  const size = el => (o.elementSizes && o.elementSizes[el]) || 1;
+  const radius = el => size(el) * (o.style === 'spacefill' ? element(el).radius * 1.6 : o.style === 'stick' ? o.bondRadius : o.atomScale * element(el).radius + 0.12);
   const pickables = [];
 
   // ---- atoms, one instanced mesh per element (atomIndex: which atom each copy is, for picking)

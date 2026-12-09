@@ -19,8 +19,8 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SKIP_BUTTONS = {"grRec", "vdRec", "grPlay", "vdPlay", "grStop", "vdStop", "selDelete", "computeTiling", "emptyTile"}
 MODES = {"atoms": ["open", "clean", "size", "atoms", "pores", "colors", "export"],
          "net": ["nscene", "ndraw", "ncompare"],
-         "tiles": ["scene", "types", "cluster", "style"],
-         "crystal": ["faces", "surface", "grow", "cstyle"]}
+         "tiles": ["scene", "types", "cluster", "apertures", "style"],
+         "crystal": ["faces", "shapes", "surface", "grow", "cstyle"]}
 
 CONTROLS = """(page) => {
   const root = document.querySelector(`.page[data-page="${page}"]`);

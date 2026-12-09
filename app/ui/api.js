@@ -11,6 +11,7 @@ import { setMode } from './modes.js';
 import { apiProject } from './project.js';
 import { computeTiling, drawNets, showScene, syncTiling } from './tiles.js';
 import { apiSection, apiSee, apiVideo } from './viewTools.js';
+import { apiShapes } from './shapes.js';
 import { API_BY_NAME, API_SPEC, checkCall, helpText } from './apiSpec.js';
 
 // ------------------------------------------------------------ one API for agents and scripts
@@ -106,6 +107,15 @@ window.mofTilerAPI = {
       for (const [el, c] of Object.entries(o.colors)) { if (c == null) delete S.elementColors[el]; else S.elementColors[el] = c; }
     }
     const present = new Set(S.st.atoms.map(a => a.el));
+    if (o.sizes) {
+      const bad = Object.keys(o.sizes).filter(el => !present.has(el));
+      if (bad.length) throw new Error(`sizes: no element ${bad.join(', ')} in this structure; it has ${[...present].sort().join(', ')}`);
+      for (const [el, f] of Object.entries(o.sizes)) {
+        if (f == null || +f === 1) delete S.elementSizes[el];
+        else if (!(+f >= 0.2 && +f <= 4)) throw new Error(`sizes: ${el} ${f} is outside 0.2–4 (times the usual size)`);
+        else S.elementSizes[el] = +f;
+      }
+    }
     if (o.hiddenElements) {
       const bad = o.hiddenElements.filter(el => !present.has(el));
       if (bad.length) throw new Error(`no element ${bad.join(', ')} in this structure; it has ${[...present].sort().join(', ')}`);
@@ -114,6 +124,11 @@ window.mofTilerAPI = {
     if (o.bondColor !== undefined) { $('bondOne').checked = !!o.bondColor; if (o.bondColor) $('bondColor').value = o.bondColor; }
     if (S.mode === 'tiles' && v.data) { v.atomOpts = { ...(v.atomOpts || {}), ...atomOpts() }; v.build(false); } else draw('keep');
     await idle(); return this.state();
+  },
+  // every kind of crystal shape the face rates can give (Crystal → Shapes)
+  async shapes(o = {}) {
+    if (S.mode !== 'crystal') await this.mode('crystal');
+    const r = await apiShapes(o); await idle(); return r;
   },
   async crystal(o = {}) {
     if (S.mode !== 'crystal') await this.mode('crystal');
