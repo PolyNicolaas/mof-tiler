@@ -61,5 +61,5 @@ $('lkApply').onclick = () => {
 $('lkSave').onclick = () => download(JSON.stringify({ look: { ...LOOK } }, null, 2), 'look.json', 'application/json');
 $('lkLoad').onchange = async e => { const o = JSON.parse(await e.target.files[0].text()); setLook(o.look || o); syncLookUI(); };
 $('lkReset').onclick = () => { setLook({ ...LOOK_DEFAULTS }); syncLookUI(); };
-$('grBrick').oninput = () => { if (S.growth) S.growth.o.cellColor = $('grBrick').value; };
+$('grBrick').oninput = () => { $('grBlockCol').value = 'one'; if (S.growth) { S.growth.o.cellColor = $('grBrick').value; S.growth.o.blockColor = 'one'; } };
 syncLookUI();

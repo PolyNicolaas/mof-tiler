@@ -191,10 +191,16 @@ crystals by which faces show. The kinds are listed with a picture, how common ea
 rates tried, and whether it is a rod, a plate or a block; click one to use its rates. The
 **map** puts two families' rates across and up, coloured by kind (or by how elongated the
 crystal is), with the present rates as a dot: click anywhere on it to use those rates.
+**Shift-click** on the map sets a growth path: the crystal starts at the dot's rates and ends at
+the point clicked (drawn as an arrow), and **Grow → Preview** shows it changing on the way, as a
+modulator added through the synthesis would.
 Growth videos are separate (**Crystal →
 Grow**): there each face family can also change its rate from the start of the growth to the
 end, gradually or at a chosen size (**Rates during growth**). By default the video runs by
 **unit cell count**: set how many cells the crystal ends with, and see each cell as a block
+(its Wigner–Seitz cell, which has the lattice's own shape, e.g. a hexagonal prism for NU-1000;
+or the unit cell's box), coloured as the face it lies under, so the colours run on into the
+faceted crystal,
 or, after Tile, as its cages; switch "Run by" to *Final size* for the zoom-out video. A preview or recording ends on
 the grown crystal; **Reset** goes back to the crystal of the Faces panel. In **Faces**, click a
 face in the view (or a family's name) to pick its family out, and point at a row to see its

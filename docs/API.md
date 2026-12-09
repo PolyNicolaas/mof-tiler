@@ -625,7 +625,9 @@ The crystal growing from a nucleus, through cages and cells, to its shape (Cryst
 | `view` | vec3 |  |  | viewing direction at the start |
 | `fill` | number |  | 0.62 | fraction of the frame height the crystal fills |
 | `colors` | array |  |  | colour per face family |
-| `cellColor` | string |  |  | colour of unit-cell blocks '#hex' |
+| `cellColor` | string |  |  | colour of unit-cell blocks '#hex' (with blockColor 'one') |
+| `blockShape` | string | "cell", "box" | "cell" | each unit cell drawn as its Wigner-Seitz cell ('cell': space-filling, with the lattice's symmetry, e.g. a hexagonal prism) or its parallelepiped ('box') |
+| `blockColor` | string | "face", "one" | "face" | blocks in the colour of the face family they lie under ('face', as the faceted crystal) or all in cellColor ('one') |
 
 *Returns:* {name, type, bytes, base64} (MP4)
 

@@ -80,7 +80,9 @@ export function surface(color, extra = {}) {
   if (L.flat) return new THREE.MeshBasicMaterial(common);
   // a see-through surface keeps its reflections at full strength (they are added, not blended),
   // so a glossy film turns into white streaks: scale its shine with its opacity
-  const k = fade ? common.opacity : 1;
+  // shine (0-1) turns the varnish and reflections down: a large flat face (a crystal face) at a
+  // glancing angle otherwise mirrors the white room and turns grey
+  const k = (fade ? common.opacity : 1) * (extra.shine ?? 1);
   return new THREE.MeshPhysicalMaterial({ ...common, roughness: L.roughness, metalness: L.metalness,
     clearcoat: L.clearcoat * k, clearcoatRoughness: L.clearcoatRoughness, envMapIntensity: L.env * k, specularIntensity: fade ? Math.max(0.15, k) : 1 });
 }

@@ -376,10 +376,24 @@ function schedFor() {
 function growthOptions() {
   const [w, h] = $('grRes').value.split('x').map(Number);
   const o = { startCells: +$('grStart').value, endSize: +$('grEnd').value, seconds: +$('grSec').value, fps: 30,
-    orbit: +$('grOrbit').value, bob: +$('grBob').value, by: $('grBy').value, endCells: +$('grCells').value, draw: $('grDraw').value, cellColor: $('grBrick').value };
+    orbit: +$('grOrbit').value, bob: +$('grBob').value, by: $('grBy').value, endCells: +$('grCells').value,
+    draw: $('grDraw').value === 'cages' ? 'cages' : 'blocks', blockShape: $('grDraw').value === 'boxes' ? 'box' : 'cell',
+    blockColor: $('grBlockCol').value, cellColor: $('grBrick').value };
   const mode = $('grMode').value, sc = schedFor();
   if (mode !== 'constant' && sc) o.schedule = { mode, atSize: +$('grAt').value * 10, start: [...sc.start], end: [...sc.end] };
   return { o, w, h };
+}
+// a growth path set from elsewhere (the Shapes map): the rates change gradually from start to end
+export function setGrowthSchedule(start, end, mode = 'gradual') {
+  const sc = schedFor(); if (!sc) return;
+  sc.start = [...start]; sc.end = [...end];
+  start.forEach((_, i) => { sc.touched.add('s' + i); sc.touched.add('e' + i); });
+  $('grMode').value = mode; fillGrowFamilies();
+}
+// the path the growth will follow, when the rates change during it: {start, end, mode} or null
+export function growthSchedule() {
+  if (!S.cry || $('grMode').value === 'constant') return null;
+  const sc = schedFor(); return sc ? { start: sc.start, end: sc.end, mode: $('grMode').value } : null;
 }
 export function fillGrowFamilies() {
   growByRows();                                   // cages can be picked once there is a tiling
@@ -401,7 +415,7 @@ $('grMode').onchange = () => fillGrowFamilies();
 // grow to a size (cages, cells, then the faceted crystal) or to a number of unit cells (cells throughout)
 function growByRows() {
   const cells = $('grBy').value === 'cells';
-  $('grEndRow').hidden = cells; $('grCellsRow').hidden = $('grDrawRow').hidden = !cells;
+  $('grEndRow').hidden = cells; $('grCellsRow').hidden = !cells;
   $('grDraw').querySelector('option[value=cages]').disabled = !v.data;
   if (!v.data && $('grDraw').value === 'cages') $('grDraw').value = 'blocks';
   $('grByHint').textContent = cells
@@ -482,15 +496,24 @@ async function runGrowth(record) {
   }
   grStop = false; $('grStop').disabled = false; $('grPlay').disabled = $('grRec').disabled = true;
   try {
-    for (let k = 0; k < n && !grStop; k++) {
+    // a preview keeps to the clock: when a frame takes longer than its turn, the next ones
+    // are skipped, so it lasts as long as the video will. Recording draws every frame.
+    const start = performance.now(), fps = S.growth.o.fps;
+    for (let k = 0; k < n && !grStop;) {
       const t0 = performance.now();
       if (record) {
         await growthFrameImage(k, w, h, canvas);
         track.requestFrame();
       } else S.growth.renderFrame(k);
       if (k === 0) busy('Playing'); progress(`${record ? 'Recording' : 'Playing'}: frame ${k + 1} of ${n}`, (k + 1) / n);
-      const wait = 1000 / S.growth.o.fps - (performance.now() - t0);
-      await new Promise(r => setTimeout(r, Math.max(0, wait)));
+      if (record) {
+        await new Promise(r => setTimeout(r, Math.max(0, 1000 / fps - (performance.now() - t0))));
+        k++;
+      } else {
+        const next = k + 1, due = start + next * 1000 / fps, now = performance.now();
+        if (now < due) { await new Promise(r => setTimeout(r, due - now)); k = next; }
+        else { await nextFrame(); k = Math.max(next, Math.min(n - 1, Math.floor((performance.now() - start) * fps / 1000))); }
+      }
     }
   } finally {
     done();
