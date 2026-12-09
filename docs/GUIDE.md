@@ -34,9 +34,18 @@ down the left, the view, and the direction buttons and Export along the bottom](
   cell edges) on the left; **Export ▾** (picture, 3D model, video, methods) on the right.
 - **Turning the view:** drag to turn, scroll to zoom, right-drag (or two-finger drag) to move.
   The view turns about one point: **Centre** puts that point in the middle of what is shown;
-  **double-click** an atom, tile or face to turn about it instead (double-click empty space:
-  the middle again).
-- **Tools** (bottom line): what you can do with the atoms or tiles you have clicked on.
+  **double-click** a tile or face to turn about it instead (double-click empty space:
+  the middle again). In Structure, **double-click an atom** to select every atom of its
+  element instead.
+- **Tools** (bottom line): what you can do with the atoms or tiles you have clicked on. With
+  atoms selected, **Size** and the colour box set the size and colour of their element
+  everywhere (Structure, atoms inside tiles, crystal surfaces); **Colours** has the same for
+  each element.
+- **The tile shelf** (Tiles, on the right): a picture of each kind of tile, with its symbol,
+  how many there are per cell and how many are shown. Click one to select every shown tile of
+  that kind (shift-click adds a kind); the tools below then hide them, show only them, or show
+  them **with their atoms**. **One of each, packed** shows one tile of every kind joined face
+  to face, to see how they pack. **×** closes the shelf; **Tiles ‹** brings it back.
 
 ## 1. From a CIF to a picture
 
@@ -50,6 +59,15 @@ A worked example: the framework of UiO-66 with its pores, for a one-column journ
    yourself. **Keep hydrogens** (on by default) keeps hydrogens that sit on disordered or
    half-occupied sites (hydroxyls, water) with the atom they are bonded to. A charged
    framework needs a look: its counter-ions may belong to the structure.
+
+   **Show** on any item moves in on where its atoms are (atoms in front are cut away while you
+   look; **Fit** shows everything again); **‹ ›** step through each place. For **atoms too
+   close together**, the card works out beforehand what removing each side would do to the
+   framework: *keeps the framework whole* (one of two alternative positions: remove it), or
+   *cuts the framework* (links of the net would be broken and the tiling would change). When
+   every way cuts it, the short contacts are strain in the model, not wrong atoms (NU-1301's
+   modelled linkers are an example): **Keep as is**. Deleting atoms by hand warns you in the
+   same way when it cuts the framework; undo with ⌘Z / Ctrl+Z.
 
    ![The clean-up: seven edits listed, and Ready to tile](img/ui-cleanup.png)
 
@@ -84,7 +102,12 @@ For tilings: **Tiles → Find the natural tiling** runs the engine on your compu
 Julia; see [INSTALL.md](INSTALL.md)). It takes seconds to many minutes for very large cells,
 and is instant the next time. Then **Cluster / Style** chooses the centre cage, how many
 shells, a cut-away front, see-through tiles or the framework inside the tiles (**The centre
-tile alone** and **With its neighbours** are one click each); **3-fold**, **Face** and the
+tile alone** and **With its neighbours** are one click each). One cage with the framework
+atoms that build it: click it, then **With their atoms** in the tools below (the others are
+hidden, the cage turns see-through, and only its atoms are drawn; **Reach past the faces** in
+Cluster sets how far outside its faces they may lie). **Style** sets the tiles' size, bulge and
+opacity, and their **rim** (the dark outline): its width (0 for none) and colour (the Look's
+outline colour, one colour, or each tile's own colour, darker). **3-fold**, **Face** and the
 **a**, **b**, **c** buttons turn the view to a cage's or the cell's axes. Without the local server, run the engine yourself
 (`julia --project=engine engine/bin/moftiler.jl cif FILE.cif`) and open the result with
 **File → Open tiling**.
@@ -203,9 +226,15 @@ tenths of an ångström. Once a tiling is found, `pores()` also says which cage 
 Each kind has a colour and a tick box in the list: change the colour, or untick to hide it.
 
 **Apertures (Tiles → Cluster → Apertures).** With a tiling found from the open CIF, every face
-two cages share is a window. **Show the windows between cages** draws each as its free opening:
-the region of the face, inside its ring, clear of the atoms' van der Waals surfaces, with its
-outline. Its points run into the gaps where atom surfaces meet. The list (and legend) gives for
+two cages share is a window. Its free opening is the region of the face, inside its ring, clear
+of the atoms' van der Waals surfaces. **Show the windows between cages** draws them in one of
+two ways. **Channels** (the default) join the two cages across the gap between them: from a
+mouth on each cage's face, each channel narrows smoothly to the window's free opening (its
+outline smoothed a little) and widens again into the next cage, so the cages read as one
+connected network. **Channel mouth** sets how wide they meet the faces (0: as narrow as the
+window; 1: the whole face); the channels need gaps between the tiles (**Style → Tile scale**
+below 1; smaller tiles give longer channels). A cage shown alone gets a short channel on every
+window. **Openings** draws only the free opening, flat in the shared face. The list (and legend) gives for
 each kind of window, e.g. ZIF-8's 6-ring: Ø 3.3 Å, the largest sphere that passes (the
 pore-limiting diameter); 4.0 × 3.9 Å, the widest and narrowest spans of the opening a 1 Å
 probe sweeps; and its area. Untick a kind to hide it. **Necks** joins each cage's largest pore

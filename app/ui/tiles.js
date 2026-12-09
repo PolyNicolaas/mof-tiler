@@ -29,11 +29,17 @@ export function atomsAvailability() {
 }
 $('showAtoms').onchange = () => withBusy('Placing the atoms', () => {
   v.structure = S.st; v.atomOpts = { ...(v.atomOpts || {}), ...atomOpts() };
-  v.set({ showAtoms: $('showAtoms').checked });
+  v.set({ showAtoms: $('showAtoms').checked, ...($('atomsSel').checked && S.tsel.size ? { atomTiles: [...S.tsel] } : {}) });
 });
+$('atomsSel').onchange = () => withBusy('Placing the atoms', () => v.set({ atomTiles: $('atomsSel').checked && S.tsel.size ? [...S.tsel] : 'all' }));
+$('atomMargin').oninput = () => v.set({ atomMargin: +$('atomMargin').value });
 export function syncTiling() {
   for (const k of sliders) $(k).value = v.opts[k];
   $('showAtoms').checked = v.opts.showAtoms;
+  const oc = v.opts.outlineColor;
+  $('rimMode').value = !oc ? 'look' : oc === 'tile' ? 'tile' : 'one'; if (oc && oc !== 'tile') $('rimColor').value = oc;
+  $('atomsSel').checked = Array.isArray(v.opts.atomTiles);
+  $('atomMargin').value = v.opts.atomMargin ?? 1.5;
   $('shells').value = v.opts.shells; $('cutFront').checked = v.opts.cutFront;
 }
 export function showTilingChip() {
@@ -82,6 +88,10 @@ export function showScene(data, stay = false) {
   if (S.mode === 'tiles' && !v.lock) requestAnimationFrame(() => v.fitTight());
 }
 for (const k of sliders) $(k).oninput = () => v.set({ [k]: parseFloat($(k).value) });
+// the tiles' rims: the Look's outline colour, one colour, or each tile's colour (darker)
+const rimOpt = () => ($('rimMode').value === 'look' ? null : $('rimMode').value === 'tile' ? 'tile' : $('rimColor').value);
+$('rimMode').onchange = () => v.set({ outlineColor: rimOpt() });
+$('rimColor').oninput = () => { $('rimMode').value = 'one'; v.set({ outlineColor: rimOpt() }); };
 $('shells').onchange = () => withBusy('Building the cluster', () => { v.opts.shells = +$('shells').value; v.build(true); });
 // the centre tile alone (every type up to shell 0), or with its first shell of neighbours
 $('centreOnly').onclick = () => withBusy('Building the cluster', () => {
@@ -178,10 +188,17 @@ document.querySelectorAll('[data-ndir]').forEach(b => (b.onclick = () => v.viewA
 // ------------------------------------------------------------ tile tools: select and hide single cages
 
 const hideHistory = [];
+document.addEventListener('mof:tsel', () => tileRefresh());
 export function tileRefresh() {
   v.selectedTiles = S.tsel;
   const any = S.tsel.size > 0, nh = v.opts.hiddenTiles.length;
   ['tSelType', 'tSelClear', 'tIsolate', 'tHide'].forEach(id => ($(id).disabled = !any));
+  // the selected tiles with their atoms: needs the structure the tiling was found from
+  const atomsOn = v.opts.showAtoms && Array.isArray(v.opts.atomTiles);
+  $('tAtoms').disabled = !(any && framesMatch()) && !atomsOn;
+  $('tAtoms').textContent = atomsOn && !any ? 'Atoms off' : 'With their atoms';
+  $('tAtoms').title = framesMatch() ? (atomsOn && !any ? 'Stop drawing the atoms of the tiles' : 'Show only the selected tiles, see-through, with the framework atoms that build them')
+    : 'Needs the structure this tiling was found from (open its CIF, then find the tiling)';
   $('tShowAll').disabled = !nh; $('tShowAll').textContent = nh ? `Show all (${nh} hidden)` : 'Show all';
   $('tUndo').disabled = !hideHistory.length;
   if (any) {
@@ -211,6 +228,25 @@ const hideSel = () => S.tsel.size && setHidden([...new Set([...v.opts.hiddenTile
 $('tHide').onclick = hideSel;
 $('tIsolate').onclick = () => setHidden([...new Set([...v.opts.hiddenTiles, ...v.shownTiles.map(t => t.key).filter(k => !S.tsel.has(k))])], 'Hiding the other tiles');
 $('tShowAll').onclick = () => setHidden([], 'Showing every tile');
+// one tile (or a few) with the framework atoms that build it: the others hidden, the tiles
+// see-through, and atoms only where these tiles are (each tile's faces, widened by atomMargin)
+export function tilesWithAtoms(keys) {
+  if (!framesMatch()) throw new Error('needs the structure this tiling was found from: open its CIF, then tile()');
+  hideHistory.push([...v.opts.hiddenTiles]);
+  const keep = new Set(keys);
+  return withBusy('Placing the atoms of the tiles', () => {
+    v.structure = S.st; v.atomOpts = { ...(v.atomOpts || {}), ...atomOpts() };
+    const hidden = [...new Set([...v.opts.hiddenTiles, ...v.shownTiles.map(t => t.key).filter(k => !keep.has(k))])].filter(k => !keep.has(k));
+    S.tsel = new Set(); v.selectedTiles = S.tsel;
+    v.set({ hiddenTiles: hidden, showAtoms: true, atomTiles: [...keep], tileOpacity: Math.min(v.opts.tileOpacity, 0.35) });
+    $('showAtoms').checked = true; syncTiling(); tileRefresh();
+    if (!v.lock) v.fitTight();
+  });
+}
+$('tAtoms').onclick = () => {
+  if (!S.tsel.size && v.opts.showAtoms) return withBusy('Hiding the atoms', () => { v.set({ showAtoms: false, atomTiles: 'all', tileOpacity: 1 }); syncTiling(); tileRefresh(); });
+  tilesWithAtoms([...S.tsel]);
+};
 const tileUndo = () => {
   if (!hideHistory.length) return;
   const prev = hideHistory.pop();

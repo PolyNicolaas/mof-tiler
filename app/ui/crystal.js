@@ -278,7 +278,7 @@ export function drawSurface(resetCamera = false) {
   const depth = +$('sfDepth').value, width = +$('sfWidth').value;
   const slab = buildSlab(S.st, S.surf.h, t.z, { depth, width, showH: $('sfH').checked, bu: S.surf.bu });
   S.surf.slab = slab;
-  const g = slabGroup(slab, { colors: S.elementColors, plane: $('sfPlane').checked, highlight: $('sfHalo').checked, cutColor: $('sfCut').value });
+  const g = slabGroup(slab, { colors: S.elementColors, sizes: S.elementSizes, plane: $('sfPlane').checked, highlight: $('sfHalo').checked, cutColor: $('sfCut').value });
   g.position.y = depth / 2;               // centre the slab on the view target
   g.userData.ownUp = true;                // top, side and tilt set the slab's orientation; Up does not apply
   const dirs = { top: [0, 1, 0.0001], side: [0, 0.02, 1], tilt: [0.35, 0.75, 1] };

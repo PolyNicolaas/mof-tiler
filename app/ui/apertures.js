@@ -44,6 +44,7 @@ function tilePores() {
     return best;
   });
 }
+const apStyle = () => document.querySelector('input[name=apStyle]:checked')?.value || 'channel';
 export const apColors = () => APERTURE_COLORS.map((c, i) => S.apColors?.[i] || c);
 // which tile type each pore kind sits in (nearest tile centre, periodic), when the tiling was
 // found from this structure: [symbol | null] by kind index
@@ -68,7 +69,7 @@ export function poreCages() {
 }
 export function apertureOpts() {
   if (!$('apShow').checked || !apData || apData.key !== apKey()) return null;
-  return { windowAt: apData.windowAt, kinds: apData.kinds, colors: apColors(), opacity: +$('apOp').value, necks: $('apNecks').checked,
+  return { windowAt: apData.windowAt, kinds: apData.kinds, colors: apColors(), opacity: +$('apOp').value, necks: $('apNecks').checked, style: apStyle(), mouth: +$('apMouth').value,
     hidden: [...hiddenKinds], outer: $('apOuter').checked, neckColor: $('apNeckColor').value === 'one' ? $('apNeckOne').value : $('apNeckColor').value, tilePore: $('apNecks').checked ? apData.tilePore : null,
     // the pores drawn with the necks keep the Pores colours and visibility
     poreKinds: currentPores()?.kinds || [], poreColors: poreColors(), poreHidden: [...S.poreHidden], poreOpacity: +$('poOp').value };
@@ -119,18 +120,22 @@ S.onPoresChanged = () => { v.apertures = apertureOpts(); };
 $('apShow').onchange = () => update();
 $('apNecks').onchange = () => update();
 $('apOp').oninput = () => redraw();
+$('apMouth').oninput = () => redraw();
+document.querySelectorAll('input[name=apStyle]').forEach(r => (r.onchange = () => redraw()));
 $('apOuter').onchange = () => redraw();
 $('apNeckColor').onchange = () => redraw();
 $('apNeckOne').oninput = () => { $('apNeckColor').value = 'one'; redraw(); };
 
 // the settings a project file keeps
-export const apertureSettings = () => ({ show: $('apShow').checked, necks: $('apNecks').checked, outer: $('apOuter').checked, opacity: +$('apOp').value,
+export const apertureSettings = () => ({ show: $('apShow').checked, style: apStyle(), mouth: +$('apMouth').value, necks: $('apNecks').checked, outer: $('apOuter').checked, opacity: +$('apOp').value,
   colors: S.apColors || undefined, hidden: [...hiddenKinds], neckColor: $('apNeckColor').value === 'one' ? $('apNeckOne').value : $('apNeckColor').value });
 export const apiApertures = async (o = {}) => {
   if (!apertureReady()) throw new Error('needs the tiling found from the open structure: tile() first (with the structure open)');
   if (S.mode !== 'tiles') { setMode('tiles'); await idle(); }
   if (o.show != null) $('apShow').checked = !!o.show;
   if (o.necks != null) $('apNecks').checked = !!o.necks;
+  if (o.mouth != null) $('apMouth').value = o.mouth;
+  if (o.style) document.querySelector(`input[name=apStyle][value=${o.style}]`).checked = true;
   if (o.outer != null) $('apOuter').checked = !!o.outer;
   if (o.neckColor) { if (o.neckColor.startsWith('#')) { $('apNeckColor').value = 'one'; $('apNeckOne').value = o.neckColor; } else $('apNeckColor').value = o.neckColor; }
   if (o.opacity != null) $('apOp').value = o.opacity;

@@ -147,7 +147,7 @@ export function labelBoxes(ctx, frame, o) {
     const tw = Math.max(...L.items.map(it => textWidth(it.runs, fs)), L.title ? textWidth(L.title, fs, true) : 0);
     const w = sw + gap + tw, h = L.items.length * row + (L.title ? row : 0);
     const pos = o.legendPos || 'tr';
-    const x = pos.includes('r') ? frame.x + frame.w - m - w : frame.x + m + (o.insetLeft || 0);
+    const x = pos.includes('r') ? frame.x + frame.w - m - w - (o.insetRight || 0) : frame.x + m + (o.insetLeft || 0);
     const y = pos.includes('t') ? top + m : frame.y + frame.h - m - h - (B.scale && pos === 'br' ? fs * 2.4 : 0);
     B.legend = { x, y, w, h };
   }

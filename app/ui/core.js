@@ -10,6 +10,7 @@ export const S = {
   st: null,
   sel: new Set(),
   elementColors: {},
+  elementSizes: {},       // ball size per element, times the usual
   labelsReady: false,
   nTypeColors: {},
   hiddenElements: new Set(),   // elements not drawn

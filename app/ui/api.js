@@ -106,6 +106,15 @@ window.mofTilerAPI = {
       for (const [el, c] of Object.entries(o.colors)) { if (c == null) delete S.elementColors[el]; else S.elementColors[el] = c; }
     }
     const present = new Set(S.st.atoms.map(a => a.el));
+    if (o.sizes) {
+      const bad = Object.keys(o.sizes).filter(el => !present.has(el));
+      if (bad.length) throw new Error(`sizes: no element ${bad.join(', ')} in this structure; it has ${[...present].sort().join(', ')}`);
+      for (const [el, f] of Object.entries(o.sizes)) {
+        if (f == null || +f === 1) delete S.elementSizes[el];
+        else if (!(+f >= 0.2 && +f <= 4)) throw new Error(`sizes: ${el} ${f} is outside 0.2–4 (times the usual size)`);
+        else S.elementSizes[el] = +f;
+      }
+    }
     if (o.hiddenElements) {
       const bad = o.hiddenElements.filter(el => !present.has(el));
       if (bad.length) throw new Error(`no element ${bad.join(', ')} in this structure; it has ${[...present].sort().join(', ')}`);

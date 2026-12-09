@@ -64,7 +64,9 @@ export const API_SPEC = [
     example: ['pores', { show: true, opacity: 0.2 }] },
 
   { name: 'apertures', group: 'Prepare', needs: 'tiling',
-    options: { show: opt(B, 'draw each window as its free opening in the face the two cages share', { default: false }),
+    options: { show: opt(B, 'draw the windows between the cages shown', { default: false }),
+               style: opt(S, "'channel': a smooth channel joining the two tiles' faces across the gap between them, narrowing to the window's free opening (needs tile scale below 1); 'opening': the free opening alone, flat in the shared face", { values: ['channel', 'opening'], default: 'channel' }),
+               mouth: opt(N, 'how wide each channel meets its tile: 0, as narrow as the window; 1, the whole face', { default: 0.6, min: 0, max: 1 }),
                necks: opt(B, 'also loft each window out to the pore of the cages on either side, and draw those pores: the void network', { default: false }),
                hidden: opt('array', 'window kinds not drawn: indices from the result, or ring sizes such as "4-ring"; [] shows all', { default: [] }),
                colors: opt('array', 'colour per window kind (in the order of the result)'),
@@ -72,7 +74,7 @@ export const API_SPEC = [
                outer: opt(B, 'with several tiles shown, also the windows on the outside of the cluster, to cages not drawn (one tile alone shows all its windows)', { default: false }),
                opacity: opt(N, 'window opacity, 0.1–1 (necks are at most 0.45)', { default: 0.85, min: 0.1, max: 1 }) },
     returns: '[{i, ring, between, diameter, range, long, short, area, perCell, color, shown}]',
-    desc: 'The windows between neighbouring cages of a tiling found from the open structure. For each face two tiles share, in its plane and inside its ring: the region clear of the atoms\' van der Waals surfaces (Bondi radii, rigid framework), drawn as a filled outline; diameter, the largest sphere that passes (pore-limiting diameter); long and short, the widest and narrowest spans of the opening a 1 Å probe sweeps; area, the free area (Å²). Grouped by ring size and the two cage types. Drawn in Tiles mode; lower the tile opacity to see them; show: false turns them all off.',
+    desc: 'The windows between neighbouring cages of a tiling found from the open structure. For each face two tiles share, in its plane and inside its ring: the region clear of the atoms\' van der Waals surfaces (Bondi radii, rigid framework), drawn as a channel between the two tiles that narrows to that opening (style channel) or as the flat opening (style opening); diameter, the largest sphere that passes (pore-limiting diameter); long and short, the widest and narrowest spans of the opening a 1 Å probe sweeps; area, the free area (Å²). Grouped by ring size and the two cage types. Drawn in Tiles mode; lower the tile opacity to see them; show: false turns them all off.',
     example: ['apertures', { show: true, necks: true, hidden: ['4-ring'] }] },
 
   // ---------------------------------------------------------------- showing
@@ -98,6 +100,7 @@ export const API_SPEC = [
                atomScale: opt(N, 'ball size, a fraction of each atom\'s radius', { default: 0.35, min: 0.15, max: 0.8 }),
                bondRadius: opt(N, 'bond thickness (Å)', { default: 0.16, min: 0.05, max: 0.4 }),
                colors: opt('object', "element colours, e.g. {'Cu': '#2f6fd6'}; null restores an element's default"),
+               sizes: opt('object', "ball size per element, times the usual (0.2–4), e.g. {'Zr': 1.6, 'C': 0.8}; null or 1 restores it. Also inside tiles and on crystal surfaces"),
                hiddenElements: opt('array', "elements not drawn, with their bonds, e.g. ['O']; [] shows all (hydrogens also follow hydrogens)", { default: [] }),
                bondColor: opt('string', "one colour for all bonds ('#hex'); null: each half in its atom's colour", { default: null }) },
     returns: 'state()', desc: 'How the structure is drawn (Atoms mode, and the atoms inside tiles). Changing cells keeps the viewing direction.',
@@ -117,6 +120,9 @@ export const API_SPEC = [
                typeShells: opt('object', '{type: n}: with shells, draw this type only up to shell n'),
                hiddenTiles: opt('array', 'single tiles not drawn, by key ("3@0,1,0": tile index @ cell shift), as the result lists them'),
                atomTiles: opt('string|array', "with showAtoms, which tiles get the framework: 'all', 'centre', or a list of tile type indices and tile keys", { default: 'all' }),
+               atomMargin: opt(N, 'with atomTiles other than all: how far (Å) outside a tile\'s faces its atoms may reach; more brings whole nodes and linker rings', { default: 1.5, min: 0, max: 5 }),
+               pack: opt(B, 'one tile of each kind (not hidden), joined face to face as one piece, to see how they pack (in place of shells)', { default: false }),
+               outlineColor: opt(S, "colour of the tiles' rims (outlines): '#hex'; 'tile' for each tile's own colour, darker; null for the Look's outline colour (the default). edgeWidth sets their width, 0 for none", { default: null }),
                clipShape: opt('array|object', 'planes [{n, d}]: draw only tiles inside (set by cagesCrystal)') },
     returns: '{types: [{i, symbol, color}], shownCount, shown: [{key, type, shell, distance}]}', desc: 'How the tiling is drawn (opens Tiles mode). shown lists the tiles drawn (up to 300), centre first, by key for hiddenTiles and atomTiles.',
     example: ['tiles', { shells: 1, cutFront: false, showAtoms: true, tileOpacity: 0.4 }] },

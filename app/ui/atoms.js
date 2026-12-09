@@ -15,7 +15,7 @@ export const atomOpts = () => ({
   showHydrogens: $('showH').checked, style: document.querySelector('input[name=style]:checked').value,
   atomScale: +$('atomScale').value, bondRadius: +$('bondRadius').value,
   repeat: [+$('ra').value || 1, +$('rb').value || 1, +$('rc').value || 1],
-  showCell: $('showCell').checked, elementColors: S.elementColors, hiddenElements: [...S.hiddenElements], bondColor: $('bondOne').checked ? $('bondColor').value : null,
+  showCell: $('showCell').checked, elementColors: S.elementColors, elementSizes: S.elementSizes, hiddenElements: [...S.hiddenElements], bondColor: $('bondOne').checked ? $('bondColor').value : null,
   pores: $('poShow').checked && poreData && poreData.key === poreKey() ? { list: poreData.pores, kinds: poreData.kinds, colors: poreColors(), hidden: [...S.poreHidden], opacity: +$('poOp').value } : null,
 });
 // redraw the atoms wherever they are drawn: the structure, or inside the tiles
@@ -40,7 +40,7 @@ export async function loadCifText(text, name) {
     // opened for this very structure (same name) stays, so its atoms can be shown inside it.
     if (v.data && (v.data.fromStructure || v.data.name !== S.st.name)) { v.data = null; v.apertures = null; v.shownTiles = []; }
   } catch (err) { done(); toast('Could not read this CIF: ' + err.message, 6000); return err; }
-  S.sel = new Set(); S.elementColors = {};
+  S.sel = new Set(); S.elementColors = {}; S.elementSizes = {};
   if (S.mode !== 'atoms') setMode('atoms');
   progress(`Drawing ${S.st.atoms.length.toLocaleString()} atoms`); await nextFrame();
   updateEmpty(); draw(true);
@@ -67,6 +67,46 @@ function summaryHTML() {
 }
 const ICON_WARN = '<svg class="ic" viewBox="0 0 24 24"><path d="M12 4l9 16H3z M12 10v4 M12 17h.01"/></svg>';
 const ICON_INFO = '<svg class="ic" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0 M12 11v5 M12 8h.01"/></svg>';
+// where an issue's atoms are: the places to look at one by one (each clash pair; for the other
+// kinds, each bonded cluster of the issue's atoms), as atom indices
+function issueSpots(iss) {
+  if (iss.kind === 'clash') return iss.pairs.map(p => [p.i, p.j]);
+  const set = new Set(iss.atoms), adj = new Map(iss.atoms.map(i => [i, []]));
+  for (const b of S.st.bonds) if (set.has(b.i) && set.has(b.j) && b.i !== b.j) { adj.get(b.i).push(b.j); adj.get(b.j).push(b.i); }
+  const seen = new Set(), spots = [];
+  for (const s of iss.atoms) {
+    if (seen.has(s)) continue;
+    const q = [s]; seen.add(s);
+    for (let k = 0; k < q.length; k++) for (const w of adj.get(q[k])) if (!seen.has(w)) { seen.add(w); q.push(w); }
+    spots.push(q);
+  }
+  return spots;
+}
+// the atoms of a spot as drawn (each wrapped into the first cell, as the drawing does), and their
+// nearest copies to the first one, so a pair across a cell face is still framed together
+function spotPoints(idx) {
+  const A = S.st.atoms, wrapF = f => f.map(x => x - Math.floor(x));
+  const f0 = wrapF(A[idx[0]].frac);
+  return idx.map(i => S.st.cart(f0.map((x, d) => { const df = A[i].frac[d] - A[idx[0]].frac[d]; return x + df - Math.round(df); })));
+}
+// Show: select the issue's atoms and move in on the first place they are; ‹ › step through the
+// rest. The cards are made again on every redraw, so where you are is kept here, by issue.
+const issueKey = iss => `${iss.kind}:${iss.group ?? ''}:${iss.assembly ?? ''}:${iss.atoms.length}:${iss.atoms[0]}`;
+let spotAt = { key: null, k: 0, n: 0, spots: null };
+function showIssue(iss, k = 0) {
+  const key = issueKey(iss);
+  if (spotAt.key !== key) spotAt = { key, k: 0, spots: issueSpots(iss) };
+  const n = spotAt.spots.length; if (!n) return;
+  spotAt.k = (k + n) % n; spotAt.n = n;
+  S.sel = new Set(iss.atoms); draw(false);
+  v.focusOn(spotPoints(spotAt.spots[spotAt.k]), iss.kind === 'clash' ? 5 : 4);
+  toast(`${spotAt.k + 1} of ${n}: atoms in front are cut away while you look here; Fit shows everything again`, 3500);
+}
+function impactText(ch) {
+  const im = ch.impact;
+  return im.atoms ? `cuts the framework: ${im.atoms} atoms in ${im.pieces} piece${im.pieces > 1 ? 's' : ''} left hanging, so the net changes`
+    : 'keeps the framework whole';
+}
 function issueCard(iss) {
   const div = document.createElement('div');
   div.className = 'issue' + (iss.kind === 'fragment' ? ' opt' : '');
@@ -74,35 +114,57 @@ function issueCard(iss) {
     const b = document.createElement('button'); b.className = 'btn mini ' + cls; b.textContent = text;
     b.onclick = () => (text === 'Show' ? fn() : edit(`${text}…`, fn)); return b;
   };
-  const show = () => { S.sel = new Set(iss.atoms); draw(false); };
+  // ‹ 1 of 96 ›: step through the places where the issue's atoms are (after Show)
+  const nav = { box: document.createElement('span'), label: document.createElement('span') };
+  const here = spotAt.key === issueKey(iss);
+  nav.box.className = 'spotnav'; nav.box.hidden = !(here && spotAt.n > 1);
+  if (here) nav.label.textContent = `${spotAt.k + 1} of ${spotAt.n}`;
+  const step = (txt, d, tip) => { const b = document.createElement('button'); b.className = 'btn mini'; b.textContent = txt; b.title = tip; b.onclick = () => showIssue(iss, spotAt.k + d); return b; };
+  nav.box.append(step('‹', -1, 'The place before'), nav.label, step('›', 1, 'The next place'));
+  const show = () => showIssue(iss, here ? spotAt.k : 0);
   const short = labelList(iss.labels || [], 4);
   let title = '', desc = '', actions = [];
   if (iss.kind === 'disorder') {
     title = `Disorder group ${iss.group}` + (iss.assembly !== '(no assembly)' ? ` · assembly ${iss.assembly}` : '');
     desc = `${iss.atoms.length} atoms, occupancy ${iss.occ}: ${labelList(iss.labels)}`;
-    actions = [btn('Show', show),
+    actions = [btn('Show', show), nav.box,
       btn('Keep these', () => { S.st.acceptAtoms(iss.atoms, 'disorder', `kept group ${iss.group} (${short})`); S.sel.clear(); draw(false); }),
       btn('Remove these', () => { S.st.removeAtoms(iss.atoms, 'disorder', `removed group ${iss.group} (${short})`); S.sel.clear(); draw(false); }, 'warnbtn')];
   } else if (iss.kind === 'partial') {
     title = 'Partial occupancy';
     desc = `${iss.atoms.length} atoms not in a disorder group: ${labelList(iss.labels)}`;
-    actions = [btn('Show', show),
+    actions = [btn('Show', show), nav.box,
       btn('Set to 1', () => { S.st.acceptAtoms(iss.atoms, 'occupancy', `set ${short} to full occupancy`); draw(false); }),
       btn('Remove', () => { S.st.removeAtoms(iss.atoms, 'occupancy', `removed partially occupied ${short}`); S.sel.clear(); draw(false); }, 'warnbtn')];
   } else if (iss.kind === 'clash') {
-    title = 'Atoms too close together';
+    title = iss.strain ? 'Atoms too close together: strain in the model' : 'Atoms too close together';
+    const groups = iss.groups || [];
+    // what removing each side of each pair would do to the framework, worked out beforehand
+    const lines = groups.slice(0, 3).map(g => `<div class="clashgrp"><span class="mono">${g.key}</span> <span class="hint">× ${g.count}, from ${g.dMin.toFixed(2)} Å</span><br>` +
+      g.choices.map(ch => `<span class="${ch.impact.atoms ? 'bad' : 'good'}">${ch.merge ? `Merging the two copies of ${ch.label}` : `Removing ${ch.label}`} ${impactText(ch)}.</span>`).join('<br>') + '</div>').join('');
     desc = `${iss.pairs.length} pairs: ${labelList(iss.labels, 6)}` +
-      (iss.between.length ? `<br>between disorder groups ${iss.between.join(', ')}` : '') +
-      `<br><span class="hint">Delete the wrong atoms${iss.between.length ? ' or resolve the groups above' : ''}, or keep them if the model is right.</span>`;
-    actions = [btn('Show', show), btn('Keep as is', () => {
+      (iss.between.length ? `<br>between disorder groups ${iss.between.join(', ')}` : '') + lines +
+      (groups.length > 3 ? `<div class="hint">and ${groups.length - 3} more pairs of sites.</div>` : '') +
+      `<span class="hint">${iss.strain
+        ? 'Every way of removing these atoms cuts links of the net, so they are not wrong positions: the model is strained here (common in modelled or poorly resolved linkers). Keep them as they are.'
+        : `Remove the side that keeps the framework whole${iss.between.length ? ', or resolve the groups above' : ''}; keep them if the model is right.`}</span>`;
+    const keep = btn('Keep as is', () => {
       S.st.ignoreClash = true;
       S.st.history.push({ action: 'clash', detail: `accepted ${iss.pairs.length} short contacts as modelled`, removed: [], changed: [] });
       S.st.analyse(); draw(false);
-    })];
+    }, iss.strain ? 'primary' : '');
+    // one button per side that keeps the framework whole (for one pair of sites; with several,
+    // deleting by hand after Show)
+    const removers = groups.length === 1 ? groups[0].choices.filter(ch => !ch.impact.atoms).map(ch =>
+      btn(ch.merge ? `Merge ${ch.label}` : `Remove ${ch.label}`, () => {
+        S.st.removeAtoms(ch.atoms, 'clash', ch.merge ? `merged ${ch.atoms.length} doubled copies of ${ch.label}` : `removed ${ch.atoms.length} × ${ch.label} (too close to ${groups[0].choices.find(c => c !== ch)?.label || 'its pair'})`);
+        S.sel.clear(); draw(false);
+      }, 'warnbtn')) : [];
+    actions = [btn('Show', show), nav.box, ...removers, keep];
   } else if (iss.kind === 'fragment') {
     title = `Loose molecule: ${iss.formula} ×${iss.count}`;
     desc = 'Not bonded to the framework: solvent or a counter-ion? Optional.';
-    actions = [btn('Show', show),
+    actions = [btn('Show', show), nav.box,
       btn('Remove all', () => { S.st.removeAtoms(iss.atoms, 'fragment', `removed ${iss.count}× ${iss.formula}`); S.sel.clear(); draw(false); }, 'warnbtn')];
   } else if (iss.kind === 'noframework') {
     title = 'No periodic framework found';
@@ -133,15 +195,23 @@ function refresh() {
     $('chip').textContent = `${S.st.name} · ${S.st.atoms.length} atoms` + (n ? ` · ${n} to resolve` : '');
   }
   const any = S.sel.size > 0;
-  ['selLabel', 'selEl', 'selFrag', 'selClear', 'selDelete', 'selFull'].forEach(id => ($(id).disabled = !any));
+  ['selLabel', 'selEl', 'selFrag', 'selClear', 'selDelete', 'selFull', 'selSize', 'selColor'].forEach(id => ($(id).disabled = !any));
   $('selinfo').textContent = any
     ? `${S.sel.size} selected: ${labelList([...new Set([...S.sel].map(i => S.st.atoms[i].label))], 5)}`
-    : 'Click an atom to select it; shift-click to add.';
+    : 'Click an atom to select it; shift-click to add; double-click for its whole element.';
+  // size and colour of the selected elements (the first one's, when there are several)
+  if (any) {
+    const el0 = S.st.atoms[[...S.sel][0]].el;
+    $('selSize').value = S.elementSizes[el0] || 1; $('selSizeOut').textContent = `${(+$('selSize').value).toFixed(2)}×`;
+    $('selColor').value = S.elementColors[el0] || element(el0).color;
+  }
   const present = [...new Set(S.st.atoms.map(a => a.el))].sort();
   $('els').innerHTML = '';
   for (const el of present) {
     const l = document.createElement('label');
-    l.innerHTML = `<input type="checkbox" title="draw ${el}" ${S.hiddenElements.has(el) ? '' : 'checked'}><input type="color" value="${S.elementColors[el] || element(el).color}"><span class="mono">${el}</span>`;
+    l.innerHTML = `<input type="checkbox" title="draw ${el}" ${S.hiddenElements.has(el) ? '' : 'checked'}><input type="color" value="${S.elementColors[el] || element(el).color}"><span class="mono">${el}</span>` +
+      `<input type="number" class="elsize" min="0.2" max="4" step="0.1" value="${S.elementSizes[el] || 1}" title="Size of the ${el} balls, times the usual">`;
+    l.querySelector('.elsize').onchange = e => { setElementSize([el], +e.target.value); };
     l.querySelector('input[type=color]').oninput = e => { S.elementColors[el] = e.target.value; redrawAtoms(); };
     l.querySelector('input[type=checkbox]').onchange = e => { if (e.target.checked) S.hiddenElements.delete(el); else S.hiddenElements.add(el); redrawAtoms(); };
     $('els').appendChild(l);
@@ -149,6 +219,23 @@ function refresh() {
 }
 // structure edits recompute bonds and checks: show the badge while they run
 const edit = (msg, fn) => withBusy(S.st && S.st.atoms.length > 3000 ? `${msg} recomputing bonds for ${S.st.atoms.length.toLocaleString()} atoms` : msg, fn);
+// ball size per element (1: the usual); in Atoms, inside tiles and on crystal surfaces
+export function setElementSize(els, f) {
+  f = Math.min(4, Math.max(0.2, +f || 1));
+  for (const el of els) { if (Math.abs(f - 1) < 1e-6) delete S.elementSizes[el]; else S.elementSizes[el] = f; }
+  redrawAtoms();
+}
+// double-click an atom: select every atom of its element (shift: add them to the selection)
+v.onDoublePick = (i, e) => {
+  if (S.mode !== 'atoms' || !S.st || i == null) return;
+  const el = S.st.atoms[i].el, all = S.st.atoms.map((a, k) => k).filter(k => S.st.atoms[k].el === el);
+  S.sel = e.shiftKey ? new Set([...S.sel, ...all]) : new Set(all);
+  draw(false);
+  toast(`${all.length} ${el} atoms selected: set their size and colour in the toolbar below`, 3500);
+};
+const selElements = () => [...new Set([...S.sel].map(i => S.st.atoms[i].el))];
+$('selSize').oninput = () => { $('selSizeOut').textContent = `${(+$('selSize').value).toFixed(2)}×`; setElementSize(selElements(), +$('selSize').value); };
+$('selColor').oninput = () => { for (const el of selElements()) S.elementColors[el] = $('selColor').value; redrawAtoms(); };
 v.onPick = (i, e) => {
   if (S.mode !== 'atoms' || !S.st) return;
   if (i === null) { if (!e.shiftKey) S.sel.clear(); }
@@ -168,8 +255,13 @@ $('selClear').onclick = () => { S.sel.clear(); draw(false); };
 const delSel = () => {
   if (!S.sel.size) return;
   const n = S.sel.size;
-  S.st.removeAtoms([...S.sel], 'delete', `deleted ${n} selected atoms (${labelList(selLabels(), 4)})`);
-  toast(`Deleted ${n} atoms`); S.sel.clear(); draw(false);
+  // look first at what the deletion does to the framework: cutting links changes the net
+  const im = S.st.deletionImpact([...S.sel]);
+  S.st.removeAtoms([...S.sel], 'delete', `deleted ${n} selected atoms (${labelList(selLabels(), 4)})` +
+    (im.atoms ? `; this cut the framework (${im.atoms} atoms in ${im.pieces} pieces left hanging)` : ''));
+  if (im.atoms) toast(`Deleted ${n} atoms. This cut the framework: ${im.atoms} atoms in ${im.pieces} piece${im.pieces > 1 ? 's' : ''} now hang loose, so the net and tiling will change. Undo: ⌘Z / Ctrl+Z.`, 12000);
+  else toast(`Deleted ${n} atoms`);
+  S.sel.clear(); draw(false);
 };
 $('selDelete').onclick = () => edit('Deleting…', delSel);
 $('selFull').onclick = () => edit('Updating…', () => { S.st.acceptAtoms([...S.sel], 'occupancy', `set ${labelList(selLabels(), 4)} to full occupancy`); draw(false); });
@@ -188,7 +280,7 @@ $('vShowH').onchange = () => { $('showH').checked = $('vShowH').checked; draw(fa
 $('vShowCell').onchange = () => { $('showCell').checked = $('vShowCell').checked; draw(false); };
 document.querySelectorAll('input[name=style]').forEach(r => (r.onchange = () => withBusy('Redrawing', () => draw(false))));
 ['ra', 'rb', 'rc'].forEach(id => ($(id).onchange = () => withBusy('Drawing the unit cells', () => draw('keep'))));
-$('resetColors').onclick = () => { S.elementColors = {}; S.hiddenElements = new Set(); $('bondOne').checked = false; draw(false); };
+$('resetColors').onclick = () => { S.elementColors = {}; S.elementSizes = {}; S.hiddenElements = new Set(); $('bondOne').checked = false; draw(false); };
 $('bondOne').onchange = () => redrawAtoms();
 $('bondColor').oninput = () => { $('bondOne').checked = true; redrawAtoms(); };
 const saveCif = () => S.st && download(S.st.toCIF(), (S.st.source || 'structure').replace(/\.cif$/i, '') + '_cleaned.cif', 'chemical/x-cif');

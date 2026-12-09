@@ -5,6 +5,7 @@ import './ui/atoms.js';
 import './ui/image.js';
 import './ui/tiles.js';
 import './ui/apertures.js';
+import './ui/shelf.js';
 import './ui/crystal.js';
 import './ui/lookPanel.js';
 import './ui/labels.js';

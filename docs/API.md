@@ -187,13 +187,15 @@ Largest empty spheres to the van der Waals surfaces (Bondi radii), found on a gr
 apertures({options})        // async
 ```
 
-The windows between neighbouring cages of a tiling found from the open structure. For each face two tiles share, in its plane and inside its ring: the region clear of the atoms' van der Waals surfaces (Bondi radii, rigid framework), drawn as a filled outline; diameter, the largest sphere that passes (pore-limiting diameter); long and short, the widest and narrowest spans of the opening a 1 Å probe sweeps; area, the free area (Å²). Grouped by ring size and the two cage types. Drawn in Tiles mode; lower the tile opacity to see them; show: false turns them all off.
+The windows between neighbouring cages of a tiling found from the open structure. For each face two tiles share, in its plane and inside its ring: the region clear of the atoms' van der Waals surfaces (Bondi radii, rigid framework), drawn as a channel between the two tiles that narrows to that opening (style channel) or as the flat opening (style opening); diameter, the largest sphere that passes (pore-limiting diameter); long and short, the widest and narrowest spans of the opening a 1 Å probe sweeps; area, the free area (Å²). Grouped by ring size and the two cage types. Drawn in Tiles mode; lower the tile opacity to see them; show: false turns them all off.
 
 *Needs:* tiling open.
 
 | Option | Type | Values | Default | Meaning |
 |---|---|---|---|---|
-| `show` | boolean |  | false | draw each window as its free opening in the face the two cages share |
+| `show` | boolean |  | false | draw the windows between the cages shown |
+| `style` | string | "channel", "opening" | "channel" | 'channel': a smooth channel joining the two tiles' faces across the gap between them, narrowing to the window's free opening (needs tile scale below 1); 'opening': the free opening alone, flat in the shared face |
+| `mouth` | number | 0–1 | 0.6 | how wide each channel meets its tile: 0, as narrow as the window; 1, the whole face |
 | `necks` | boolean |  | false | also loft each window out to the pore of the cages on either side, and draw those pores: the void network |
 | `hidden` | array |  | [] | window kinds not drawn: indices from the result, or ring sizes such as "4-ring"; [] shows all |
 | `colors` | array |  |  | colour per window kind (in the order of the result) |
@@ -266,6 +268,7 @@ How the structure is drawn (Atoms mode, and the atoms inside tiles). Changing ce
 | `atomScale` | number | 0.15–0.8 | 0.35 | ball size, a fraction of each atom's radius |
 | `bondRadius` | number | 0.05–0.4 | 0.16 | bond thickness (Å) |
 | `colors` | object |  |  | element colours, e.g. {'Cu': '#2f6fd6'}; null restores an element's default |
+| `sizes` | object |  |  | ball size per element, times the usual (0.2–4), e.g. {'Zr': 1.6, 'C': 0.8}; null or 1 restores it. Also inside tiles and on crystal surfaces |
 | `hiddenElements` | array |  | [] | elements not drawn, with their bonds, e.g. ['O']; [] shows all (hydrogens also follow hydrogens) |
 | `bondColor` | string |  | null | one colour for all bonds ('#hex'); null: each half in its atom's colour |
 
@@ -299,6 +302,9 @@ How the tiling is drawn (opens Tiles mode). shown lists the tiles drawn (up to 3
 | `typeShells` | object |  |  | {type: n}: with shells, draw this type only up to shell n |
 | `hiddenTiles` | array |  |  | single tiles not drawn, by key ("3@0,1,0": tile index @ cell shift), as the result lists them |
 | `atomTiles` | string\|array |  | "all" | with showAtoms, which tiles get the framework: 'all', 'centre', or a list of tile type indices and tile keys |
+| `atomMargin` | number | 0–5 | 1.5 | with atomTiles other than all: how far (Å) outside a tile's faces its atoms may reach; more brings whole nodes and linker rings |
+| `pack` | boolean |  | false | one tile of each kind (not hidden), joined face to face as one piece, to see how they pack (in place of shells) |
+| `outlineColor` | string |  | null | colour of the tiles' rims (outlines): '#hex'; 'tile' for each tile's own colour, darker; null for the Look's outline colour (the default). edgeWidth sets their width, 0 for none |
 | `clipShape` | array\|object |  |  | planes [{n, d}]: draw only tiles inside (set by cagesCrystal) |
 
 *Returns:* {types: [{i, symbol, color}], shownCount, shown: [{key, type, shell, distance}]}

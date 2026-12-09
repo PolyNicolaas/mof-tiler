@@ -29,9 +29,10 @@ the engine for it; `tools/mof_tiler.py` drives the app headlessly.
 |---|---|
 | `index.html`, `css/app.css` | The page: header with the four modes, step rail, settings panel, toolbars |
 | `app.js` | Loads `ui/*.js` in order; nothing else |
-| `structure.js` | CIF reading, symmetry expansion, bonds, disorder/occupancy/clash/fragment issues, edits with undo, the suggested clean-up |
+| `structure.js` | CIF reading, symmetry expansion, bonds, disorder/occupancy/clash/fragment issues, the framework core and what a deletion would cut (`core`, `deletionImpact`), edits with undo, the suggested clean-up |
 | `viewer.js` | The one three.js view: camera (perspective/orthographic), framing, lock, sections, depth cues, rendering pictures at any size |
 | `atomsView.js`, `netView.js`, `meshes.js` | Drawing atoms, nets and shared pieces (instanced balls and sticks, cell box) |
+| `tileMesh.js` | One tile as triangles and outlines (shrunk, bowed faces), for the cluster and the tile shelf |
 | `morphology.js`, `growth.js`, `surface.js` | Face families and Wulff shapes; growth videos; a slab cut along (hkl) |
 | `pores.js` | Largest empty spheres on a grid |
 | `look.js` | Finishes, backgrounds, palettes, lighting: one shared look for every mode |
@@ -42,6 +43,7 @@ the engine for it; `tools/mof_tiler.py` drives the app headlessly.
 | `ui/core.js` | Shared state `S`, the viewer `v`, messages, the busy badge, file output |
 | `ui/modes.js` | Modes, steps and the settings panel |
 | `ui/atoms.js`, `ui/tiles.js`, `ui/crystal.js` | The Structure, Net/Tiles and Crystal modes |
+| `ui/shelf.js` | The tile shelf in Tiles mode: a picture of each kind of tile, selecting a kind, one of each packed |
 | `ui/image.js`, `ui/labels.js`, `ui/viewTools.js`, `ui/lookPanel.js` | Toolbar, Export menu, labels and saving, view tools and videos, Look |
 | `ui/project.js`, `ui/methods.js`, `ui/start.js` | Project files, the methods paragraph, start-up options (`?cif=`, `?scene=`) |
 | `ui/apiSpec.js` | **The description of every API call** (plain data) |
