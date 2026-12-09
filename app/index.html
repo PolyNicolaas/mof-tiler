@@ -86,6 +86,7 @@
         <button class="step tiles-only" data-step="scene" title="Open a tiling made by the engine"><svg class="ic" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z M15 3v4h4 M9 14l3-3 3 3 M12 11v7"/></svg><span class="cap">Open</span></button>
         <button class="step tiles-only" data-step="types" title="Each kind of tile: its colour, hide it, how far out it is drawn"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z M12 12l8-4.5M12 12L4 7.5M12 12v9"/></svg><span class="cap">Kinds</span></button>
         <button class="step tiles-only" data-step="cluster" title="Which tiles to show around the centre"><svg class="ic" viewBox="0 0 24 24"><path d="M14 12a2 2 0 1 1-4 0a2 2 0 1 1 4 0 M18 12a6 6 0 1 1-12 0a6 6 0 1 1 12 0 M21.5 12a9.5 9.5 0 1 1-19 0a9.5 9.5 0 1 1 19 0"/></svg><span class="cap">Cluster</span></button>
+        <button class="step tiles-only" data-step="apertures" title="The windows between cages: sizes, and how they are drawn"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18z M12 3l3 7 M21 12l-7 3 M12 21l-3-7 M3 12l7-3 M10 9l5 1-1 5-5-1z"/></svg><span class="cap">Apertures</span></button>
         <button class="step tiles-only" data-step="style" title="Material and outlines"><svg class="ic" viewBox="0 0 24 24"><path d="M15.5 3.5l5 5L9 20H4v-5z M13 6l5 5"/></svg><span class="cap">Style</span></button>
         <span class="step-sep tiles-only"></span>
         <!-- crystal -->
@@ -234,21 +235,29 @@
           <div class="hint">One tile with the atoms that build it: click it, then <b>With their atoms</b> in the tools below.</div>
           <div class="hint" id="atomsHint">Open the CIF this tiling was made from (Atoms mode) to show its atoms here.</div>
         </section>
-        <section class="card"><h3>Apertures</h3>
-          <label class="check"><input id="apShow" type="checkbox" disabled> Show the windows between cages</label>
+      </div>
+
+      <div class="page" data-page="apertures">
+        <section class="card"><h3>Windows between cages</h3>
+          <label class="check"><input id="apShow" type="checkbox" disabled> Show the windows</label>
+          <div class="hint" id="apHint">Needs the tiling found from the open structure (Tiles → Find the natural tiling).</div>
+          <div id="apKinds" style="display:grid;gap:4px"></div>
+          <div class="hint">Each face two cages share is a window. Ø: the largest sphere that passes (pore-limiting diameter); then the widest × narrowest free spans (1 Å probe) and the free area. Untick a kind to hide it. Rigid framework, van der Waals surfaces.</div>
+        </section>
+        <section class="card"><h3>Drawn as</h3>
           <div class="seg" role="radiogroup" title="How each window is drawn">
             <input type="radio" name="apStyle" id="apChannel" value="channel" checked><label for="apChannel">Channels</label>
             <input type="radio" name="apStyle" id="apOpening" value="opening"><label for="apOpening">Openings</label>
           </div>
-          <div class="hint">Channels join the faces of the two tiles across the gap between them, narrowing smoothly to the window's free opening (to the atoms' van der Waals surfaces) and widening again. Openings: only the free opening, flat in the shared face.</div>
-          <label class="field" title="How wide each channel meets its tile: 0, as narrow as the window; 1, the whole face"><span>Channel mouth</span><input id="apMouth" type="range" min="0" max="1" step="0.05" value="0.6"></label>
-          <label class="check"><input id="apNecks" type="checkbox"> Necks: join each cage's pore through its windows</label>
-          <label class="field"><span>Neck colour</span><span class="row"><select id="apNeckColor"><option value="window">as its window</option><option value="pore">as its pore</option><option value="one">one colour</option></select><input id="apNeckOne" type="color" value="#8899aa" style="width:28px"></span></label>
-          <label class="check"><input id="apOuter" type="checkbox"> Also the outer windows of a cluster (to cages not drawn)</label>
+          <div class="hint" id="apStyleHint"></div>
+          <label class="field ch-only" title="How wide each channel meets its tile: 0, as narrow as the window; 1, the whole face"><span>Channel mouth</span><input id="apMouth" type="range" min="0" max="1" step="0.05" value="0.6"></label>
           <label class="field"><span>Opacity</span><input id="apOp" type="range" min="0.1" max="1" step="0.05" value="0.85"></label>
-          <div class="hint" id="apHint">Needs the tiling found from the open structure (Tiles → Find the natural tiling).</div>
-          <div id="apKinds" style="display:grid;gap:4px"></div>
-          <div class="hint">Channels need gaps between the tiles: Tile scale below 1 (Style; smaller tiles, longer channels). Openings and necks are seen best through see-through tiles (opacity 0.3). Diameters are free diameters to van der Waals surfaces, rigid framework.</div>
+          <label class="check"><input id="apOuter" type="checkbox"> Also the outer windows of a cluster (to cages not drawn)</label>
+        </section>
+        <section class="card"><h3>Necks to the pores</h3>
+          <label class="check"><input id="apNecks" type="checkbox"> Join each cage's pore to its windows</label>
+          <label class="field"><span>Neck colour</span><span class="row"><select id="apNeckColor"><option value="window">as its window</option><option value="pore">as its pore</option><option value="one">one colour</option></select><input id="apNeckOne" type="color" value="#8899aa" style="width:28px"></span></label>
+          <div class="hint">Pores and windows read as one void network. Best with one cage (The centre tile alone, in Cluster) and see-through tiles (Style, opacity about 0.12).</div>
         </section>
       </div>
 

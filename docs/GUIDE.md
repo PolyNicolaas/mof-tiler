@@ -75,7 +75,7 @@ A worked example: the framework of UiO-66 with its pores, for a one-column journ
    ![The clean-up: seven edits listed, and Ready to tile](img/ui-cleanup.png)
 
 3. **Pores → Show the pores** draws the largest empty sphere in each cavity and lists the
-   sizes (see [8. Pores](#8-pores-structure--pores)); window sizes: Tiles → Cluster → Apertures, after finding the tiling. **Opacity** (0.2 by default) sets how
+   sizes (see [8. Pores](#8-pores-structure--pores)); window sizes: Tiles → Apertures, after finding the tiling. **Opacity** (0.2 by default) sets how
    much of the framework shows through.
 
    ![Pores shown: 8.5 Å and 6.7 Å in UiO-66](img/ui-pores.png)
@@ -228,7 +228,7 @@ size. The value depends on the radii used (Bondi here), so other programs differ
 tenths of an ångström. Once a tiling is found, `pores()` also says which cage each pore sits in.
 Each kind has a colour and a tick box in the list: change the colour, or untick to hide it.
 
-**Apertures (Tiles → Cluster → Apertures).** With a tiling found from the open CIF, every face
+**Apertures (Tiles → Apertures).** With a tiling found from the open CIF, every face
 two cages share is a window. Its free opening is the region of the face, inside its ring, clear
 of the atoms' van der Waals surfaces. **Show the windows between cages** draws them in one of
 two ways. **Channels** (the default) join the two cages across the gap between them: from a

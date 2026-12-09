@@ -100,8 +100,8 @@ export function apertureAvailability() {
   $('apShow').disabled = !ok;
   if (!ok && $('apShow').checked) $('apShow').checked = false;
   v.apertures = apertureOpts();
-  $('apHint').textContent = ok ? 'Windows between neighbouring cages, drawn as their free opening in each shared face out to the atoms\' van der Waals surfaces. Ø: the largest sphere that passes (pore-limiting diameter); then the widest and narrowest free spans (1 Å probe) and the free area. Untick a kind to hide it.'
-    : 'Needs the tiling found from the open structure (Tiles → Find the natural tiling).';
+  $('apHint').textContent = ok ? '' : 'Needs the tiling found from the open structure (Tiles → Find the natural tiling).';
+  $('apHint').hidden = ok;
   listKinds();
 }
 async function update() {
@@ -119,6 +119,14 @@ async function update() {
 S.onPoresChanged = () => { v.apertures = apertureOpts(); };
 // channels run across the gaps between the tiles: at nearly full size there is hardly a gap,
 // so turning them on (in the app) makes the tiles a little smaller
+// the words under Channels / Openings, and the controls only channels have
+function styleUI() {
+  const ch = apStyle() === 'channel';
+  $('apStyleHint').textContent = ch
+    ? 'Channels join the two cages across the gap between them, narrowing smoothly to the window\'s free opening and widening again. They need gaps between the tiles (Style → Tile scale below 1; smaller tiles, longer channels).'
+    : 'Openings: the free opening alone, flat in the shared face. Seen best through see-through tiles (Style → Opacity about 0.3).';
+  document.querySelectorAll('.ch-only').forEach(e => (e.hidden = !ch));
+}
 function roomForChannels() {
   if (!$('apShow').checked || apStyle() !== 'channel' || v.opts.shrink <= 0.8) return;
   v.opts.shrink = 0.75; $('shrink').value = 0.75; $('shrink').dispatchEvent(new Event('input'));
@@ -128,7 +136,8 @@ $('apShow').onchange = () => { roomForChannels(); update(); };
 $('apNecks').onchange = () => update();
 $('apOp').oninput = () => redraw();
 $('apMouth').oninput = () => redraw();
-document.querySelectorAll('input[name=apStyle]').forEach(r => (r.onchange = () => { roomForChannels(); redraw(); }));
+document.querySelectorAll('input[name=apStyle]').forEach(r => (r.onchange = () => { styleUI(); roomForChannels(); redraw(); }));
+styleUI();
 $('apOuter').onchange = () => redraw();
 $('apNeckColor').onchange = () => redraw();
 $('apNeckOne').oninput = () => { $('apNeckColor').value = 'one'; redraw(); };
@@ -142,7 +151,7 @@ export const apiApertures = async (o = {}) => {
   if (o.show != null) $('apShow').checked = !!o.show;
   if (o.necks != null) $('apNecks').checked = !!o.necks;
   if (o.mouth != null) $('apMouth').value = o.mouth;
-  if (o.style) document.querySelector(`input[name=apStyle][value=${o.style}]`).checked = true;
+  if (o.style) { document.querySelector(`input[name=apStyle][value=${o.style}]`).checked = true; styleUI(); }
   if (o.outer != null) $('apOuter').checked = !!o.outer;
   if (o.neckColor) { if (o.neckColor.startsWith('#')) { $('apNeckColor').value = 'one'; $('apNeckOne').value = o.neckColor; } else $('apNeckColor').value = o.neckColor; }
   if (o.opacity != null) $('apOp').value = o.opacity;
