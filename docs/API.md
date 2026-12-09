@@ -20,7 +20,7 @@ last item to write a returned file. See [AGENTS.md](../AGENTS.md) for the workfl
 
 **Prepare:** [`cleanup`](#cleanup) · [`tile`](#tile) · [`pores`](#pores) · [`apertures`](#apertures)
 
-**Show:** [`mode`](#mode) · [`view`](#view) · [`atoms`](#atoms) · [`tiles`](#tiles) · [`net`](#net) · [`crystal`](#crystal) · [`surface`](#surface) · [`section`](#section) · [`cagesCrystal`](#cagescrystal)
+**Show:** [`mode`](#mode) · [`view`](#view) · [`atoms`](#atoms) · [`tiles`](#tiles) · [`net`](#net) · [`crystal`](#crystal) · [`shapes`](#shapes) · [`surface`](#surface) · [`section`](#section) · [`cagesCrystal`](#cagescrystal)
 
 **Style:** [`look`](#look) · [`labels`](#labels) · [`see`](#see)
 
@@ -358,6 +358,26 @@ The predicted crystal shape (opens Crystal mode), from the open structure's atom
 *Returns:* {source, from, families: [{label, hkl, d, rate, surfacePercent}]}
 
 *Step:* `["crystal",{"model":"bfdh","rates":{"{100}":0.5}}]`
+
+### shapes
+
+```
+shapes({options})        // async
+```
+
+Every kind of crystal shape the face rates can give: varies the rates of the most important families (each ×0.1 to ×10, others as set), computes each Wulff shape and sorts them by which families show (at least 5% of the surface). share: the fraction of the rates tried that give the kind; habit: rod, plate or block; elongation: longest over shortest main axis (median); rates: a set of rates that gives it. Kinds met in under 0.5% of the tries are left out. The app also draws a map of two families' rates.
+
+*Needs:* structure or tiling open.
+
+| Option | Type | Values | Default | Meaning |
+|---|---|---|---|---|
+| `families` | integer | 2–8 | 5 | how many face families to vary (the most important by the model) |
+| `samples` | integer | 50–50000 | 2000 | how many sets of rates to try |
+| `use` | integer |  |  | then use the rates of this kind (0 = the most common) for the crystal shown |
+
+*Returns:* {varied, samples, kinds: [{families, share, habit, elongation, rates}]}
+
+*Step:* `["shapes",{"families":4,"samples":1000,"use":0}]`
 
 ### surface
 

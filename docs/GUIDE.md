@@ -185,7 +185,13 @@ Any view can be recorded turning about its own vertical axis, through the centre
 You set the length and size (720p up to 4K, or square). The labels turn with the view. The
 file is an MP4 of exactly the set length, ready for PowerPoint or Keynote. **Preview** plays
 it in the window first. For a cut-away cluster, untick **Tiles → Cluster → Cut away the front
-half**, or you will see its open side as it turns. Growth videos are separate (**Crystal →
+half**, or you will see its open side as it turns. **Crystal → Shapes** finds every kind of shape the face rates can give: **Find the shapes** tries
+thousands of rates for the most important face families (each ×0.1 to ×10) and sorts the
+crystals by which faces show. The kinds are listed with a picture, how common each is among the
+rates tried, and whether it is a rod, a plate or a block; click one to use its rates. The
+**map** puts two families' rates across and up, coloured by kind (or by how elongated the
+crystal is), with the present rates as a dot: click anywhere on it to use those rates.
+Growth videos are separate (**Crystal →
 Grow**): there each face family can also change its rate from the start of the growth to the
 end, gradually or at a chosen size (**Rates during growth**). By default the video runs by
 **unit cell count**: set how many cells the crystal ends with, and see each cell as a block

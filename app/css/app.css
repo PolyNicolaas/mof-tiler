@@ -299,3 +299,19 @@ output.val { margin-left: 6px; color: var(--muted); font: 500 calc(11px * var(--
 .shelf-tab { position: absolute; right: var(--edge); top: var(--edge); z-index: 20; }
 body.shelf-on .chip { right: 172px; }
 .tbsize:has(input:disabled), #selColor:disabled { opacity: .4; }
+/* Crystal → Shapes: the map and the kinds of shape */
+.shmapbox { position: relative; padding: 0 0 32px 18px; }
+#shMap { width: 100%; aspect-ratio: 1; display: block; border: 1px solid var(--rule); border-radius: 4px; cursor: crosshair; }
+.shxlab { position: absolute; bottom: 0; padding-left: 18px; left: 50%; transform: translateX(-50%); font-size: calc(11px * var(--text)); color: var(--muted); }
+.shylab { position: absolute; left: 0; top: 50%; transform: translate(-50%, -50%) rotate(-90deg); transform-origin: center; font-size: calc(11px * var(--text)); color: var(--muted); white-space: nowrap; margin-left: 8px; }
+.shtick { position: absolute; bottom: 16px; font-size: calc(10px * var(--text)); color: var(--muted); }
+.shtick.t0 { left: 18px; } .shtick.t1 { left: calc(50% + 9px); transform: translateX(-50%); } .shtick.t2 { right: 0; }
+.shkinds { display: grid; gap: 6px; }
+.shkind { border-left-width: 6px !important; display: grid; grid-template-columns: 76px 1fr; gap: 8px; align-items: center; text-align: left; padding: 4px; border: 1px solid var(--rule); border-radius: calc(8px * var(--corner)); background: var(--surface); cursor: pointer; font: inherit; color: var(--ink); }
+.shkind:hover { border-color: var(--accent); }
+.shkind.on { border-color: #ffb000; box-shadow: 0 0 0 2px #ffb00055; }
+.shkind img, .shkind .noimg { width: 76px; height: 76px; }
+.shtxt { display: grid; gap: 2px; }
+.shlab { font: 500 calc(12px * var(--text))/1.3 var(--font-mono); display: flex; gap: 6px; align-items: center; }
+.shlab i { width: 10px; height: 10px; border-radius: 2px; flex: none; display: inline-block; }
+.shkind .hint { font-size: calc(11px * var(--text)); }

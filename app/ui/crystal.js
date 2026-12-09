@@ -120,6 +120,7 @@ export function drawCrystal(resetCamera = false) {
   const main = S.cry.order.filter(i => S.cry.shape.areaByFamily[i] / tot > 0.01).slice(0, 4)
     .map(i => `${S.cry.families[i].label} ${(100 * S.cry.shape.areaByFamily[i] / tot).toFixed(0)}%`);
   $('chip').textContent = `${S.cry.name} · ${main.join(' · ')}`;
+  document.dispatchEvent(new Event('mof:crystal'));
 }
 // a face family picked (in the view or by its name): it stands out, and its row is marked
 function pickFamily(i) {

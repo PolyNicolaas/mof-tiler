@@ -55,6 +55,7 @@ TOUR = [
     ["cagesCrystal", {"across": 4, "cut": True}],
     ["openCIF", CIF, "ENGINE"],
     ["crystal", {"model": "bfdh"}],
+    ["shapes", {"families": 3, "samples": 200, "use": 0}],
     ["crystal", {"hidden": ["{001}"]}], ["crystal", {"hidden": []}],
     ["surface", "{001}", {"view": "tilt", "cutColor": "#00aa88"}],
     ["mode", "crystal"],

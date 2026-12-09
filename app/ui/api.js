@@ -11,6 +11,7 @@ import { setMode } from './modes.js';
 import { apiProject } from './project.js';
 import { computeTiling, drawNets, showScene, syncTiling } from './tiles.js';
 import { apiSection, apiSee, apiVideo } from './viewTools.js';
+import { apiShapes } from './shapes.js';
 import { API_BY_NAME, API_SPEC, checkCall, helpText } from './apiSpec.js';
 
 // ------------------------------------------------------------ one API for agents and scripts
@@ -123,6 +124,11 @@ window.mofTilerAPI = {
     if (o.bondColor !== undefined) { $('bondOne').checked = !!o.bondColor; if (o.bondColor) $('bondColor').value = o.bondColor; }
     if (S.mode === 'tiles' && v.data) { v.atomOpts = { ...(v.atomOpts || {}), ...atomOpts() }; v.build(false); } else draw('keep');
     await idle(); return this.state();
+  },
+  // every kind of crystal shape the face rates can give (Crystal → Shapes)
+  async shapes(o = {}) {
+    if (S.mode !== 'crystal') await this.mode('crystal');
+    const r = await apiShapes(o); await idle(); return r;
   },
   async crystal(o = {}) {
     if (S.mode !== 'crystal') await this.mode('crystal');

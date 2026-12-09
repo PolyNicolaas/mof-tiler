@@ -20,7 +20,7 @@ SKIP_BUTTONS = {"grRec", "vdRec", "grPlay", "vdPlay", "grStop", "vdStop", "selDe
 MODES = {"atoms": ["open", "clean", "size", "atoms", "pores", "colors", "export"],
          "net": ["nscene", "ndraw", "ncompare"],
          "tiles": ["scene", "types", "cluster", "apertures", "style"],
-         "crystal": ["faces", "surface", "grow", "cstyle"]}
+         "crystal": ["faces", "shapes", "surface", "grow", "cstyle"]}
 
 CONTROLS = """(page) => {
   const root = document.querySelector(`.page[data-page="${page}"]`);
