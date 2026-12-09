@@ -3,7 +3,7 @@
 // as rods from each cage's pore through its windows.
 import { findApertures } from '../apertures.js';
 import { APERTURE_COLORS } from '../look.js';
-import { $, S, idle, nextFrame, v, withBusy } from './core.js';
+import { $, S, idle, nextFrame, toast, v, withBusy } from './core.js';
 import { currentPores, ensurePores, poreColors } from './atoms.js';
 import { framesMatch } from './tiles.js';
 import { setMode } from './modes.js';
@@ -117,11 +117,18 @@ async function update() {
 }
 // the necks draw the pores: follow changes to their colours and visibility
 S.onPoresChanged = () => { v.apertures = apertureOpts(); };
-$('apShow').onchange = () => update();
+// channels run across the gaps between the tiles: at nearly full size there is hardly a gap,
+// so turning them on (in the app) makes the tiles a little smaller
+function roomForChannels() {
+  if (!$('apShow').checked || apStyle() !== 'channel' || v.opts.shrink <= 0.8) return;
+  v.opts.shrink = 0.75; $('shrink').value = 0.75; $('shrink').dispatchEvent(new Event('input'));
+  toast('Tiles made smaller (scale 0.75) so the channels between them show: Style → Tile scale', 5000);
+}
+$('apShow').onchange = () => { roomForChannels(); update(); };
 $('apNecks').onchange = () => update();
 $('apOp').oninput = () => redraw();
 $('apMouth').oninput = () => redraw();
-document.querySelectorAll('input[name=apStyle]').forEach(r => (r.onchange = () => redraw()));
+document.querySelectorAll('input[name=apStyle]').forEach(r => (r.onchange = () => { roomForChannels(); redraw(); }));
 $('apOuter').onchange = () => redraw();
 $('apNeckColor').onchange = () => redraw();
 $('apNeckOne').oninput = () => { $('apNeckColor').value = 'one'; redraw(); };

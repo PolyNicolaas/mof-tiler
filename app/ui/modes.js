@@ -9,7 +9,7 @@ const TITLES = {
   open: ['Open', 'a CIF'], clean: ['Clean up', 'you decide every change'], size: ['Size', 'unit cells'],
   atoms: ['Atoms', 'how they are drawn'], colors: ['Colours', 'by element'], export: ['Save CIF', 'the cleaned structure'],
   faces: ['Faces', 'growth rates'], pores: ['Pores', 'largest empty spheres'], cstyle: ['Style', 'crystal'], grow: ['Grow', 'a video'], look: ['Look', 'colours, sheen, light'], surface: ['Surface', 'chemistry of a face'],
-  scene: ['Tiling', 'from the engine'], types: ['Tiles', 'kinds of tile'], cluster: ['Cluster', 'what is shown'],
+  scene: ['Tiling', 'from the engine'], types: ['Kinds', 'colour, hide, how far out'], cluster: ['Cluster', 'what is shown'],
   style: ['Style', 'tiles, outlines and the style file'],
   nscene: ['Open', 'a scene made from a CIF'], ndraw: ['Net', 'how it is drawn'], ncompare: ['Compare', 'structure and reference'],
 };
@@ -82,6 +82,7 @@ function coverView() {
   if (!view || !v) return;
   const right = p.hidden ? 0 : p.getBoundingClientRect().right - view.getBoundingClientRect().left;
   v.setCovered(Math.max(0, right));
+  document.body.style.setProperty('--covered', `${Math.max(0, right)}px`);
 }
 window.addEventListener('resize', () => requestAnimationFrame(coverView));
 document.querySelectorAll('.mode').forEach(b => (b.onclick = () => setMode(b.dataset.mode)));

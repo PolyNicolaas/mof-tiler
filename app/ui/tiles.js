@@ -2,7 +2,7 @@
 import { LOOK, NET_TYPE_COLORS, setLook } from '../look.js';
 import { atomOpts } from './atoms.js';
 import { apertureAvailability } from './apertures.js';
-import { $, S, busy, done, download, progress, toast, v, withBusy } from './core.js';
+import { $, S, busy, done, download, progress, sym, toast, v, withBusy } from './core.js';
 import { syncLookUI } from './lookPanel.js';
 import { openPanel, updateEmpty } from './modes.js';
 import { applySection } from './viewTools.js';
@@ -45,7 +45,7 @@ export function syncTiling() {
 export function showTilingChip() {
   if (!v.data) return;
   $('chip').hidden = false; $('chip').classList.remove('warn');
-  $('chip').textContent = `${v.data.name} · ${v.data.signature}`;
+  $('chip').textContent = `${v.data.name} · ${sym(v.data.signature)}`;
 }
 export function showScene(data, stay = false) {
   if (!stay && S.mode !== 'tiles') {
@@ -66,7 +66,7 @@ export function showScene(data, stay = false) {
   data.types.forEach((ty, i) => {
     const row = document.createElement('label'); row.className = 'type';
     row.innerHTML = `<input type="checkbox" checked><input type="color" value="${v.opts.colors[i]}">` +
-      `<span><span class="mono">${ty.symbol}</span> <span class="hint">×${ty.count}</span></span>` +
+      `<span><span class="mono">${sym(ty.symbol)}</span> <span class="hint">×${ty.count}</span></span>` +
       `<input type="number" class="tshell" min="0" max="12" placeholder="all" title="With shells: draw this type only up to this shell (blank: all)">`;
     const [cb, col, ts] = row.querySelectorAll('input');
     ts.value = i in (v.opts.typeShells || {}) ? v.opts.typeShells[i] : '';
@@ -78,7 +78,7 @@ export function showScene(data, stay = false) {
     cb.onchange = () => v.set({ hidden: cb.checked ? v.opts.hidden.filter(x => x !== i) : [...v.opts.hidden, i] });
     col.oninput = () => { const c = [...v.opts.colors]; c[i] = col.value; v.set({ colors: c }); };
     $('types').appendChild(row);
-    $('centerType').add(new Option(`${i + 1}: ${ty.symbol}`, i));
+    $('centerType').add(new Option(`${i + 1}: ${sym(ty.symbol)}`, i));
   });
   $('info').textContent = `${data.name}${data.group ? '  (' + data.group + ')' : ''}\nsignature: ${data.signature}\n\n${(data.log || []).join('\n')}`;
   if (S.mode === 'tiles') showTilingChip(); syncTiling(); atomsAvailability();
@@ -202,7 +202,7 @@ export function tileRefresh() {
   $('tShowAll').disabled = !nh; $('tShowAll').textContent = nh ? `Show all (${nh} hidden)` : 'Show all';
   $('tUndo').disabled = !hideHistory.length;
   if (any) {
-    const kinds = [...new Set([...S.tsel].map(k => v.data.types[v.data.tiles[+k.split('@')[0]].type].symbol))];
+    const kinds = [...new Set([...S.tsel].map(k => sym(v.data.types[v.data.tiles[+k.split('@')[0]].type].symbol)))];
     $('tselinfo').textContent = `${S.tsel.size} selected: ${kinds.join(', ')}`;
   } else $('tselinfo').textContent = 'Click a tile to select it; shift-click to add.';
 }
@@ -243,9 +243,20 @@ export function tilesWithAtoms(keys) {
     if (!v.lock) v.fitTight();
   });
 }
+let opacityBefore = 1;
 $('tAtoms').onclick = () => {
-  if (!S.tsel.size && v.opts.showAtoms) return withBusy('Hiding the atoms', () => { v.set({ showAtoms: false, atomTiles: 'all', tileOpacity: 1 }); syncTiling(); tileRefresh(); });
-  tilesWithAtoms([...S.tsel]);
+  if (!S.tsel.size && v.opts.showAtoms) return withBusy('Hiding the atoms', () => { v.set({ showAtoms: false, atomTiles: 'all', tileOpacity: opacityBefore }); syncTiling(); tileRefresh(); });
+  // a whole kind selected (say from the shelf): the atoms of many tiles are a tangle, so take
+  // the tile of each kind nearest the middle
+  let keys = [...S.tsel];
+  if (keys.length > 3) {
+    const byKind = new Map();
+    for (const t of v.shownTiles.filter(t => S.tsel.has(t.key)).sort((a, b) => a.dist - b.dist)) if (!byKind.has(t.tile.type)) byKind.set(t.tile.type, t.key);
+    keys = [...byKind.values()];
+    toast(`One tile of each selected kind, with its atoms (${keys.length} of the ${S.tsel.size} selected); select tiles in the view to choose others`, 5000);
+  }
+  opacityBefore = v.opts.tileOpacity;
+  tilesWithAtoms(keys);
 };
 const tileUndo = () => {
   if (!hideHistory.length) return;

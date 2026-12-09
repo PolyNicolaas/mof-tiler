@@ -81,7 +81,7 @@ export function shelfRefresh({ pictures = false } = {}) {
   const miss = v.opts.pack ? (v.packMissing || []) : [];
   $('packInfo').innerHTML = v.opts.pack
     ? `${(v.shownTiles || []).length} tiles: one of each kind${(v.shownTiles || []).length > d.types.length - v.opts.hidden.length ? ', with the ones that join them' : ''}, face to face.` +
-      (miss.length ? ` <span style="color:var(--warn)">Not reached: ${miss.map(i => d.types[i].symbol).join(', ')}.</span>` : '')
+      (miss.length ? ` <span style="color:var(--warn)">Not reached: ${miss.map(i => symbolHTML(d.types[i].symbol)).join(', ')}.</span>` : '')
     : 'One tile of every kind, joined face to face, to see how they pack.';
 }
 const selectedKinds = () => new Set([...S.tsel].map(k => v.data.tiles[+k.split('@')[0]]?.type));

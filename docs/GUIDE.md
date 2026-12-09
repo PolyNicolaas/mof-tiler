@@ -41,11 +41,12 @@ down the left, the view, and the direction buttons and Export along the bottom](
   atoms selected, **Size** and the colour box set the size and colour of their element
   everywhere (Structure, atoms inside tiles, crystal surfaces); **Colours** has the same for
   each element.
-- **The tile shelf** (Tiles, on the right): a picture of each kind of tile, with its symbol,
+- **The tile shelf** (Tiles, on the right, headed Kinds): a picture of each kind of tile, with its symbol,
   how many there are per cell and how many are shown. Click one to select every shown tile of
   that kind (shift-click adds a kind); the tools below then hide them, show only them, or show
-  them **with their atoms**. **One of each, packed** shows one tile of every kind joined face
-  to face, to see how they pack. **×** closes the shelf; **Tiles ‹** brings it back.
+  them **with their atoms** (with a whole kind selected, one tile of each kind, the one nearest
+  the middle). **One of each, packed** shows one tile of every kind joined face
+  to face, to see how they pack. **×** closes the shelf; **Kinds ‹** brings it back.
 
 ## 1. From a CIF to a picture
 
@@ -60,8 +61,10 @@ A worked example: the framework of UiO-66 with its pores, for a one-column journ
    half-occupied sites (hydroxyls, water) with the atom they are bonded to. A charged
    framework needs a look: its counter-ions may belong to the structure.
 
-   **Show** on any item moves in on where its atoms are (atoms in front are cut away while you
-   look; **Fit** shows everything again); **‹ ›** step through each place. For **atoms too
+   **Show** on any item moves in on where its atoms are (atoms in front are cut away, and atoms
+   that are not drawn, such as hydrogens, are drawn while you look); **‹ ›** step through each
+   place. The view goes back when the item is resolved, or press **Fit**. **Keep these** on a
+   group disordered about a symmetry element (a negative CIF group) keeps one orientation. For **atoms too
    close together**, the card works out beforehand what removing each side would do to the
    framework: *keeps the framework whole* (one of two alternative positions: remove it), or
    *cuts the framework* (links of the net would be broken and the tiling would change). When
@@ -233,7 +236,8 @@ mouth on each cage's face, each channel narrows smoothly to the window's free op
 outline smoothed a little) and widens again into the next cage, so the cages read as one
 connected network. **Channel mouth** sets how wide they meet the faces (0: as narrow as the
 window; 1: the whole face); the channels need gaps between the tiles (**Style → Tile scale**
-below 1; smaller tiles give longer channels). A cage shown alone gets a short channel on every
+below 1; smaller tiles give longer channels: turning the windows on makes the tiles 0.75 if
+they are larger). A cage shown alone gets a short channel on every
 window. **Openings** draws only the free opening, flat in the shared face. The list (and legend) gives for
 each kind of window, e.g. ZIF-8's 6-ring: Ø 3.3 Å, the largest sphere that passes (the
 pore-limiting diameter); 4.0 × 3.9 Å, the widest and narrowest spans of the opening a 1 Å

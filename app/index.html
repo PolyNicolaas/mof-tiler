@@ -49,7 +49,7 @@
     </div>
     <div class="chip" id="chip" hidden></div>
     <aside class="shelf tiles-only" id="shelf" hidden aria-label="The kinds of tile">
-      <div class="shelf-head"><b>Tiles</b><span class="hint">click: select them all</span>
+      <div class="shelf-head"><b>Kinds</b><span class="hint">click: select them all</span>
         <button class="panel-x" id="shelfX" aria-label="Close the tile shelf" title="Close (the Tiles tab brings it back)"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
       <div class="shelf-list" id="shelfList"></div>
       <div class="shelf-foot">
@@ -57,7 +57,7 @@
         <div class="hint" id="packInfo"></div>
       </div>
     </aside>
-    <button class="btn mini shelf-tab tiles-only" id="shelfTab" hidden title="Show the kinds of tile">Tiles ‹</button>
+    <button class="btn mini shelf-tab tiles-only" id="shelfTab" hidden title="Show the kinds of tile">Kinds ‹</button>
     <div class="splitlabel l" id="labL" hidden>From the structure</div>
     <div class="splitlabel r" id="labR" hidden>Reference</div>
     <div class="splitline" id="splitLine" hidden></div>
@@ -84,7 +84,7 @@
         <span class="step-sep net-only"></span>
         <!-- tiles -->
         <button class="step tiles-only" data-step="scene" title="Open a tiling made by the engine"><svg class="ic" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z M15 3v4h4 M9 14l3-3 3 3 M12 11v7"/></svg><span class="cap">Open</span></button>
-        <button class="step tiles-only" data-step="types" title="The kinds of tile: colour and visibility"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z M12 12l8-4.5M12 12L4 7.5M12 12v9"/></svg><span class="cap">Tiles</span></button>
+        <button class="step tiles-only" data-step="types" title="Each kind of tile: its colour, hide it, how far out it is drawn"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z M12 12l8-4.5M12 12L4 7.5M12 12v9"/></svg><span class="cap">Kinds</span></button>
         <button class="step tiles-only" data-step="cluster" title="Which tiles to show around the centre"><svg class="ic" viewBox="0 0 24 24"><path d="M14 12a2 2 0 1 1-4 0a2 2 0 1 1 4 0 M18 12a6 6 0 1 1-12 0a6 6 0 1 1 12 0 M21.5 12a9.5 9.5 0 1 1-19 0a9.5 9.5 0 1 1 19 0"/></svg><span class="cap">Cluster</span></button>
         <button class="step tiles-only" data-step="style" title="Material and outlines"><svg class="ic" viewBox="0 0 24 24"><path d="M15.5 3.5l5 5L9 20H4v-5z M13 6l5 5"/></svg><span class="cap">Style</span></button>
         <span class="step-sep tiles-only"></span>
@@ -212,8 +212,8 @@
       </div>
 
       <div class="page" data-page="types">
-        <section class="card"><h3>Tile types <span class="hint" style="font-family:inherit">up to shell</span></h3><div id="types" style="display:grid;gap:6px"></div>
-          <div class="hint">Untick a type to hide it; the colour box sets its colour. Up to shell (with Shells of neighbours in Cluster): draw that type only out to that shell; blank draws it in every shell.</div></section>
+        <section class="card"><h3>Kinds of tile <span class="hint" style="font-family:inherit">up to shell</span></h3><div id="types" style="display:grid;gap:6px"></div>
+          <div class="hint">Untick a kind to hide it; the colour box sets its colour. The shelf on the right shows each kind; click one there to select those tiles. Up to shell (with Shells of neighbours in Cluster): draw that type only out to that shell; blank draws it in every shell.</div></section>
       </div>
 
       <div class="page" data-page="cluster">

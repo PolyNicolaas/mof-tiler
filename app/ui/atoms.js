@@ -95,12 +95,26 @@ const issueKey = iss => `${iss.kind}:${iss.group ?? ''}:${iss.assembly ?? ''}:${
 let spotAt = { key: null, k: 0, n: 0, spots: null };
 function showIssue(iss, k = 0) {
   const key = issueKey(iss);
-  if (spotAt.key !== key) spotAt = { key, k: 0, spots: issueSpots(iss) };
+  if (spotAt.key !== key) spotAt = { key, k: 0, spots: issueSpots(iss), shownH: spotAt.shownH, shownEls: spotAt.shownEls || [] };
   const n = spotAt.spots.length; if (!n) return;
   spotAt.k = (k + n) % n; spotAt.n = n;
+  // atoms that are not drawn (hydrogens, hidden elements) are drawn while you look at them
+  const els = new Set(iss.atoms.map(i => S.st.atoms[i].el)), shown = [];
+  if (els.has('H') && !$('showH').checked) { $('showH').checked = $('vShowH').checked = true; spotAt.shownH = true; shown.push('hydrogens'); }
+  for (const el of els) if (S.hiddenElements.has(el)) { S.hiddenElements.delete(el); spotAt.shownEls.push(el); shown.push(el); }
   S.sel = new Set(iss.atoms); draw(false);
   v.focusOn(spotPoints(spotAt.spots[spotAt.k]), iss.kind === 'clash' ? 5 : 4);
-  toast(`${spotAt.k + 1} of ${n}: atoms in front are cut away while you look here; Fit shows everything again`, 3500);
+  toast(`${spotAt.k + 1} of ${n}` + (shown.length ? `: ${shown.join(', ')} drawn while you look (they were hidden)` : '') +
+    '. Atoms in front are cut away; the view goes back when the item is resolved, or press Fit.', 4000);
+}
+// the item looked at is resolved (or the structure changed): back to the whole view, and hide
+// again what Show drew
+function endShow() {
+  const was = spotAt; spotAt = { key: null, k: 0, n: 0, spots: null };
+  if (was.shownH) { $('showH').checked = $('vShowH').checked = false; }
+  for (const el of was.shownEls || []) S.hiddenElements.add(el);
+  if (was.shownH || (was.shownEls || []).length) v.showStructure(S.st, atomOpts(), S.sel, false);
+  v.fitTight();
 }
 function impactText(ch) {
   const im = ch.impact;
@@ -125,11 +139,25 @@ function issueCard(iss) {
   const short = labelList(iss.labels || [], 4);
   let title = '', desc = '', actions = [];
   if (iss.kind === 'disorder') {
-    title = `Disorder group ${iss.group}` + (iss.assembly !== '(no assembly)' ? ` · assembly ${iss.assembly}` : '');
-    desc = `${iss.atoms.length} atoms, occupancy ${iss.occ}: ${labelList(iss.labels)}`;
+    // in plain words: what the atoms are, that they are one of several positions, and where the
+    // CIF's own group and assembly names come in
+    const allH = iss.atoms.every(i => S.st.atoms[i].el === 'H'), what = allH ? 'hydrogens' : 'atoms';
+    title = `Disordered ${what}: one of the alternative positions` +
+      ` <span class="hint" style="font-weight:400">CIF group ${iss.group}${iss.assembly !== '(no assembly)' ? `, assembly ${iss.assembly}` : ''}</span>`;
+    desc = `${iss.atoms.length} ${what} with occupancy ${iss.occ}: ${labelList(iss.labels)}. ` +
+      (+iss.group < 0 ? 'A negative group sits on a symmetry element: the copies symmetry makes of it are the other positions. '
+        : 'The other positions are the other groups of this assembly. ') +
+      '<b>Keep these</b> keeps this position, at full occupancy; <b>Remove these</b> removes it.' +
+      (allH && !$('showH').checked ? ' <span class="hint">Hydrogens are not drawn now; Show draws them while you look.</span>' : '');
     actions = [btn('Show', show), nav.box,
-      btn('Keep these', () => { S.st.acceptAtoms(iss.atoms, 'disorder', `kept group ${iss.group} (${short})`); S.sel.clear(); draw(false); }),
-      btn('Remove these', () => { S.st.removeAtoms(iss.atoms, 'disorder', `removed group ${iss.group} (${short})`); S.sel.clear(); draw(false); }, 'warnbtn')];
+      btn('Keep these', () => {
+        // a group on a symmetry element holds every orientation at once: keep one of them
+        const extra = (+iss.group < 0 ? S.st.secondOrientation(iss.atoms) || [] : []).map(i => S.st.atoms[i]);
+        S.st.acceptAtoms(iss.atoms, 'disorder', `kept disordered ${what} ${short} (CIF group ${iss.group})`);
+        if (extra.length) S.st.removeAtoms(extra.map(a => S.st.atoms.indexOf(a)).filter(i => i >= 0), 'disorder', `removed ${extra.length} atoms: the symmetry-made second orientation (one kept)`);
+        S.sel.clear(); draw(false);
+      }),
+      btn('Remove these', () => { S.st.removeAtoms(iss.atoms, 'disorder', `removed disordered ${what} ${short} (CIF group ${iss.group})`); S.sel.clear(); draw(false); }, 'warnbtn')];
   } else if (iss.kind === 'partial') {
     title = 'Partial occupancy';
     desc = `${iss.atoms.length} atoms not in a disorder group: ${labelList(iss.labels)}`;
@@ -184,6 +212,7 @@ function refresh() {
   $('banner').innerHTML = n
     ? `<div class="banner warn">${n} item${n > 1 ? 's need' : ' needs'} your decision before topology analysis.</div>`
     : `<div class="banner ok">Ready: no disorder, partial occupancy or clashes left.</div>`;
+  if (spotAt.key && !iss.some(i => issueKey(i) === spotAt.key)) endShow();
   $('issues').innerHTML = ''; iss.forEach(i => $('issues').appendChild(issueCard(i)));
   $('hist').innerHTML = S.st.history.map(h => `<li>${h.action}: ${h.detail}</li>`).join('') || '<span class="hint">None yet.</span>';
   $('histN').textContent = S.st.history.length || '';

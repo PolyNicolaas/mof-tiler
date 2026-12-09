@@ -425,6 +425,27 @@ export class Structure {
   // that remain are left for a person to decide. With keepH, hydrogens are never removed: those
   // in a dropped group, at low occupancy or not bonded are kept at full occupancy (CIFs often put
   // hydroxyl or water hydrogens on disordered or half-occupied sites). Returns what was done.
+  // A negative group (PART -n) is disordered about a symmetry element: after expansion it holds
+  // every orientation at once (ZIF-8's methyl hydrogens: two sets of three on each methyl).
+  // Returns the atoms (indices) of the other orientations, so one is left: atoms too close to
+  // coexist are linked and each linked set is 2-coloured, the CIF's own atom keeping its place.
+  // null when the orientations cannot be told apart this way.
+  secondOrientation(atomIdx) {
+    const isH = a => a.el === 'H' || a.el === 'D';
+    const at = atomIdx.map(i => this.atoms[i]);
+    const tooClose = (a, b) => {
+      const d = this.minImage(a.frac, b.frac).d;
+      return isH(a) && isH(b) ? d < 1.25 : d < 0.75 * (element(a.el).radius + element(b.el).radius);
+    };
+    const nb = at.map((a, i) => at.map((b, j) => (j !== i && tooClose(a, b) ? j : -1)).filter(j => j >= 0));
+    const colour = new Array(at.length).fill(-1);
+    for (let s0 = 0; s0 < at.length; s0++) {
+      if (colour[s0] >= 0 || !nb[s0].length) continue;
+      colour[s0] = 0; const queue = [s0];
+      while (queue.length) { const i = queue.shift(); for (const j of nb[i]) { if (colour[j] < 0) { colour[j] = 1 - colour[i]; queue.push(j); } else if (colour[j] === colour[i]) return null; } }
+    }
+    return atomIdx.filter((_, i) => colour[i] === 1);
+  }
   suggestedCleanup({ removeLoose = true, keepH = false } = {}) {
     const did = [];
     const partner = new Map();
@@ -445,7 +466,7 @@ export class Structure {
       if (g.atoms.some(i => [...(partner.get(i) || [])].some(j => kept.has(j)))) drop.push(g);
       else { keep.push(g); g.atoms.forEach(i => kept.add(i)); }
     }
-    const name = g => `group ${g.group}${g.assembly !== '(no assembly)' ? ` (assembly ${g.assembly})` : ''}, occupancy ${g.occ}`;
+    const name = g => `the disordered atoms of CIF group ${g.group}${g.assembly !== '(no assembly)' ? `, assembly ${g.assembly}` : ''} (occupancy ${g.occ})`;
     const objs = g => g.atoms.map(i => this.atoms[i]);
     const idx = atoms => atoms.map(a => this.atoms.indexOf(a)).filter(i => i >= 0);
     const isH = a => a.el === 'H' || a.el === 'D';
@@ -460,20 +481,8 @@ export class Structure {
     // Keep one orientation: link atoms too close to coexist and 2-colour each linked set.
     const symCopies = [];
     for (const g of keep.filter(g => String(g.group).trim().startsWith('-'))) {
-      const at = g.atoms.map(i => this.atoms[i]);
-      const tooClose = (a, b) => {
-        const d = this.minImage(a.frac, b.frac).d;
-        return isH(a) && isH(b) ? d < 1.25 : d < 0.75 * (element(a.el).radius + element(b.el).radius);
-      };
-      const nb = at.map((a, i) => at.map((b, j) => (j !== i && tooClose(a, b) ? j : -1)).filter(j => j >= 0));
-      const colour = new Array(at.length).fill(-1);
-      let ok = true;
-      for (let s = 0; s < at.length; s++) {
-        if (colour[s] >= 0 || !nb[s].length) continue;
-        colour[s] = 0; const queue = [s];             // the first image (the CIF's own atom) is kept
-        while (queue.length) { const i = queue.shift(); for (const j of nb[i]) { if (colour[j] < 0) { colour[j] = 1 - colour[i]; queue.push(j); } else if (colour[j] === colour[i]) ok = false; } }
-      }
-      if (ok) symCopies.push(...at.filter((a, i) => colour[i] === 1));
+      const extra = this.secondOrientation(g.atoms);
+      if (extra) symCopies.push(...extra.map(i => this.atoms[i]));
       else did.push(`could not separate the orientations of ${name(g)}: decide it by hand`);
     }
     for (const g of keep) { this.acceptAtoms(g.atoms, 'suggested', `kept ${name(g)}`); did.push(`kept ${name(g)}`); }
