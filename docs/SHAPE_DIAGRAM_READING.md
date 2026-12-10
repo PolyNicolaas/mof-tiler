@@ -21,6 +21,7 @@ keep them local and only commit the notes.
 | to read | R. C. Snyder, M. F. Doherty, "Faceted crystal shape evolution during dissolution or growth", *AIChE J.* **53**, 1337–1348 (2007). [doi:10.1002/aic.11132](https://doi.org/10.1002/aic.11132) | Growing crystals tend to a *steady-state shape* set by the rate ratios. Check this justifies drawing one shape per point, and what it says about faces that grow out. |
 | to read | M. A. Lovette, M. Muratore, M. F. Doherty, "Crystal shape modification through cycles of dissolution and growth: attainable regions and experimental validation", *AIChE J.* **58**, 1465–1474 (2012). [doi:10.1002/aic.12707](https://doi.org/10.1002/aic.12707) | The *attainable region*: which shapes changing conditions over time can reach. Compare with our growth paths (rates changing from a start point to an end point). |
 | read | M. A. Lovette, A. R. Browning, D. W. Griffin, J. P. Sizemore, R. C. Snyder, M. F. Doherty, "Crystal shape engineering", *Ind. Eng. Chem. Res.* **47**, 9812–9833 (2008). [doi:10.1021/ie800900f](https://doi.org/10.1021/ie800900f) | The overall method (rates from structure, then shape), and any maps of shape against rates. |
+| read | P. Neugebauer, J. Cardona, M. O. Besenhard et al., "Crystal shape modification via cycles of growth and dissolution in a tubular crystallizer", *Cryst. Growth Des.* **18**, 4403–4415 (2018). [doi:10.1021/acs.cgd.8b00371](https://doi.org/10.1021/acs.cgd.8b00371) (open access) | Experimental test of the Snyder/Lovette cycling idea; also summarises what Snyder & Doherty 2007 showed. |
 
 ## Reviews
 
@@ -135,6 +136,24 @@ So we say **shape diagram**.
 - **What we leave out.** Twinned crystals, re-entrant growth and defect-enhanced faces (Ringe et
   al. 2013; Xia et al. 2009) give shapes no single-crystal Wulff construction can. Rare in our
   MOFs, but a limit to state.
+
+### Neugebauer et al. 2018 (cycles of growth and dissolution)
+
+- Restates Snyder & Doherty 2007 (not yet read directly): growing crystals tend to a steady
+  state, dissolving ones do not, so cycles change the shape continuously instead of settling.
+- During dissolution the fastest-moving planes dominate, and new faces open at edges and
+  corners; faces absent from the growth shape are "virtual" and come back while dissolving.
+- A cycle changes the shape only if the growth and dissolution rates are not in the same
+  ratio for every face (through solvent or additive, different mechanisms, or virtual faces).
+  So dissolution in the app needs its own per-face rates, not the growth rates with a minus sign.
+- Experiment: aspirin cycled 25 times between S = 1.23 and 0.89. In ethanol, rods turn into
+  plates; in hexanol they become more needle-like. The solvent acts mainly on growth, not
+  dissolution. The authors suggest successive solvents could make almost any convex shape:
+  an attainable-region claim.
+- Measurement: crystals are reported as cuboids, length × width × thickness, with aspect ratio
+  W/L and T/W from many projections; Feret diameters from one 2D view underestimate the aspect
+  ratio. If the app fits rates to a measured crystal, L:W:T and these ratios are what people
+  will have, more often than face areas.
 
 ### Ideas the papers suggest (not built)
 
