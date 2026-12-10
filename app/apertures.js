@@ -29,8 +29,9 @@ const mv = (m, v) => [dot(m[0], v), dot(m[1], v), dot(m[2], v)];
 
 // tiling: {cell: rows a, b, c (A), tiles: [{type, center, faces: [[[x,y,z], ...], ...]}], types: [{symbol}]}
 // st: Structure-like {cell: columns a, b, c (cart = M . frac), atoms: [{el, frac}]}, in the same frame
-// returns {windows: [{key, ring, types: [i, j], center, normal, radius (ring), point, d, tile, face}],
-//          kinds: [{ring, types: [i, j], between, d, dMin, dMax, count}]}
+// returns {windows: [{key, ring, types: [i, j], center, normal, radius (ring), point, d, tile, face,
+//                    edgeSpan, acrossSpan, acrossShort, plane}],
+//          kinds: [{ring, types: [i, j], between, d, dMin, dMax, count, edgeSpan, acrossSpan, acrossShort, planes}]}
 const RAYS = 120;
 export const PROBE = 0.5;   // A: the widths ignore cusps narrower than 1 A
 export function findApertures(tiling, st, { step = 0.25 } = {}) {
@@ -140,7 +141,16 @@ export function findApertures(tiling, st, { step = 0.25 } = {}) {
       const r = Math.hypot(x - bs, y - bt), R = Math.hypot(outline2[a][0] - bs, outline2[a][1] - bt);
       return swept.length ? Math.min(R, r + PROBE) : r;
     });
+    // node-to-node spans of the ring: its edges, and across it (each node to the one opposite).
+    // An additive that binds two nodes across a window must span about this (Suresh et al.,
+    // Chem. Eur. J. 2022, 28, e202200334: in MOF-5 the Zn4O oxo-oxo distance across a {100}
+    // window is 18.30 A, and a bent dicarboxylate of matching length slows the {110} faces)
+    const kRing = f.length, dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+    const edgeSpan = f.reduce((a, p, i) => a + dist(p, f[(i + 1) % kRing]), 0) / kRing;
+    const half = Math.floor(kRing / 2), across = f.map((p, i) => dist(p, f[(i + half) % kRing]));
+    const acrossSpan = Math.max(...across), acrossShort = Math.min(...across);
     windows.push({ key: id, ring: f.length, types, center: c, normal: n, ringRadius: ringR, point: to3([bs, bt]), d: Math.max(0, 2 * bv),
+      edgeSpan, acrossSpan, acrossShort, plane: millerOf(n, A),
       outline: outline2.map(to3),
       smooth: radii.map((rr, a) => { const th = 2 * Math.PI * a / RAYS; return to3([bs + rr * Math.cos(th), bt + rr * Math.sin(th)]); }),
       // the face's plane: u and w across it (the rays' 0 and 90 degrees), n through it
@@ -151,17 +161,39 @@ export function findApertures(tiling, st, { step = 0.25 } = {}) {
   const kinds = [];
   for (const wd of windows.slice().sort((x, y) => y.d - x.d)) {
     let kd = kinds.find(K => K.ring === wd.ring && K.types[0] === wd.types[0] && K.types[1] === wd.types[1] && Math.abs(K.d - wd.d) < 0.3);
-    if (!kd) kinds.push(kd = { ring: wd.ring, types: wd.types, d: wd.d, dMin: wd.d, dMax: wd.d, count: 0, sum: 0, sl: 0, ss: 0, sa: 0 });
+    if (!kd) kinds.push(kd = { ring: wd.ring, types: wd.types, d: wd.d, dMin: wd.d, dMax: wd.d, count: 0, sum: 0, sl: 0, ss: 0, sa: 0, se: 0, sx: 0, sxs: 0, planes: new Map() });
     kd.count++; kd.sum += wd.d; kd.dMin = Math.min(kd.dMin, wd.d); kd.dMax = Math.max(kd.dMax, wd.d);
-    kd.sl += wd.long; kd.ss += wd.short; kd.sa += wd.area;
+    kd.sl += wd.long; kd.ss += wd.short; kd.sa += wd.area; kd.se += wd.edgeSpan; kd.sx += wd.acrossSpan; kd.sxs += wd.acrossShort;
+    if (wd.plane) kd.planes.set(wd.plane, (kd.planes.get(wd.plane) || 0) + 1);
   }
-  for (const K of kinds) { K.d = K.sum / K.count; K.long = K.sl / K.count; K.short = K.ss / K.count; K.area = K.sa / K.count; for (const x of ['sum', 'sl', 'ss', 'sa']) delete K[x]; K.between = K.types.map(i => tiling.types?.[i]?.symbol ?? `tile ${i}`); }
+  for (const K of kinds) {
+    K.d = K.sum / K.count; K.long = K.sl / K.count; K.short = K.ss / K.count; K.area = K.sa / K.count;
+    K.edgeSpan = K.se / K.count; K.acrossSpan = K.sx / K.count; K.acrossShort = K.sxs / K.count;
+    K.planes = [...K.planes].sort((a, b) => b[1] - a[1]).map(([p]) => p);
+    for (const x of ['sum', 'sl', 'ss', 'sa', 'se', 'sx', 'sxs']) delete K[x]; K.between = K.types.map(i => tiling.types?.[i]?.symbol ?? `tile ${i}`); }
   windows.forEach(wd => (wd.kind = kinds.findIndex(K => K.ring === wd.ring && K.types[0] === wd.types[0] && K.types[1] === wd.types[1] && wd.d >= K.dMin - 1e-9 && wd.d <= K.dMax + 1e-9)));
   const byId = new Map(windows.map(w => [w.key, w]));
   // the window of a face, from any copy of it (its centroid, Cartesian), or undefined
   const windowAt = c => { const id = periodic.find(c); return id == null ? undefined : byId.get(id); };
   return { windows, kinds, windowAt };
 }
+
+// the window's plane, when its normal is a lattice plane of small index: '(h k l)' with
+// indices up to 4 (first non-zero one positive), or null. The normal n of the plane (hkl) is parallel to
+// h a* + k b* + l c*, so (h, k, l) is parallel to (a.n, b.n, c.n).
+function millerOf(n, A) {
+  const v = A.map(r => r[0] * n[0] + r[1] * n[1] + r[2] * n[2]);
+  const m = Math.max(...v.map(Math.abs)); if (!(m > 0)) return null;
+  for (let s = 1; s <= 4; s++) {
+    const h = v.map(x => (x / m) * s), r = h.map(Math.round);
+    if (h.every((x, i) => Math.abs(x - r[i]) < 0.04)) {
+      const g = r.reduce((a, b) => gcd(a, Math.abs(b)), 0) || 1, sg = Math.sign(r.find(x => x !== 0)) || 1;
+      return `(${r.map(x => (sg * x) / g).join(' ')})`;
+    }
+  }
+  return null;
+}
+const gcd = (a, b) => (b ? gcd(b, a % b) : a);
 
 // points modulo the lattice: add(cart, value) -> id, find(cart) -> id or null, value(id)
 function periodicIndex(fracOf) {

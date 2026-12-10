@@ -30,9 +30,13 @@ export function methodsText({ all = false } = {}) {
     const pc = i => 100 * S.cry.shape.areaByFamily[i] / tot;
     const faces = S.cry.order.filter(i => pc(i) > 1e-3).map(i => `${S.cry.families[i].label} (${pc(i) < 0.5 ? 'less than 1%' : pc(i).toFixed(0) + '%'} of the surface)`).join(', ');
     const changed = S.cry.families.filter((f, i) => Math.abs(S.cry.mult[i] - 1) > 1e-6).map(f => `${f.label} ×${+S.cry.mult[S.cry.families.indexOf(f)].toPrecision(2)}`);
-    return `The crystal shape of ${S.cry.name} was predicted with ${tool} from ${S.cry.what} as the Wulff construction (Wulff, 1901) of face families up to Miller index ${$('cryMax').value}, ` +
-      `with growth rates ${model === 'bfdh' ? 'proportional to 1/d_hkl, including systematic absences (Donnay and Harker, 1937)' : 'from the number of framework links made per growth slice (Hartman and Perdok, 1955)'}` +
-      `${changed.length ? `, adjusted for ${changed.join(', ')}` : ''}. The predicted crystal is bounded by ${faces}.`;
+    const n = S.cry.contrast ?? 1;
+    return `The crystal shape of ${S.cry.name} was predicted with ${tool} from ${S.cry.what} as the steady-state growth shape of face families up to Miller index ${$('cryMax').value}: ` +
+      `the kinetic Wulff (Frank–Chernov) construction, in which each face lies at a distance from the centre proportional to its growth rate (Wulff, 1901; Chernov, 1963), ` +
+      `with growth rates ${model === 'bfdh' ? 'proportional to 1/d_hkl, including systematic absences (Donnay and Harker, 1937)' : 'estimated from the number of framework links made per growth slice, an attachment-energy measure (Hartman and Perdok, 1955; Hartman and Bennema, 1980)'}` +
+      `${Math.abs(n - 1) > 1e-6 ? ` raised to the power ${+n.toPrecision(2)}` : ''}` +
+      `${changed.length ? `, adjusted for ${changed.join(', ')}` : ''}. The predicted crystal is bounded by ${faces}. ` +
+      `The shape is that of a single, untwinned crystal grown at constant relative rates; twinned and defect-driven shapes are not modelled.`;
   }
   if (S.mode === 'net' && v.data?.nets) return `The underlying net of ${v.data.name} was identified with CrystalNets.jl (Zoubritzky and Coudert, 2022) and drawn with ${tool} next to its reference embedding, with ${proj}.`;
   if (S.mode === 'atoms' && S.st) {

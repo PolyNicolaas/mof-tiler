@@ -243,7 +243,7 @@
           <label class="check"><input id="apShow" type="checkbox" disabled> Show the windows</label>
           <div class="hint" id="apHint">Needs the tiling found from the open structure (Tiles → Find the natural tiling).</div>
           <div id="apKinds" style="display:grid;gap:4px"></div>
-          <div class="hint">Each face two cages share is a window. Ø: the largest sphere that passes (pore-limiting diameter); then the widest × narrowest free spans (1 Å probe) and the free area. Untick a kind to hide it. Rigid framework, van der Waals surfaces.</div>
+          <div class="hint">Each face two cages share is a window. Ø: the largest sphere that passes (pore-limiting diameter); then the widest × narrowest free spans (1 Å probe) and the free area. Untick a kind to hide it. Rigid framework, van der Waals surfaces. Node to node: distances between the net's nodes (building-unit centres) along and across the window's ring, and the lattice plane it lies in. An additive whose two binding groups span the distance across can bridge two nodes over the window and slow the growth of particular faces: in MOF-5, 18.3 Å across {100} windows, a matching bent dicarboxylate gives rhombic dodecahedra (Suresh et al., Chem. Eur. J. 2022).</div>
         </section>
         <section class="card"><h3>Drawn as</h3>
           <div class="seg" role="radiogroup" title="How each window is drawn">
@@ -350,10 +350,11 @@
       <div class="page" data-page="faces">
         <section class="card"><h3>Source</h3><div id="crySource" class="hint">Open a CIF (Atoms) or a tiling scene (Tiles) first.</div></section>
         <section class="card"><h3>Default growth rates</h3>
-          <label class="radio"><input type="radio" name="cryModel" value="bfdh" checked> Lattice spacing (BFDH)</label>
-          <label class="radio"><input type="radio" name="cryModel" value="net"> Framework links made per growth slice (attachment)</label>
+          <label class="radio"><input type="radio" name="cryModel" value="net" checked> Framework links made per growth slice (attachment)</label>
+          <label class="radio"><input type="radio" name="cryModel" value="bfdh"> Lattice spacing (BFDH)</label>
+          <label class="field" title="Rates are the model's estimates raised to this power. 1: the model as it is. Below 1 the rates move towards equal (more rounded, block-like crystals, as at high supersaturation); above 1 they spread apart (one or two forms dominate, plates and needles)."><span>Rate contrast</span><input id="cryContrast" type="number" min="0" max="3" step="0.1" value="1"></label>
           <label class="field"><span>Highest Miller index</span><select id="cryMax"><option>2</option><option selected>3</option><option>4</option></select></label>
-          <div class="hint">BFDH: a face grows at a rate proportional to 1/d (with the space group's absences). Attachment: a new slice of the face that binds to the crystal with few framework links grows slowly (Hartman–Perdok). Both are geometric estimates; the sliders are where chemistry goes in.</div>
+          <div class="hint">Attachment: a new slice of the face that binds to the crystal with few framework links grows slowly (Hartman–Perdok); it gets the known habits of MOF-5 (cubes), HKUST-1 (octahedra) and ZIF-8 (rhombic dodecahedra). BFDH: a face grows at a rate proportional to 1/d (with the space group's absences). Both are geometric estimates. Rate contrast: how strongly rates follow the estimate (Hartman & Bennema: rate always rises with attachment energy, but how steeply depends on the growth mechanism). The sliders are where chemistry goes in.</div>
         </section>
         <section class="card"><h3>Built from cages</h3>
           <label class="field"><span>Cages across</span><input id="cgAcross" type="number" min="2" max="16" value="6"></label>
@@ -373,13 +374,17 @@
           <div class="hint">Tries many growth rates for the most important face families and sorts the crystals they give by which faces show. The shape depends only on how the rates compare, so this is the whole range the Faces sliders can reach.</div>
           <label class="field"><span>Families to vary</span><select id="shK"><option>2</option><option>3</option><option>4</option><option selected>5</option><option>6</option></select></label>
           <label class="field"><span>Sets of rates to try</span><select id="shN"><option value="500">500 (quick)</option><option value="2000" selected>2,000</option><option value="8000">8,000</option></select></label>
+          <label class="field" title="Published shape diagrams name a shape by every face on it. 'At least 5%' groups shapes that differ only by a sliver of a face."><span>A face counts with</span><select id="shCount"><option value="share">at least 5% of the surface</option><option value="any">any area</option></select></label>
           <button class="btn primary" id="shRun" disabled>Find the shapes</button>
         </section>
         <div id="shOut" hidden>
           <section class="card"><h3>Shape diagram</h3>
             <label class="field"><span>Across</span><select id="shX"></select></label>
             <label class="field"><span>Up</span><select id="shY"></select></label>
+            <label class="field" title="Ratios to a reference family's rate are the axes of published shape diagrams (Salvalaglio et al. 2013): the regions then do not depend on the rate model."><span>Axes</span><select id="shAxes"><option value="mult">multiples of the model's rates</option><option value="ratio">rate ratios to a reference face</option></select></label>
+            <label class="field" id="shRefRow" hidden><span>Reference face</span><select id="shRef"></select></label>
             <label class="field"><span>Colour by</span><select id="shColour"><option value="kind">kind of shape</option><option value="elongation">how elongated</option></select></label>
+            <label class="check"><input type="checkbox" id="shLines" checked> Lines where a face appears or disappears</label>
             <div class="shmapbox"><span class="shylab" id="shYLab"></span><canvas id="shMap"></canvas><span class="shxlab" id="shXLab"></span>
               <span class="shtick t0">×0.1</span><span class="shtick t1">×1</span><span class="shtick t2">×10</span></div>
             <div class="hint" id="shMapHint"></div>
@@ -390,6 +395,13 @@
             <div class="hint">Click a kind to use its rates (Faces then shows them). Shapes are Wulff constructions from the model's rates: what the faces could do, not a prediction of a real habit.</div>
           </section>
         </div>
+        <section class="card"><h3>Fit a measured crystal</h3>
+          <div class="hint">The rates whose steady-state shape matches a crystal you measured: give each face's share of the surface, or its length, width and thickness (from microscope images). The fit sets the rates and marks them on the shape diagram with a diamond.</div>
+          <label class="field"><span>Measured as</span><select id="shFitBy"><option value="areas">face areas (%)</option><option value="dims">length, width, thickness</option></select></label>
+          <div id="shFitIn"></div>
+          <button class="btn" id="shFit">Fit</button>
+          <div class="hint" id="shFitOut"></div>
+        </section>
         <section class="card shrefs"><h3>What came before</h3>
           <div class="hint">This map is a <b>shape diagram</b>: crystal habit against the relative growth rates of its faces, as Salvalaglio et al. named it. Growing crystals tend to the steady-state shape these rates set (Snyder &amp; Doherty), and a growth path walks through the shapes that changing the rates can reach, the <i>attainable region</i> (Lovette et al.). Nanocrystal chemists know one line of it: cube to octahedron as the {100}/{111} rate ratio rises.</div>
           <ul class="refs">

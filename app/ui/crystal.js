@@ -98,7 +98,12 @@ function applyPendingCrystal() {
 }
 export function setCrystalModel() {
   const model = document.querySelector('input[name=cryModel]:checked').value;
-  S.cry.base = defaultRates(S.cry.families, model);
+  // rate contrast n: rates are the model's raised to the power n (the slowest stays 1). n < 1
+  // moves the rates towards equal, n > 1 spreads them (Hartman & Bennema 1980: the rate rises
+  // with the attachment energy, but how steeply depends on the growth mechanism)
+  const n = Math.max(0, Math.min(3, +$('cryContrast').value || 0));
+  S.cry.contrast = n;
+  S.cry.base = defaultRates(S.cry.families, model).map(r => Math.pow(r, n));
   // list order: slowest (most important) first
   S.cry.order = S.cry.families.map((_, i) => i).sort((a, b) => S.cry.base[a] - S.cry.base[b]);
 }
@@ -173,6 +178,7 @@ function renderFamilies() {
   $('cryAllN').textContent = hiddenAbsent ? `(${hiddenAbsent} more)` : '';
 }
 document.querySelectorAll('input[name=cryModel]').forEach(r => (r.onchange = () => { if (S.cry) { setCrystalModel(); $('families').dataset.key = ''; drawCrystal(); } }));
+$('cryContrast').onchange = () => { if (S.cry) { setCrystalModel(); $('families').dataset.key = ''; drawCrystal(); } };
 $('cryMax').onchange = () => crystalSetup(true);
 $('cryReset').onclick = () => { if (!S.cry) return; S.cry.mult = S.cry.families.map(() => 1); $('families').dataset.key = ''; drawCrystal(); };
 $('cryAll').onchange = () => { if (S.cry) { $('families').dataset.key = ''; renderFamilies(); } };
@@ -389,6 +395,21 @@ export function setGrowthSchedule(start, end, mode = 'gradual') {
   sc.start = [...start]; sc.end = [...end];
   start.forEach((_, i) => { sc.touched.add('s' + i); sc.touched.add('e' + i); });
   $('grMode').value = mode; fillGrowFamilies();
+}
+// where a growth along the present path actually ends: the face distances of the grown crystal.
+// Its shape is the steady-state shape of rates proportional to these distances (Frank–Chernov),
+// so the end can be marked on the shape diagram beside the end of the path.
+let endCache = { key: null, h: null };
+export function growthEnd() {
+  if (!S.cry || !growthSchedule()) return null;
+  const { o } = growthOptions();
+  const opts = { ...o, schedule: o.schedule };
+  const key = JSON.stringify([S.cry.key, S.cry.base, S.cry.mult, opts.schedule, opts.by, opts.endCells, opts.endSize, opts.startCells]);
+  if (endCache.key === key) return endCache.h;
+  let h = null;
+  try { const g = new Growth(null, S.cry, opts); h = g.distances(g.tEnd ?? g.path[g.path.length - 1].t); } catch { h = null; }
+  endCache = { key, h };
+  return h;
 }
 // the path the growth will follow, when the rates change during it: {start, end, mode} or null
 export function growthSchedule() {
