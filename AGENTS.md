@@ -103,8 +103,9 @@ first, e.g. `atoms(): option style "ballstik" is not one of "ballstick", "stick"
 | One cage with its framework | `tiles({"shells": 1, "typeShells": {"0": 0}, "showAtoms": true, "atomTiles": "centre", "tileOpacity": 0.35})` (type 0 alone; use the cage's index from `tiles()["types"]`); `atomMargin` (Å, default 1.5) sets how far past its faces atoms may reach |
 | How the cage types pack | `tiles({"pack": true})`: one tile of each kind joined face to face; `{"pack": false}` returns to the cluster |
 | One cage type alone | `tiles({"shells": 0, "hidden": [i, ...]})` with indices from `tiles()["types"]` |
-| The crystal shape | `crystal({"model": "bfdh"})` or `{"model": "net"}` (growth rates from the links made per slice); a slower-growing family gets larger: `crystal({"rates": {"{111}": 0.5}})` (only families in `state()["crystalFamilies"]`). The two models can disagree: say which one you used. The result's `source` says what the shape came from (the structure's atoms when one is open) |
+| The crystal shape | `crystal({"model": "net"})` (the default: growth rates from the links made per slice, which gets MOF-5, HKUST-1 and ZIF-8 right) or `{"model": "bfdh"}`; `{"contrast": 0.7}` moves rates towards equal (rounder), above 1 more extreme; a slower-growing family gets larger: `crystal({"rates": {"{111}": 0.5}})` (only families in `state()["crystalFamilies"]`). The two models can disagree: say which one you used. The result's `source` says what the shape came from (the structure's atoms when one is open) |
 | Every shape the face rates can give | `shapes({"families": 5, "samples": 2000})` lists the kinds (which families show, how common, rod/plate/block, a set of rates for each); `{"use": i}` shows kind i. Say that these are Wulff shapes of model rates |
+| Rates from a measured crystal | `fitCrystal({"areas": {"{100}": 70, "{111}": 30}})` or `fitCrystal({"dims": [975, 415, 240]})` (length, width, thickness); read `error` and `note`: a large error means no rates of these families give that shape |
 | A crystal face's chemistry | `surface("{111}", {"view": "tilt"})`; `terms` lists the possible cuts, cheapest first; `{"termination": i}` picks one (e.g. linkers or metals on top) |
 | The framework in some cages only | `tiles({"showAtoms": true, "atomTiles": "centre"})`, or a list of tile type indices and tile keys (`tiles()["shown"]` lists the keys of the tiles drawn) |
 | The windows (apertures) between cages | after `tile()`, in Tiles mode: `tiles({"shells": 1, "shrink": 0.8})`, `apertures({"show": true})`. Each window is drawn as a channel joining the two tiles' faces that narrows to its free opening (`{"style": "channel"}`, the default; needs `shrink` below 1; `mouth` 0–1 sets how wide it meets the faces), or as the flat free opening in the shared face (`{"style": "opening"}`, best with `tileOpacity` 0.25); the result and legend give the pore-limiting diameter, the widest × narrowest free spans (1 Å probe) and the area. With several cages, only the windows between cages that are drawn (`{"outer": true}` adds the rest). Hide a kind: `{"hidden": ["4-ring"]}`; all off: `{"show": false}`. Pores and windows as one network: `pores({"show": true})`, then `{"necks": true}` with one cage (`tiles({"shells": 1, "typeShells": {...other types: 0}, "tileOpacity": 0.1})`); with necks the windows turn see-through so the necks show |
@@ -131,7 +132,7 @@ Run on the example files, this list makes a framework picture with pores and a c
  ["view", {"along": "c", "ortho": true}],
  ["labels", {"legend": true, "scale": true, "fontPt": 7}],
  ["picture", "png", {"w": 1960, "h": 1960, "dpi": 600, "save": "{name}_pores.png"}],
- ["crystal", {"model": "bfdh"}],
+ ["crystal", {"model": "net"}],
  ["picture", "pdf", {"w": 1960, "h": 1960, "dpi": 600, "save": "{name}_crystal.pdf"}],
  ["methods"]]
 ```

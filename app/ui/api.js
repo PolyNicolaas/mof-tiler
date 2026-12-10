@@ -11,7 +11,7 @@ import { setMode } from './modes.js';
 import { apiProject } from './project.js';
 import { computeTiling, drawNets, showScene, syncTiling } from './tiles.js';
 import { apiSection, apiSee, apiVideo } from './viewTools.js';
-import { apiShapes } from './shapes.js';
+import { apiShapes, fitCrystal } from './shapes.js';
 import { API_BY_NAME, API_SPEC, checkCall, helpText } from './apiSpec.js';
 
 // ------------------------------------------------------------ one API for agents and scripts
@@ -126,13 +126,19 @@ window.mofTilerAPI = {
     await idle(); return this.state();
   },
   // every kind of crystal shape the face rates can give (Crystal → Shapes)
+  async fitCrystal(o = {}) {
+    if (S.mode !== 'crystal') await this.mode('crystal');
+    const r = fitCrystal(o); await idle(); return r;
+  },
   async shapes(o = {}) {
     if (S.mode !== 'crystal') await this.mode('crystal');
     const r = await apiShapes(o); await idle(); return r;
   },
   async crystal(o = {}) {
     if (S.mode !== 'crystal') await this.mode('crystal');
-    if (o.model) { document.querySelector(`input[name=cryModel][value=${o.model}]`).checked = true; setCrystalModel(); $('families').dataset.key = ''; }
+    if (o.model) document.querySelector(`input[name=cryModel][value=${o.model}]`).checked = true;
+    if (o.contrast != null) $('cryContrast').value = o.contrast;
+    if (o.model || o.contrast != null) { setCrystalModel(); $('families').dataset.key = ''; }
     if (o.oneColor != null) { $('cryOneColor').checked = !!o.oneColor; if (o.oneColor) $('cryColor').value = o.oneColor; }
     if (o.hidden) {
       const idx = o.hidden.map(lab => [lab, S.cry.families.findIndex(f => f.label === lab || f.hkl.join('') === String(lab))]);

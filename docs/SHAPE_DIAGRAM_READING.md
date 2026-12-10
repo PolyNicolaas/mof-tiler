@@ -53,6 +53,27 @@ keep them local and only commit the notes.
 | read | K. Suresh, A. P. Kalenak, A. Sotuyo, A. J. Matzger, "Metal–organic framework (MOF) morphology control by design", *Chem. Eur. J.* **28**, e202200334 (2022). [doi:10.1002/chem.202200334](https://doi.org/10.1002/chem.202200334) | Designed morphology control for five cubic Zn₄O MOFs, including computational screening of additives. Closest MOF work; check whether it maps shapes against rates. |
 | read | K. Suresh, C. A. Carey, A. J. Matzger, "Metal–organic frameworks (MOFs) morphology control: recent progress and challenges", *Cryst. Growth Des.* **24**, 2288–2300 (2024). [doi:10.1021/acs.cgd.3c01339](https://doi.org/10.1021/acs.cgd.3c01339) | Whether anyone has drawn a shape diagram for a MOF. We found none in a first search; this review should say. |
 
+## Growth and dissolution cycles (for a future "cycles" feature)
+
+Found by following the papers that cite Snyder, Studener & Doherty 2007 and Lovette, Muratore &
+Doherty 2012. OA = a free copy is listed (link given). Read in this order:
+
+| Status | Paper | What it should settle for us |
+|---|---|---|
+| to read | R. C. Snyder, S. Studener, M. F. Doherty, "Manipulation of crystal shape by cycles of growth and dissolution", *AIChE J.* **53**, 1510–1517 (2007). [doi:10.1002/aic.11174](https://doi.org/10.1002/aic.11174) | The original idea and its model: how a dissolution step is modelled (which faces, what rates), and why cycling reaches shapes growth cannot. |
+| to read | R. C. Snyder, S. Veesler, M. F. Doherty, "The evolution of crystal shape during dissolution: predictions and experiments", *Cryst. Growth Des.* **8**, 1100–1101 (2008). [doi:10.1021/cg7008495](https://doi.org/10.1021/cg7008495) | Short test of the dissolution model against experiment. |
+| to read | A. Reinhold, *Crystal Shape Modeling and Convex Geometry – Analysis of Geometric State Spaces*, PhD thesis, TU Munich (2015). OA: [urn:nbn:de:bvb:91-diss-20150428-1226562-1-5](http://nbn-resolving.de/urn/resolver.pl?urn:nbn:de:bvb:91-diss-20150428-1226562-1-5) | The geometry under our whole Shapes step: which face-distance vectors give which shapes, and how to move between them. Free. |
+| to read | C. Borchert, *Topics in Crystal Shape Dynamics*, PhD thesis, Otto-von-Guericke-Universität Magdeburg (2012). OA: [hdl:11858/00-001M-0000-0013-889D-9](https://hdl.handle.net/11858/00-001M-0000-0013-889D-9) | Shape evolution equations when faces appear and vanish, including dissolution. Free. |
+| to read | C. Borchert, K. Sundmacher, "Efficient formulation of crystal shape evolution equations", *Chem. Eng. Sci.* **84**, 85–99 (2012). [doi:10.1016/j.ces.2012.06.011](https://doi.org/10.1016/j.ces.2012.06.011) | The published form of the thesis method; compare with our growth.js integration. |
+| to read | M. Jiang et al., "Modification of crystal shape through deep temperature cycling", *Ind. Eng. Chem. Res.* **53**, 5325–5336 (2014). [doi:10.1021/ie400859d](https://doi.org/10.1021/ie400859d) | Experimental cycling and its modelling; Jiang's MIT thesis (2015, OA: [hdl:1721.1/98708](http://hdl.handle.net/1721.1/98708)) may cover the same work. |
+| to read | H. Eisenschmidt, A. Voigt, K. Sundmacher, "Face-specific growth and dissolution kinetics of potassium dihydrogen phosphate crystals from batch crystallization experiments", *Cryst. Growth Des.* **15**, 219–227 (2015). [doi:10.1021/cg501251e](https://doi.org/10.1021/cg501251e) | Measured face-specific growth *and* dissolution rates: what real numbers look like. |
+| to read | H. Eisenschmidt, N. Bajcinca, K. Sundmacher, "Optimal control of crystal shapes in batch crystallization experiments by growth–dissolution cycles", *Cryst. Growth Des.* **16**, 3297–3306 (2016). [doi:10.1021/acs.cgd.6b00288](https://doi.org/10.1021/acs.cgd.6b00288) | Choosing a sequence of cycles to hit a target shape. |
+| to read | S. Bötschi, D. R. Ochsenbein, M. Morari, M. Mazzotti, "Multi-objective path planning for single crystal size and shape modification", *Cryst. Growth Des.* **17**, 4873–4886 (2017). [doi:10.1021/acs.cgd.7b00837](https://doi.org/10.1021/acs.cgd.7b00837) (OA postprint at ETH research collection) | Paths through shape space with growth and dissolution: closest to our growth paths. |
+| to read | S. Bötschi, A. K. Rajagopalan, M. Morari, M. Mazzotti, "Feedback control for the size and shape evolution of needle-like crystals in suspension. IV. Modeling and control of dissolution", *Cryst. Growth Des.* **19**, 4029–4043 (2019). [doi:10.1021/acs.cgd.9b00445](https://doi.org/10.1021/acs.cgd.9b00445) (OA) | A dissolution model for faceted crystals, open access. |
+| to read | F. Salvatori, P. Binel, M. Mazzotti, "Efficient assessment of combined crystallization, milling, and dissolution cycles for crystal size and shape manipulation", *Chem. Eng. Sci. X* **1**, 100004 (2019). [doi:10.1016/j.cesx.2018.100004](https://doi.org/10.1016/j.cesx.2018.100004) (OA) | Attainable regions of shape when cycles are combined; open access. |
+| to read | M. R. Singh, N. Nere, H.-H. Tung, S. Mukherjee, S. Bordawekar, D. Ramkrishna, "Measurement of polar plots of crystal dissolution rates using hot-stage microscopy", *Cryst. Growth Des.* **14**, 5647–5661 (2014). [doi:10.1021/cg500939t](https://doi.org/10.1021/cg500939t) | Dissolution rate as a function of orientation: how new faces open at edges and corners. |
+| to read | N. Prajapati, M. Späth, L. Knecht, M. Selzer, B. Nestler, "Quantitative phase-field modeling of faceted crystal dissolution processes", *Cryst. Growth Des.* **21**, 3266–3279 (2021). [doi:10.1021/acs.cgd.0c01715](https://doi.org/10.1021/acs.cgd.0c01715) (OA at KIT) | Simulation of faceted dissolution; a check on any simple model we write. |
+
 ## A name clash to avoid
 
 "Morphology diagram" usually means something else: the map of dendritic and seaweed growth
@@ -155,7 +176,21 @@ So we say **shape diagram**.
   ratio. If the app fits rates to a measured crystal, L:W:T and these ratios are what people
   will have, more often than face areas.
 
-### Ideas the papers suggest (not built)
+### Built from these notes (December 2026)
+
+- Ratio axes with a reference family; the model's rates as a cross (Salvalaglio).
+- Lines where each face appears or disappears, labelled ±{hkl}; kinds counted by any area or 5 %.
+- The growth path's end marked beside the arrow, so the lag behind the steady state shows.
+- Fit a measured crystal (face areas, or length : width : thickness) to rates (Frank–Chernov
+  inverse; Lovette et al. 2008), marked on the map.
+- The net model as the default, a rate-contrast exponent (Hartman & Bennema), and tests:
+  `tools/check_morphology.mjs` (Wang's thresholds) and `tools/check_habits.py` (MOF-5, HKUST-1,
+  ZIF-8 habits).
+- Node-to-node spans across each window and its lattice plane (Windows step). Check: MOF-5's
+  four-ring windows lie in {100} with 18.26 Å across, against Suresh et al.'s 18.30 Å oxo–oxo.
+- The methods paragraph names the kinetic Wulff (Frank–Chernov) construction and the limits.
+
+### Ideas the papers suggest (first list; most now built, see above)
 
 - Ratio axes (log v_x/v_ref), as in Salvalaglio, as an option on the map.
 - Draw the border lines where a face appears or disappears, labelled "+/− {hkl}".

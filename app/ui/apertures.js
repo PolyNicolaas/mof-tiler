@@ -84,7 +84,8 @@ function listKinds() {
   const ac = apColors();
   box.innerHTML = apData.kinds.map((k, i) => `<label class="check" style="gap:8px"><input type="checkbox" data-kind="${i}" ${hiddenKinds.has(i) ? '' : 'checked'}>` +
     `<input type="color" data-ac="${i}" value="${ac[i % ac.length]}" style="width:22px;height:18px;padding:0;border:0">` +
-    `${k.ring}-ring Ø ${k.d.toFixed(1)} Å <span class="hint">${k.long.toFixed(1)} × ${k.short.toFixed(1)} Å · ${k.area.toFixed(0)} Å² · ${k.between[0] === k.between[1] ? '' : `${k.between[0]} | ${k.between[1]} · `}× ${k.count} per cell</span></label>`).join('');
+    `${k.ring}-ring Ø ${k.d.toFixed(1)} Å <span class="hint">${k.long.toFixed(1)} × ${k.short.toFixed(1)} Å · ${k.area.toFixed(0)} Å² · ${k.between[0] === k.between[1] ? '' : `${k.between[0]} | ${k.between[1]} · `}× ${k.count} per cell` +
+    `<br>node to node: ${k.edgeSpan.toFixed(1)} Å along the ring, ${k.acrossShort < k.acrossSpan - 0.3 ? `${k.acrossShort.toFixed(1)}–` : ''}${k.acrossSpan.toFixed(1)} Å across${k.planes.length ? ` · in ${k.planes.slice(0, 2).join(', ')}` : ''}</span></label>`).join('');
   box.querySelectorAll('input[data-kind]').forEach(el => (el.onchange = () => {
     const i = +el.dataset.kind; if (el.checked) hiddenKinds.delete(i); else hiddenKinds.add(i); redraw();
   }));
@@ -166,5 +167,6 @@ export const apiApertures = async (o = {}) => {
   if (S.mode === 'tiles') v.fitTight();
   await idle();
   return apData.kinds.map((k, i) => ({ i, ring: k.ring, between: k.between, diameter: +k.d.toFixed(2), range: [+k.dMin.toFixed(2), +k.dMax.toFixed(2)],
-    long: +k.long.toFixed(2), short: +k.short.toFixed(2), area: +k.area.toFixed(1), perCell: k.count, color: apColors()[i % APERTURE_COLORS.length], shown: $('apShow').checked && !hiddenKinds.has(i) }));
+    long: +k.long.toFixed(2), short: +k.short.toFixed(2), area: +k.area.toFixed(1), perCell: k.count,
+    nodeSpan: { along: +k.edgeSpan.toFixed(2), across: +k.acrossSpan.toFixed(2), acrossMin: +k.acrossShort.toFixed(2) }, planes: k.planes, color: apColors()[i % APERTURE_COLORS.length], shown: $('apShow').checked && !hiddenKinds.has(i) }));
 };

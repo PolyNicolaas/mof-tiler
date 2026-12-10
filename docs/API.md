@@ -20,7 +20,7 @@ last item to write a returned file. See [AGENTS.md](../AGENTS.md) for the workfl
 
 **Prepare:** [`cleanup`](#cleanup) · [`tile`](#tile) · [`pores`](#pores) · [`apertures`](#apertures)
 
-**Show:** [`mode`](#mode) · [`view`](#view) · [`atoms`](#atoms) · [`tiles`](#tiles) · [`net`](#net) · [`crystal`](#crystal) · [`shapes`](#shapes) · [`surface`](#surface) · [`section`](#section) · [`cagesCrystal`](#cagescrystal)
+**Show:** [`mode`](#mode) · [`view`](#view) · [`atoms`](#atoms) · [`tiles`](#tiles) · [`net`](#net) · [`crystal`](#crystal) · [`shapes`](#shapes) · [`fitCrystal`](#fitcrystal) · [`surface`](#surface) · [`section`](#section) · [`cagesCrystal`](#cagescrystal)
 
 **Style:** [`look`](#look) · [`labels`](#labels) · [`see`](#see)
 
@@ -187,7 +187,7 @@ Largest empty spheres to the van der Waals surfaces (Bondi radii), found on a gr
 apertures({options})        // async
 ```
 
-The windows between neighbouring cages of a tiling found from the open structure. For each face two tiles share, in its plane and inside its ring: the region clear of the atoms' van der Waals surfaces (Bondi radii, rigid framework), drawn as a channel between the two tiles that narrows to that opening (style channel) or as the flat opening (style opening); diameter, the largest sphere that passes (pore-limiting diameter); long and short, the widest and narrowest spans of the opening a 1 Å probe sweeps; area, the free area (Å²). Grouped by ring size and the two cage types. Drawn in Tiles mode; lower the tile opacity to see them; show: false turns them all off.
+The windows between neighbouring cages of a tiling found from the open structure. For each face two tiles share, in its plane and inside its ring: the region clear of the atoms' van der Waals surfaces (Bondi radii, rigid framework), drawn as a channel between the two tiles that narrows to that opening (style channel) or as the flat opening (style opening); diameter, the largest sphere that passes (pore-limiting diameter); long and short, the widest and narrowest spans of the opening a 1 Å probe sweeps; area, the free area (Å²). Grouped by ring size and the two cage types. Drawn in Tiles mode; lower the tile opacity to see them; show: false turns them all off. nodeSpan: distances between the net's nodes along the window's ring and across it (Å), for matching an additive that bridges two nodes; planes: the lattice planes the windows lie in.
 
 *Needs:* tiling open.
 
@@ -203,7 +203,7 @@ The windows between neighbouring cages of a tiling found from the open structure
 | `outer` | boolean |  | false | with several tiles shown, also the windows on the outside of the cluster, to cages not drawn (one tile alone shows all its windows) |
 | `opacity` | number | 0.1–1 | 0.85 | window opacity, 0.1–1 (necks are at most 0.45) |
 
-*Returns:* [{i, ring, between, diameter, range, long, short, area, perCell, color, shown}]
+*Returns:* [{i, ring, between, diameter, range, long, short, area, perCell, nodeSpan: {along, across, acrossMin}, planes, color, shown}]
 
 *Step:* `["apertures",{"show":true,"necks":true,"hidden":["4-ring"]}]`
 
@@ -349,7 +349,8 @@ The predicted crystal shape (opens Crystal mode), from the open structure's atom
 
 | Option | Type | Values | Default | Meaning |
 |---|---|---|---|---|
-| `model` | string | "bfdh", "net" | "bfdh" | growth rates from interplanar spacing ('bfdh') or from the net ('net') |
+| `model` | string | "net", "bfdh" | "net" | growth rates from the framework links made per growth slice ('net', an attachment-energy estimate) or from interplanar spacing ('bfdh') |
+| `contrast` | number | 0–3 | 1 | rate contrast n: the model's rates raised to the power n; 1 = as the model gives them, below 1 towards equal rates (rounder crystals), above 1 more extreme habits |
 | `rates` | object |  |  | relative growth rate per face family, e.g. {'{111}': 0.5} (slower grows larger) |
 | `oneColor` | string\|boolean |  |  | one colour for all faces ('#hex'), or false for a colour per family |
 | `colors` | object |  |  | colour per face family, e.g. {'{111}': '#e07a1f'} |
@@ -357,7 +358,7 @@ The predicted crystal shape (opens Crystal mode), from the open structure's atom
 
 *Returns:* {source, from, families: [{label, hkl, d, rate, surfacePercent}]}
 
-*Step:* `["crystal",{"model":"bfdh","rates":{"{100}":0.5}}]`
+*Step:* `["crystal",{"model":"net","rates":{"{100}":0.5}}]`
 
 ### shapes
 
@@ -365,7 +366,7 @@ The predicted crystal shape (opens Crystal mode), from the open structure's atom
 shapes({options})        // async
 ```
 
-Every kind of crystal shape the face rates can give: varies the rates of the most important families (each ×0.1 to ×10, others as set), computes each Wulff shape and sorts them by which families show (at least 5% of the surface). share: the fraction of the rates tried that give the kind; habit: rod, plate or block; elongation: longest over shortest main axis (median); rates: a set of rates that gives it. Kinds met in under 0.5% of the tries are left out. The app also draws a map of two families' rates.
+Every kind of crystal shape the face rates can give: varies the rates of the most important families (each ×0.1 to ×10, others as set), computes each Wulff shape and sorts them by which families show (at least 5% of the surface, or any area with count 'any'). share: the fraction of the rates tried that give the kind; habit: rod, plate or block; elongation: longest over shortest main axis (median); rates: a set of rates that gives it. Kinds met in under 0.5% of the tries are left out. The app also draws a map of two families' rates.
 
 *Needs:* structure or tiling open.
 
@@ -373,11 +374,33 @@ Every kind of crystal shape the face rates can give: varies the rates of the mos
 |---|---|---|---|---|
 | `families` | integer | 2–8 | 5 | how many face families to vary (the most important by the model) |
 | `samples` | integer | 50–50000 | 2000 | how many sets of rates to try |
+| `count` | string | "share", "any" | "share" | a face counts on a shape with at least 5% of the surface ('share') or with any area ('any', as in published shape diagrams) |
+| `axes` | string | "mult", "ratio" | "mult" | the map's axes: multiples of the model's rates ('mult') or rate ratios to a reference family ('ratio') |
+| `reference` | string |  |  | reference family for ratio axes, e.g. '{100}' (default: the most important family not on an axis) |
 | `use` | integer |  |  | then use the rates of this kind (0 = the most common) for the crystal shown |
 
 *Returns:* {varied, samples, kinds: [{families, share, habit, elongation, rates}]}
 
 *Step:* `["shapes",{"families":4,"samples":1000,"use":0}]`
+
+### fitCrystal
+
+```
+fitCrystal({options})        // async
+```
+
+Finds growth rates whose steady-state (Wulff) shape matches a measured crystal, and shows it (Frank–Chernov: the shape gives the relative rates back). Give areas or dims. rates: the multipliers found (many rate sets can give one shape; this is one); areas: the fitted shape's surface shares (%); dims: its length : width : thickness, scaled to length 1; error: the misfit. The diamond on the Shapes map marks it.
+
+*Needs:* structure or tiling open.
+
+| Option | Type | Values | Default | Meaning |
+|---|---|---|---|---|
+| `areas` | object |  |  | measured share of the surface per face family, in percent, e.g. {'{100}': 70, '{111}': 30}; families left out are taken as absent |
+| `dims` | array |  |  | measured length, width and thickness (any unit; only their ratios count), e.g. [975, 415, 240] |
+
+*Returns:* {rates, areas, dims, error}
+
+*Step:* `["fitCrystal",{"areas":{"{100}":70,"{111}":30}}]`
 
 ### surface
 

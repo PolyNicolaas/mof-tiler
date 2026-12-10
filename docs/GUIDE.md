@@ -190,10 +190,18 @@ thousands of rates for the most important face families (each ×0.1 to ×10) and
 crystals by which faces show. The kinds are listed with a picture, how common each is among the
 rates tried, and whether it is a rod, a plate or a block; click one to use its rates. The
 **shape diagram** puts two families' rates across and up, coloured by kind (or by how elongated the
-crystal is), with the present rates as a dot: click anywhere on it to use those rates.
+crystal is), with the present rates as a dot: click anywhere on it to use those rates. Its axes are
+multiples of the model's rates, or (**Axes → rate ratios**) each family's rate over a reference
+family's, as in published shape diagrams: then the regions do not depend on the rate model, and a
+cross marks the model's rates. Coloured lines show where each face appears or disappears (±{hkl}).
+**A face counts with** sets whether a family needs 5% of the surface to name a kind, or any area.
+**Fit a measured crystal** finds rates whose steady-state shape matches a crystal you measured,
+from each face's share of the surface or from its length, width and thickness, and marks them with
+a diamond (a cubic crystal is always as long as wide, so length : width : thickness cannot fit one).
 **Shift-click** on the map sets a growth path: the crystal starts at the dot's rates and ends at
 the point clicked (drawn as an arrow), and **Grow → Preview** shows it changing on the way, as a
-modulator added through the synthesis would. **What came before** lists the earlier work on shape diagrams (the
+modulator added through the synthesis would. The arrow is the steady-state path (a crystal grown fully at each set of
+rates on it); the square is where one crystal growing along it actually ends, since its shape lags. **What came before** lists the earlier work on shape diagrams (the
 full reading list is [SHAPE_DIAGRAM_READING.md](SHAPE_DIAGRAM_READING.md)).
 Growth videos are separate (**Crystal →
 Grow**): there each face family can also change its rate from the start of the growth to the

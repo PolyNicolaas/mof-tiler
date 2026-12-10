@@ -89,6 +89,9 @@ The first two groups are required by the methods the tool implements or calls.
 - G. Wulff, "Zur Frage der Geschwindigkeit des Wachsthums und der Auflösung der
   Krystallflächen", *Z. Kristallogr.* **34**, 449–530 (1901).
   doi:10.1524/zkri.1901.34.1.449 — the shape for given face rates.
+- A. A. Chernov, "The kinetics of the growth forms of crystals", *Sov. Phys. Crystallogr.* **7**,
+  728–730 (1963) — the steady-state growth shape: face distances proportional to growth rates
+  (with F. C. Frank, 1958, the Frank–Chernov condition).
 
 ### Shape diagrams (Crystal → Shapes)
 
