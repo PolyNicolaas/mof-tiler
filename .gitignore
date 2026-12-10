@@ -10,3 +10,6 @@ desktop/node_modules/
 desktop/dist/
 desktop/engine/
 desktop/julia-engine/
+
+# Copyrighted papers for the reading lists (keep local)
+docs/papers/
