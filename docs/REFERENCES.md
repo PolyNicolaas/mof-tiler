@@ -90,6 +90,52 @@ The first two groups are required by the methods the tool implements or calls.
   Krystallflächen", *Z. Kristallogr.* **34**, 449–530 (1901).
   doi:10.1524/zkri.1901.34.1.449 — the shape for given face rates.
 
+### Shape diagrams (Crystal → Shapes)
+
+The Shapes step draws a *shape diagram*: crystal shapes mapped against the relative growth
+rates of the face families. Growth paths walk through what the literature calls the
+*attainable region*. The reading list, with what each paper should settle and whether it has
+been read, is [SHAPE_DIAGRAM_READING.md](SHAPE_DIAGRAM_READING.md).
+
+- M. Salvalaglio, T. Vetter, M. Mazzotti, M. Parrinello, "Controlling and predicting crystal
+  shapes: the case of urea", *Angew. Chem. Int. Ed.* **52**, 13369–13372 (2013).
+  doi:10.1002/anie.201304562 — names the shape diagram (habit against relative growth rates).
+- R. C. Snyder, M. F. Doherty, "Faceted crystal shape evolution during dissolution or
+  growth", *AIChE J.* **53**, 1337–1348 (2007). doi:10.1002/aic.11132 — growing crystals
+  tend to a steady-state shape set by the rate ratios.
+- M. A. Lovette, M. Muratore, M. F. Doherty, "Crystal shape modification through cycles of
+  dissolution and growth: attainable regions and experimental validation", *AIChE J.* **58**,
+  1465–1474 (2012). doi:10.1002/aic.12707 — attainable regions.
+- M. A. Lovette et al., "Crystal shape engineering", *Ind. Eng. Chem. Res.* **47**,
+  9812–9833 (2008). doi:10.1021/ie800900f
+- P. Dandekar, Z. B. Kuvadia, M. F. Doherty, "Engineering crystal morphology", *Annu. Rev.
+  Mater. Res.* **43**, 359–386 (2013). doi:10.1146/annurev-matsci-071312-121623
+- J. Li, C. J. Tilbury, S. H. Kim, M. F. Doherty, "A design aid for crystal growth
+  engineering", *Prog. Mater. Sci.* **82**, 1–38 (2016). doi:10.1016/j.pmatsci.2016.03.003
+- Z. L. Wang, "Transmission electron microscopy of shape-controlled nanocrystals and their
+  assemblies", *J. Phys. Chem. B* **104**, 1153–1175 (2000). doi:10.1021/jp993593c — shapes
+  against the {100}/{111} growth-rate ratio.
+- Y. Xia, Y. Xiong, B. Lim, S. E. Skrabalak, "Shape-controlled synthesis of metal
+  nanocrystals: simple chemistry meets complex physics?", *Angew. Chem. Int. Ed.* **48**,
+  60–103 (2009). doi:10.1002/anie.200802248
+- E. Ringe, R. P. Van Duyne, L. D. Marks, "Kinetic and thermodynamic modified Wulff
+  constructions for twinned nanoparticles", *J. Phys. Chem. C* **117**, 15859–15870 (2013).
+  doi:10.1021/jp401566m — the kinetic Wulff construction.
+- C. R. Bealing, W. J. Baumgardner, J. J. Choi, T. Hanrath, R. G. Hennig, "Predicting
+  nanocrystal shape through consideration of surface–ligand interactions", *ACS Nano* **6**,
+  2118–2127 (2012). doi:10.1021/nn3000466
+- P. Hartman, P. Bennema, "The attachment energy as a habit controlling factor", *J. Cryst.
+  Growth* **49**, 145–156 (1980). doi:10.1016/0022-0248(80)90075-5
+- A. R. Roosen, R. P. McCormack, W. C. Carter, "Wulffman: a tool for the calculation and
+  display of crystal shapes", *Comput. Mater. Sci.* **11**, 16–26 (1998).
+  doi:10.1016/S0927-0256(97)00167-5
+- K. Suresh, A. P. Kalenak, A. Sotuyo, A. J. Matzger, "Metal–organic framework (MOF)
+  morphology control by design", *Chem. Eur. J.* **28**, e202200334 (2022).
+  doi:10.1002/chem.202200334
+- K. Suresh, C. A. Carey, A. J. Matzger, "Metal–organic frameworks (MOFs) morphology control:
+  recent progress and challenges", *Cryst. Growth Des.* **24**, 2288–2300 (2024).
+  doi:10.1021/acs.cgd.3c01339
+
 ## Rendering and colour
 
 - J. Jimenez, X.-C. Wu, A. Pesce and A. Jarabo, "Practical Realtime Strategies for Accurate

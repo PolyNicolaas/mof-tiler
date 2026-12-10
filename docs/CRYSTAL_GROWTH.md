@@ -128,4 +128,9 @@ up-and-down sweep.
 - G. Wulff, Z. Kristallogr. 34, 449 (1901) - equilibrium/growth shape construction.
 - J. D. H. Donnay and D. Harker, Am. Mineral. 22, 446 (1937) - BFDH with space-group extinctions.
 - P. Hartman and W. G. Perdok, Acta Cryst. 8, 49-52 (1955) - periodic bond chains and morphology.
+- Shape diagrams (Crystal → Shapes): M. Salvalaglio et al., Angew. Chem. Int. Ed. 52, 13369
+  (2013), doi:10.1002/anie.201304562; steady-state shapes, R. C. Snyder and M. F. Doherty,
+  AIChE J. 53, 1337 (2007), doi:10.1002/aic.11132; attainable regions, M. A. Lovette et al.,
+  AIChE J. 58, 1465 (2012), doi:10.1002/aic.12707. More in
+  [SHAPE_DIAGRAM_READING.md](SHAPE_DIAGRAM_READING.md).
 - mp4-muxer (MIT, Vanilagy) and three.js ConvexHull (MIT) are vendored in app/vendor.

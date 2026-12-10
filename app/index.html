@@ -91,7 +91,7 @@
         <span class="step-sep tiles-only"></span>
         <!-- crystal -->
         <button class="step crystal-only" data-step="faces" title="Growth faces and their rates"><svg class="ic" viewBox="0 0 24 24"><path d="M12 2l8 6-3 12H7L4 8z M4 8h16 M12 2v6 M7 20l5-12 5 12"/></svg><span class="cap">Faces</span></button>
-        <button class="step crystal-only" data-step="shapes" title="Every shape the face rates can give: try many rates, map them"><svg class="ic" viewBox="0 0 24 24"><path d="M3 3h18v18H3z M3 12c4-1 6-5 9-9 M12 21c1-4 5-6 9-9 M8 21c0-5 3-8 13-9"/></svg><span class="cap">Shapes</span></button>
+        <button class="step crystal-only" data-step="shapes" title="Every shape the face rates can give: try many rates and draw their shape diagram"><svg class="ic" viewBox="0 0 24 24"><path d="M3 3h18v18H3z M3 12c4-1 6-5 9-9 M12 21c1-4 5-6 9-9 M8 21c0-5 3-8 13-9"/></svg><span class="cap">Shapes</span></button>
         <button class="step crystal-only" data-step="surface" title="The atoms and broken bonds at one face"><svg class="ic" viewBox="0 0 24 24"><path d="M3 15l9-4 9 4-9 4z M6 13.7V9 M12 11V6 M18 13.7V9"/><circle cx="6" cy="8" r="1.4"/><circle cx="12" cy="5" r="1.4"/><circle cx="18" cy="8" r="1.4"/></svg><span class="cap">Surface</span></button>
         <button class="step crystal-only" data-step="grow" title="A video of the crystal growing, from a nucleus to microns"><svg class="ic" viewBox="0 0 24 24"><path d="M4 5h12v14H4z M16 9l5-3v12l-5-3"/></svg><span class="cap">Grow</span></button>
         <button class="step crystal-only" data-step="cstyle" title="How the crystal is drawn"><svg class="ic" viewBox="0 0 24 24"><path d="M15.5 3.5l5 5L9 20H4v-5z M13 6l5 5"/></svg><span class="cap">Style</span></button>
@@ -376,7 +376,7 @@
           <button class="btn primary" id="shRun" disabled>Find the shapes</button>
         </section>
         <div id="shOut" hidden>
-          <section class="card"><h3>Map</h3>
+          <section class="card"><h3>Shape diagram</h3>
             <label class="field"><span>Across</span><select id="shX"></select></label>
             <label class="field"><span>Up</span><select id="shY"></select></label>
             <label class="field"><span>Colour by</span><select id="shColour"><option value="kind">kind of shape</option><option value="elongation">how elongated</option></select></label>
@@ -390,6 +390,18 @@
             <div class="hint">Click a kind to use its rates (Faces then shows them). Shapes are Wulff constructions from the model's rates: what the faces could do, not a prediction of a real habit.</div>
           </section>
         </div>
+        <section class="card shrefs"><h3>What came before</h3>
+          <div class="hint">This map is a <b>shape diagram</b>: crystal habit against the relative growth rates of its faces, as Salvalaglio et al. named it. Growing crystals tend to the steady-state shape these rates set (Snyder &amp; Doherty), and a growth path walks through the shapes that changing the rates can reach, the <i>attainable region</i> (Lovette et al.). Nanocrystal chemists know one line of it: cube to octahedron as the {100}/{111} rate ratio rises.</div>
+          <ul class="refs">
+            <li><a href="https://doi.org/10.1002/anie.201304562" target="_blank" rel="noopener">Salvalaglio et al. 2013</a>, Angew. Chem.: the shape diagram</li>
+            <li><a href="https://doi.org/10.1002/aic.11132" target="_blank" rel="noopener">Snyder &amp; Doherty 2007</a>, AIChE J.: steady-state shapes</li>
+            <li><a href="https://doi.org/10.1002/aic.12707" target="_blank" rel="noopener">Lovette, Muratore &amp; Doherty 2012</a>, AIChE J.: attainable regions</li>
+            <li><a href="https://doi.org/10.1021/jp401566m" target="_blank" rel="noopener">Ringe, Van Duyne &amp; Marks 2013</a>, J. Phys. Chem. C: kinetic Wulff shapes</li>
+            <li><a href="https://doi.org/10.1021/jp993593c" target="_blank" rel="noopener">Wang 2000</a>, J. Phys. Chem. B: shapes against the {100}/{111} ratio</li>
+            <li><a href="https://doi.org/10.1002/chem.202200334" target="_blank" rel="noopener">Suresh et al. 2022</a>, Chem. Eur. J.: MOF morphology by design</li>
+          </ul>
+          <div class="hint">The full list, with what each paper should tell us: <a href="https://github.com/PolyNicolaas/mof-tiler/blob/main/docs/SHAPE_DIAGRAM_READING.md" target="_blank" rel="noopener">reading list</a>.</div>
+        </section>
       </div>
 
       <div class="page" data-page="surface">

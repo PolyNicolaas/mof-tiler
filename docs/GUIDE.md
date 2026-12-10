@@ -189,11 +189,12 @@ half**, or you will see its open side as it turns. **Crystal → Shapes** finds 
 thousands of rates for the most important face families (each ×0.1 to ×10) and sorts the
 crystals by which faces show. The kinds are listed with a picture, how common each is among the
 rates tried, and whether it is a rod, a plate or a block; click one to use its rates. The
-**map** puts two families' rates across and up, coloured by kind (or by how elongated the
+**shape diagram** puts two families' rates across and up, coloured by kind (or by how elongated the
 crystal is), with the present rates as a dot: click anywhere on it to use those rates.
 **Shift-click** on the map sets a growth path: the crystal starts at the dot's rates and ends at
 the point clicked (drawn as an arrow), and **Grow → Preview** shows it changing on the way, as a
-modulator added through the synthesis would.
+modulator added through the synthesis would. **What came before** lists the earlier work on shape diagrams (the
+full reading list is [SHAPE_DIAGRAM_READING.md](SHAPE_DIAGRAM_READING.md)).
 Growth videos are separate (**Crystal →
 Grow**): there each face family can also change its rate from the start of the growth to the
 end, gradually or at a chosen size (**Rates during growth**). By default the video runs by
