@@ -25,7 +25,7 @@ jobs:
         run: desktop/scripts/bundle-engine.sh
       - name: Test the bundled engine
         run: |
-          P=/Users/Shared/mof-tiler/engine-$(node -p "require('./desktop/package.json').version")
+          P=/Users/Shared/mof-tiler/engine-$(cat desktop/julia-engine/VERSION)
           JULIA_DEPOT_PATH="$RUNNER_TEMP/depot:$P/depot" MOFTILER_WEBGAVROG=$P/webgavrog \
             $P/julia/bin/julia --project=$P/engine $P/engine/bin/moftiler.jl cif app/examples/toy-pcu.cif --out /tmp/toy.json --no-cache
           grep -q '4^6' /tmp/toy.json
