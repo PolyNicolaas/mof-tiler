@@ -6,11 +6,13 @@
 #   desktop/scripts/bundle-engine.sh            (after scripts/setup.sh; the workflow runs it)
 #
 # Precompiled packages remember where Julia was when they were compiled, so the bundle is built
-# at a fixed place, /Users/Shared/mof-tiler/engine-<version> (macOS) or /tmp/mof-tiler/engine-
-# <version>, and the app puts a copy there on first launch (an instant clone on APFS).
+# at a fixed place, /Users/Shared/mof-tiler/engine-<version>-<commit> (macOS) or /tmp/mof-tiler/engine-
+# <version>-<commit>, and the app puts a copy there on first launch (an instant clone on APFS).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-VER=$(node -p "require('./desktop/package.json').version")
+# the version and the commit: each build gets its own engine folder, so an app never picks up
+# an engine left there by an earlier build with the same version number
+VER="$(node -p "require('./desktop/package.json').version")-$(git rev-parse --short=7 HEAD 2>/dev/null || date +%s)"
 JV=${JULIA_VERSION:-1.11.7}
 case "$(uname -s)-$(uname -m)" in
   Darwin-arm64)  URL="https://julialang-s3.julialang.org/bin/mac/aarch64/${JV%.*}/julia-$JV-macaarch64.tar.gz"; BASE=/Users/Shared/mof-tiler ;;

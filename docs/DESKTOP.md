@@ -55,7 +55,7 @@ uses `desktop/engine` if it has been compiled, else Julia and `engine/bin/moftil
 |---|---|
 | `desktop/main.js` | The window (Electron), downloads saved through a save dialog, links opened in the browser |
 | `desktop/server.js` | The page's local server (the same endpoints as `tools/server.py`), on a free port of 127.0.0.1 |
-| `desktop/scripts/bundle-engine.sh` | Julia, the engine's code and its packages precompiled, and webGavrog, built at `/Users/Shared/mof-tiler/engine-<version>` and copied into the app (`Resources/julia-engine`) |
+| `desktop/scripts/bundle-engine.sh` | Julia, the engine's code and its packages precompiled, and webGavrog, built at `/Users/Shared/mof-tiler/engine-<version>-<commit>` (one per build) and copied into the app (`Resources/julia-engine`) |
 | `engine/build/build_app.jl` | Optional: compiles the engine with PackageCompiler into one program (`desktop/engine`, used first when present). Needs more than 7 GB of memory, so the workflow bundles Julia instead |
 | webGavrog | The symmetric embedder, run with Electron's own Node.js (`ELECTRON_RUN_AS_NODE`) |
 | Self-test | `MOFTILER_SELFTEST=dir mof-tiler.app/Contents/MacOS/mof-tiler` opens an example, finds its tiling, saves a screenshot and `selftest.json`, and quits; the workflow runs it on every build |
