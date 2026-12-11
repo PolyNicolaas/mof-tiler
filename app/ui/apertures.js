@@ -82,7 +82,7 @@ export function apertureOpts() {
   return { windowAt: apData.windowAt, kinds: apData.kinds, colors: apColors(), opacity: +$('apOp').value, necks: $('apNecks').checked, style: apStyle(), mouth: +$('apMouth').value,
     hidden: [...hiddenKinds], outer: $('apOuter').checked, neckColor: $('apNeckColor').value === 'one' ? $('apNeckOne').value : $('apNeckColor').value, tilePore: $('apNecks').checked ? apData.tilePore : null,
     // the pores drawn with the necks keep the Pores colours and visibility
-    poreKinds: currentPores()?.kinds || [], poreColors: poreColors(), poreHidden: [...S.poreHidden], poreOpacity: +$('poOp').value };
+    poreKinds: currentPores()?.kinds || [], poreColors: poreColors(), poreHidden: [...S.poreHidden], poreOpacity: +$('poOp').value, poreSize: +$('poSize').value };
 }
 // what is shown now (legend, methods), or null
 export function shownApertures() { const o = apertureOpts(); return o && S.mode === 'tiles' ? o : null; }

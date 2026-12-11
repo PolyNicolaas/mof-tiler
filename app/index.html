@@ -152,6 +152,7 @@
         <section class="card"><h3>Pores</h3>
           <label class="check"><input type="checkbox" id="poShow"> Show the pores</label>
           <label class="field"><span>Opacity</span><input id="poOp" type="range" min="0.05" max="1" step="0.05" value="0.2"></label>
+          <label class="field" title="Draw the spheres smaller than measured so the framework shows in front (the sizes reported do not change)"><span>Sphere size</span><input id="poSize" type="range" min="0.3" max="1" step="0.05" value="1"></label>
           <div id="poInfo" class="hint">The largest empty sphere in each cavity, touching the atoms' van der Waals surfaces. Sizes are diameters (Di), refined to about 0.02 Å; they depend on the atomic radii used (Bondi).</div>
           <div id="poKinds" style="display:grid;gap:4px"></div>
         </section>

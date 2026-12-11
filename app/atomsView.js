@@ -101,7 +101,10 @@ export function buildStructure(st, o, selection = new Set()) {
     const hid = new Set(o.pores.hidden || []);
     for (const [k, list] of groupBy(placed, x => x[0])) {
       if (hid.has(k)) continue;
-      const mesh = balls(list.map(x => [x[1], x[2]]), new THREE.MeshPhysicalMaterial({ color: o.pores.colors[k % o.pores.colors.length], transparent: true, opacity: o.pores.opacity ?? 0.2, depthWrite: false, roughness: 0.4, clearcoat: 0.5 }));
+      // size: drawn smaller than measured (so the framework shows in front); opaque spheres
+      // write depth, or atoms behind them show through
+      const op = o.pores.opacity ?? 0.2, solid = op >= 0.99, sc = o.pores.size ?? 1;
+      const mesh = balls(list.map(x => [x[1], x[2] * sc]), new THREE.MeshPhysicalMaterial({ color: o.pores.colors[k % o.pores.colors.length], transparent: !solid, opacity: op, depthWrite: solid, roughness: 0.4, clearcoat: 0.5 }));
       mesh.renderOrder = 2;
       group.add(mesh);
     }

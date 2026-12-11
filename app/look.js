@@ -12,7 +12,7 @@ export const FINISHES = {
   plastic:  { roughness: 0.25, clearcoat: 1.0, clearcoatRoughness: 0.05, env: 0.85, metalness: 0, flat: false },
   metallic: { roughness: 0.3, clearcoat: 0.4, clearcoatRoughness: 0.15, env: 1.0, metalness: 0.65, flat: false },
   // tiling posters: strongly metallic, so reflections take the surface's own colour; no varnish
-  poster:   { roughness: 0.3, clearcoat: 0.0, clearcoatRoughness: 0.3, env: 1.25, metalness: 1.0, flat: false },
+  poster:   { roughness: 0.45, clearcoat: 0.0, clearcoatRoughness: 0.3, env: 0.6, metalness: 1.0, flat: false },
   flat:     { roughness: 1, clearcoat: 0, clearcoatRoughness: 0.5, env: 0, metalness: 0, flat: true },
 };
 

@@ -16,7 +16,7 @@ export const atomOpts = () => ({
   atomScale: +$('atomScale').value, bondRadius: +$('bondRadius').value,
   repeat: [+$('ra').value || 1, +$('rb').value || 1, +$('rc').value || 1],
   showCell: $('showCell').checked, elementColors: S.elementColors, elementSizes: S.elementSizes, hiddenElements: [...S.hiddenElements], bondColor: $('bondOne').checked ? $('bondColor').value : null,
-  pores: $('poShow').checked && poreData && poreData.key === poreKey() ? { list: poreData.pores, kinds: poreData.kinds, colors: poreColors(), hidden: [...S.poreHidden], opacity: +$('poOp').value } : null,
+  pores: $('poShow').checked && poreData && poreData.key === poreKey() ? { list: poreData.pores, kinds: poreData.kinds, colors: poreColors(), hidden: [...S.poreHidden], opacity: +$('poOp').value, size: +$('poSize').value } : null,
 });
 // redraw the atoms wherever they are drawn: the structure, or inside the tiles
 export function redrawAtoms() {
@@ -352,9 +352,11 @@ async function redrawPores() {
 }
 $('poShow').onchange = async () => { if ($('poShow').checked) await computePores(); showPoreKinds(); draw(false); };
 $('poOp').oninput = () => draw(false);
+$('poSize').oninput = () => draw(false);
 export const apiPores = async (o = {}) => {
   if (o.show != null) $('poShow').checked = !!o.show;
   if (o.opacity != null) $('poOp').value = o.opacity;
+  if (o.size != null) $('poSize').value = o.size;
   if (o.colors) S.poreColors = PORE_COLORS.map((c, i) => o.colors[i] || S.poreColors?.[i] || c);
   const d = $('poShow').checked || o.compute || o.hidden ? await computePores() : poreData;
   // after the pores are found (finding them resets what is hidden)

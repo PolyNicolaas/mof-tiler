@@ -57,6 +57,7 @@ export const API_SPEC = [
   { name: 'pores', group: 'Prepare', needs: 'structure',
     options: { show: opt(B, 'draw the pores as see-through spheres', { default: false }),
                opacity: opt(N, 'pore sphere opacity, 0.05–1', { default: 0.2, min: 0.05, max: 1 }),
+               size: opt(N, 'draw the spheres at this fraction of their measured size (0.3–1), so the framework shows in front; the diameters reported do not change', { default: 1, min: 0.3, max: 1 }),
                colors: opt('array', 'colour per pore kind, largest first, e.g. ["#f5b700", "#3fa7f5"]'),
                hidden: opt('array', 'pore kinds (indices from the result) not drawn; [] shows all', { default: [] }),
                compute: opt(B, 'find the pores without drawing them', { default: false }) },
