@@ -252,12 +252,12 @@
         </section>
         <section class="card"><h3>Drawn as</h3>
           <div class="seg" role="radiogroup" title="How each window is drawn">
-            <input type="radio" name="apStyle" id="apChannel" value="channel" checked><label for="apChannel">Channels</label>
-            <input type="radio" name="apStyle" id="apOpening" value="opening"><label for="apOpening">Openings</label>
+            <input type="radio" name="apStyle" id="apPipe" value="pipe" checked><label for="apPipe">Pipes</label>
+            <input type="radio" name="apStyle" id="apOpening" value="opening"><label for="apOpening">Free area</label>
           </div>
           <div class="hint" id="apStyleHint"></div>
-          <label class="field ch-only" title="How wide each channel meets its tile: 0, as narrow as the window; 1, the whole face"><span>Channel mouth</span><input id="apMouth" type="range" min="0" max="1" step="0.05" value="0.6"></label>
-          <label class="field"><span>Opacity</span><input id="apOp" type="range" min="0.1" max="1" step="0.05" value="0.85"></label>
+          <label class="check ch-only" title="Outline each window's ring on the faces of the cages, in the window's colour"><input id="apRings" type="checkbox" checked> Outline the window rings on the faces</label>
+          <label class="field"><span>Opacity</span><input id="apOp" type="range" min="0.1" max="1" step="0.05" value="1"></label>
           <label class="check"><input id="apOuter" type="checkbox"> Also the outer windows of a cluster (to cages not drawn)</label>
         </section>
         <section class="card"><h3>Necks to the pores</h3>

@@ -255,20 +255,21 @@ Each kind has a colour and a tick box in the list: change the colour, or untick 
 **Apertures (Tiles → Apertures).** With a tiling found from the open CIF, every face
 two cages share is a window. Its free opening is the region of the face, inside its ring, clear
 of the atoms' van der Waals surfaces. **Show the windows between cages** draws them in one of
-two ways. **Channels** (the default) join the two cages across the gap between them: from a
-mouth on each cage's face, each channel narrows smoothly to the window's free opening (its
-outline smoothed a little) and widens again into the next cage, so the cages read as one
-connected network. **Channel mouth** sets how wide they meet the faces (0: as narrow as the
-window; 1: the whole face); the channels need gaps between the tiles (**Style → Tile scale**
-below 1; smaller tiles give longer channels: turning the windows on makes the tiles 0.75 if
-they are larger). A cage shown alone gets a short channel on every
-window. **Openings** draws only the free opening, flat in the shared face. The list (and legend) gives for
-each kind of window, e.g. ZIF-8's 6-ring: Ø 3.3 Å, the largest sphere that passes (the
-pore-limiting diameter); 4.0 × 3.9 Å, the widest and narrowest spans of the opening a 1 Å
-probe sweeps; and its area. Untick a kind to hide it. **Necks** joins each cage's largest pore
-to its windows, lofted from the opening, so the cavities and windows read as one void
-network: best with one cage (Shells 1, only the centre type) and tile opacity around 0.12.
-A cage with no pore inside gets no necks; the panel names those cages.
+two ways. **Pipes** (the default) draws each window true to size: a pipe as wide as the
+window's Ø, centred at its narrowest point, across the gap between the two cages (a flat disc
+where the tiles touch), so a 1.8 Å window looks half as wide as a 3.7 Å one. Smaller tiles give
+longer pipes (**Style → Tile scale**; turning the windows on makes the tiles 0.75 if they are
+larger). **Outline the window rings** marks each window's ring on the cages' faces in its colour.
+**Free area** draws instead the free opening itself, flat in the shared face: its shape, not
+just its size; seen best through see-through tiles. The list (and legend) gives for each kind
+of window, e.g. ZIF-8's 6-ring: Ø 3.3 Å, the largest sphere that passes (the pore-limiting
+diameter); 4.0 × 3.9 Å, the widest and narrowest spans of the opening a 1 Å probe sweeps; and
+its area. Untick a kind to hide it. **Join each cage's pore to its windows** (necks) adds a
+tapered pipe from the pore sphere of each cage to each of its windows, and the pores, so the
+cavities and windows read as one network of balls and pipes: best with one cage and its
+neighbours (Shells 1, other types 0) and tile opacity around 0.15; with Pores → Sphere size
+below 1 the pipes show more. A cage with no pore inside, or whose pore nearly reaches the
+window, gets no neck there; the panel names cages with no pore.
 Sizes are for a rigid framework; linkers that swing can let larger molecules through.
 A ring whose nodes lie more than 1 Å off its plane is marked **puckered** (ZIF-1's 8-rings,
 2.8 Å): its opening is measured flat in that plane, so its Ø is approximate.
