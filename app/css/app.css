@@ -321,3 +321,7 @@ body.shelf-on .chip { right: 172px; }
 .shrefs .refs a, .shrefs .hint a { color: var(--accent, #2f6fd6); }
 .hint .warn { color: var(--warn); }
 .hint.warn { color: var(--warn); }
+details.about { margin-top: 4px; }
+details.about > summary { cursor: pointer; color: var(--accent); font-size: 12px; user-select: none; }
+details.about[open] > summary { margin-bottom: 4px; }
+details.about .hint + .hint { margin-top: 6px; }
