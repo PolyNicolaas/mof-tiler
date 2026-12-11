@@ -189,7 +189,9 @@ they apply:
 - pore diameters are largest empty spheres to van der Waals surfaces (Bondi radii, refined off the
   grid), usually a little smaller than values from other methods;
 - window sizes are for a rigid framework in the plane of the tiling's face; flexible linkers can
-  let larger molecules through (ZIF-8's 3.3 Å windows admit larger guests);
+  let larger molecules through (ZIF-8's 3.3 Å windows admit larger guests). Windows with
+  `puckered: true` (ring nodes more than 1 Å off the plane; `pucker` gives how far) are measured
+  flat in the ring's mean plane, so their diameter is approximate: say so;
 - net names come from matching against RCSR; cite RCSR when a net name appears in a figure;
 - the `methods()` paragraph, for their methods section.
 

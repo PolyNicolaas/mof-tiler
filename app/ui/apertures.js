@@ -5,8 +5,12 @@ import { findApertures } from '../apertures.js';
 import { APERTURE_COLORS } from '../look.js';
 import { $, S, idle, nextFrame, sym, toast, v, withBusy } from './core.js';
 import { currentPores, ensurePores, poreColors } from './atoms.js';
+
 import { framesMatch } from './tiles.js';
 import { setMode } from './modes.js';
+
+// a ring whose nodes lie further than this (A) off its plane is flagged: Ø is measured flat
+export const PUCKERED = 1.0;
 
 let apData = null;          // {key, windows, kinds, windowAt, tilePore}
 let hiddenKinds = new Set(); // window kinds not drawn (indices into kinds)
@@ -85,7 +89,7 @@ function listKinds() {
   box.innerHTML = apData.kinds.map((k, i) => `<label class="check" style="gap:8px"><input type="checkbox" data-kind="${i}" ${hiddenKinds.has(i) ? '' : 'checked'}>` +
     `<input type="color" data-ac="${i}" value="${ac[i % ac.length]}" style="width:22px;height:18px;padding:0;border:0">` +
     `${k.ring}-ring Ø ${k.d.toFixed(1)} Å <span class="hint">${k.long.toFixed(1)} × ${k.short.toFixed(1)} Å · ${k.area.toFixed(0)} Å² · ${k.between[0] === k.between[1] ? `two ${sym(k.between[0])}` : `${sym(k.between[0])} | ${sym(k.between[1])}`} · × ${k.count} per cell` +
-    `<br>node to node: ${k.edgeSpan.toFixed(1)} Å along the ring, ${k.acrossShort < k.acrossSpan - 0.3 ? `${k.acrossShort.toFixed(1)}–` : ''}${k.acrossSpan.toFixed(1)} Å across${k.planes.length ? ` · in ${k.planes.slice(0, 2).join(', ')}` : ''}</span></label>`).join('');
+    `<br>node to node: ${k.edgeSpan.toFixed(1)} Å along the ring, ${k.acrossShort < k.acrossSpan - 0.3 ? `${k.acrossShort.toFixed(1)}–` : ''}${k.acrossSpan.toFixed(1)} Å across${k.planes.length ? ` · in ${k.planes.slice(0, 2).join(', ')}` : ''}${k.pucker > PUCKERED ? `<br><span class="warn" title="The opening is measured flat in the ring's mean plane; with the nodes this far off it, the true narrowest point through the window may differ.">⚠ puckered ring: nodes up to ${k.pucker.toFixed(1)} Å off its plane, so Ø is approximate</span>` : ''}</span></label>`).join('');
   box.querySelectorAll('input[data-kind]').forEach(el => (el.onchange = () => {
     const i = +el.dataset.kind; if (el.checked) hiddenKinds.delete(i); else hiddenKinds.add(i); redraw();
   }));
@@ -168,5 +172,5 @@ export const apiApertures = async (o = {}) => {
   await idle();
   return apData.kinds.map((k, i) => ({ i, ring: k.ring, between: k.between, diameter: +k.d.toFixed(2), range: [+k.dMin.toFixed(2), +k.dMax.toFixed(2)],
     long: +k.long.toFixed(2), short: +k.short.toFixed(2), area: +k.area.toFixed(1), perCell: k.count,
-    nodeSpan: { along: +k.edgeSpan.toFixed(2), across: +k.acrossSpan.toFixed(2), acrossMin: +k.acrossShort.toFixed(2) }, planes: k.planes, color: apColors()[i % APERTURE_COLORS.length], shown: $('apShow').checked && !hiddenKinds.has(i) }));
+    nodeSpan: { along: +k.edgeSpan.toFixed(2), across: +k.acrossSpan.toFixed(2), acrossMin: +k.acrossShort.toFixed(2) }, pucker: +k.pucker.toFixed(2), puckered: k.pucker > PUCKERED, planes: k.planes, color: apColors()[i % APERTURE_COLORS.length], shown: $('apShow').checked && !hiddenKinds.has(i) }));
 };
