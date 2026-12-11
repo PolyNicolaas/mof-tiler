@@ -11,7 +11,7 @@
 const B = 'boolean', N = 'number', I = 'integer', S = 'string';
 const opt = (type, desc, extra = {}) => ({ type, desc, ...extra });
 
-export const FINISH_NAMES = ['glossy', 'satin', 'matte', 'plastic', 'metallic', 'flat'];
+export const FINISH_NAMES = ['glossy', 'satin', 'matte', 'plastic', 'metallic', 'poster', 'flat'];
 export const BG_NAMES = ['white', 'transparent', 'light', 'slide', 'black'];
 export const PALETTE_KEYS = ['classic', 'okabeIto', 'pastel', 'bold', 'ocean', 'earth', 'grey'];
 
@@ -111,6 +111,8 @@ export const API_SPEC = [
                centerType: opt(I, 'tile type at the centre', { default: 0 }),
                shrink: opt(N, 'tile size towards its centre (gaps between tiles)', { default: 0.88 }),
                bulge: opt(N, 'how much faces bow outwards', { default: 0.2 }),
+               bevel: opt(N, 'rounded edges and corners: 0 sharp, 0.1-0.3 rounded (faces stay flat, no rims)', { default: 0, min: 0, max: 0.45 }),
+               poster: opt(B, 'the poster look in one go: bevel 0.12, no rims, flat faces, shrink 0.95, the poster finish, poster colours; later options in the same call override it'),
                edgeWidth: opt(N, 'outline width, pixels', { default: 2 }),
                tileOpacity: opt(N, 'below 1, tiles are see-through', { default: 1 }),
                showAtoms: opt(B, 'draw the atoms inside the shown tiles', { default: false }),

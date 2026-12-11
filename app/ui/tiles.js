@@ -1,5 +1,5 @@
 // Tiles and Net modes: tilings from the engine, the cluster, tile types, the net next to its reference, selecting and hiding tiles.
-import { LOOK, NET_TYPE_COLORS, setLook } from '../look.js';
+import { LOOK, NET_TYPE_COLORS, PALETTES, setLook } from '../look.js';
 import { atomOpts } from './atoms.js';
 import { apertureAvailability } from './apertures.js';
 import { $, S, busy, done, download, progress, sym, toast, v, withBusy } from './core.js';
@@ -8,7 +8,7 @@ import { openPanel, updateEmpty } from './modes.js';
 import { applySection } from './viewTools.js';
 
 // ------------------------------------------------------------ tiling
-const sliders = ['radius', 'shrink', 'bulge', 'edgeWidth', 'tileOpacity'];
+const sliders = ['radius', 'shrink', 'bulge', 'bevel', 'edgeWidth', 'tileOpacity'];
 // atoms can be drawn with the tiles when both are in the same crystal frame (same cell)
 // the open structure has this cell (rows a, b, c), to 1% in each length
 function sameCellAsStructure(cell) {
@@ -88,6 +88,14 @@ export function showScene(data, stay = false) {
   if (S.mode === 'tiles' && !v.lock) requestAnimationFrame(() => v.fitTight());
 }
 for (const k of sliders) $(k).oninput = () => v.set({ [k]: parseFloat($(k).value) });
+// the look of POV-Ray tiling posters: rounded edges, no rims, flat faces, metallic, saturated colours
+export function posterLook() {
+  setLook({ finish: 'poster' }); syncLookUI();
+  const n = v.data?.types.length || 0, P = PALETTES.poster;
+  v.set({ bevel: 0.12, bulge: 0, edgeWidth: 0, shrink: 0.95, ...(n ? { colors: Array.from({ length: n }, (_, i) => P[i % P.length]) } : {}) });
+  syncTiling();
+}
+$('posterLook').onclick = posterLook;
 // the tiles' rims: the Look's outline colour, one colour, or each tile's colour (darker)
 const rimOpt = () => ($('rimMode').value === 'look' ? null : $('rimMode').value === 'tile' ? 'tile' : $('rimColor').value);
 $('rimMode').onchange = () => v.set({ outlineColor: rimOpt() });

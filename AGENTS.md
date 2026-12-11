@@ -99,7 +99,7 @@ first, e.g. `atoms(): option style "ballstik" is not one of "ballstick", "stick"
 |---|---|
 | The framework | `atoms({"cells": [2,2,1]})`, `view({"along": "c", "ortho": true})` |
 | Its pores | add `pores({"show": true})` (opacity 0.2 by default; the legend lists diameters). These are the cavities' largest included spheres; for the windows between them see apertures. Looking down a cell axis, cavities of different sizes can lie behind one another, so the colours mix: say so in the caption, or look along another direction (e.g. `[1,1,0]`) |
-| The cages (natural tiling) | `tile()`, `mode("tiles")`, `tiles({"shells": 1})`, `view({"tileAxis": "vertex", "ortho": true})` (3-fold axis; also `"fourfold"`, `"twofold"`, or `"along"` a cell direction); framework inside: `tiles({"showAtoms": true, "tileOpacity": 0.4})` |
+| The cages (natural tiling) | `tile()`, `mode("tiles")`, `tiles({"shells": 1})`, `view({"tileAxis": "vertex", "ortho": true})` (3-fold axis; also `"fourfold"`, `"twofold"`, or `"along"` a cell direction); framework inside: `tiles({"showAtoms": true, "tileOpacity": 0.4})`; poster style (rounded edges, no rims, metallic, saturated colours): `tiles({"poster": true})`, or `{"bevel": 0.12}` alone |
 | One cage with its framework | `tiles({"shells": 1, "typeShells": {"0": 0}, "showAtoms": true, "atomTiles": "centre", "tileOpacity": 0.35})` (type 0 alone; use the cage's index from `tiles()["types"]`); `atomMargin` (Å, default 1.5) sets how far past its faces atoms may reach |
 | How the cage types pack | `tiles({"pack": true})`: one tile of each kind joined face to face; `{"pack": false}` returns to the cluster |
 | One cage type alone | `tiles({"shells": 0, "hidden": [i, ...]})` with indices from `tiles()["types"]` |

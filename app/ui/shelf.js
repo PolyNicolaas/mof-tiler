@@ -33,7 +33,7 @@ function renderThumbs() {
   const dir = new THREE.Vector3(0.5, 0.4, 1).normalize();
   const out = d.types.map((ty, i) => {
     const tile = d.tiles.find(t => t.type === i); if (!tile) return null;
-    const { c, pos, nrm, seg } = tileFaces(tile, new THREE.Vector3(), 1, v.opts.bulge);
+    const { c, pos, nrm, seg } = tileFaces(tile, new THREE.Vector3(), 1, v.opts.bulge, v.opts.bevel || 0);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
     const mesh = new THREE.Mesh(g, surface(v.opts.colors[i] || '#cccccc', { side: THREE.DoubleSide, polygonOffset: true }));
