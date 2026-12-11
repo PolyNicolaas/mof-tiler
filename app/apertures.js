@@ -59,7 +59,9 @@ export function findApertures(tiling, st, { step = 0.25 } = {}) {
     let n = [0, 0, 0];
     for (let i = 0; i < f.length; i++) { const p = f[i], q = f[(i + 1) % f.length]; n = add(n, [(p[1] - q[1]) * (p[2] + q[2]), (p[2] - q[2]) * (p[0] + q[0]), (p[0] - q[0]) * (p[1] + q[1])]); }
     n = unit(n);
-    const u = unit(sub(f[0], c)), w = cross(n, u);
+    // u in the plane: a puckered ring's first node lies off the plane, and without the
+    // projection the slice would tilt with it (copies of one window measured differently)
+    const d0 = sub(f[0], c), u = unit(sub(d0, mul(n, dot(d0, n)))), w = cross(n, u);
     const poly = f.map(p => { const d = sub(p, c); return [dot(d, u), dot(d, w)]; });
     const ringR = Math.max(...poly.map(p => Math.hypot(p[0], p[1])));
     // atoms (periodic images) near the face

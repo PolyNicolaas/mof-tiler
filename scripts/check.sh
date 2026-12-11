@@ -15,6 +15,7 @@ echo "== CIF reading"; node engine/test/test_structure.mjs app/examples/*.cif
 echo "== suggested clean-up matches each example CIF's own formula"; node engine/test/test_cleanup.mjs
 echo "== API reference in step with app/ui/apiSpec.js"; node tools/gen_api_docs.mjs --check
 echo "== crystal shapes against the literature (Wang 2000 thresholds)"; node tools/check_morphology.mjs
+echo "== windows: puckered rings measured the same whatever node comes first"; node tools/check_apertures.mjs
 echo "== recipes parse"; for r in tools/recipes/*.json; do python3 -c "import json,sys; d=json.load(open(sys.argv[1])); assert {\"about\",\"needs\",\"steps\"} <= set(d), sys.argv[1]" "$r"; done
 echo "== the app, headless (pictures in $OUT)"; python3 tools/mof_tiler.py tools/smoke.json --out "$OUT" | grep -v "^127.0.0.1"
 for f in nun.png nun.svg crystal.pdf turntable.mp4 model.stl model.glb smoke.moftiler.json interface.png; do
