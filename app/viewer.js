@@ -601,7 +601,7 @@ export class Viewer {
       if ((ap.poreHidden || []).includes(k)) continue;
       if (!byKind.has(k)) byKind.set(k, []); byKind.get(k).push([p, r]);
     }
-    for (const [k, list] of byKind) g.add(balls(list, surface((ap.poreColors || ['#f5b700'])[k % (ap.poreColors || ['#f5b700']).length], { opacity: ap.poreOpacity ?? 0.25 })));
+    for (const [k, list] of byKind) g.add(balls(list.map(([p, r]) => [p, r * (ap.poreSize ?? 1)]), surface((ap.poreColors || ['#f5b700'])[k % (ap.poreColors || ['#f5b700']).length], { opacity: ap.poreOpacity ?? 0.25 })));
     g.userData.poreKinds = [...byKind.keys()]; g.userData.windowKinds = [...new Set([...fills.keys(), ...[...chans].filter(([, c]) => c.pos.length).map(([k]) => k)])];
     return g;
   }

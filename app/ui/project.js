@@ -48,7 +48,7 @@ function projectData() {
     crystal: S.cry ? { name: S.cry.name, labels: S.cry.families.map(f => f.label), mult: S.cry.mult, colors: S.cry.colors, view: S.cry.view || null } : null,
     surface: S.surf && S.viewKind === 'surface' ? { fam: S.surf.fam, termIndex: S.surf.termIndex, view: S.surf.view } : null,
     // what is drawn on top: pores and windows with their colours and hidden kinds, hidden elements
-    pores: { show: $('poShow').checked, opacity: +$('poOp').value, colors: S.poreColors, hidden: [...S.poreHidden] },
+    pores: { show: $('poShow').checked, opacity: +$('poOp').value, size: +$('poSize').value, colors: S.poreColors, hidden: [...S.poreHidden] },
     apertures: apertureSettings(), hiddenElements: [...S.hiddenElements],
     cameras: { ...S.cams, [S.mode]: cameraNow() },
     camera: { position: c.position.toArray(), target: t.toArray(), fov: c.fov, zoom: c.zoom, ortho: c.ortho,
@@ -73,7 +73,7 @@ async function openProject(p) {
     // pores: found again (they are not stored), with their colours and hidden kinds
     if (S.st && p.pores) {
       $('poShow').checked = false;
-      await apiPores({ compute: !!p.pores.show, show: !!p.pores.show, opacity: p.pores.opacity, colors: p.pores.colors || undefined, hidden: p.pores.hidden || [] });
+      await apiPores({ compute: !!p.pores.show, show: !!p.pores.show, opacity: p.pores.opacity, size: p.pores.size ?? 1, colors: p.pores.colors || undefined, hidden: p.pores.hidden || [] });
     }
     // tiling: the scene, then its options (colours, hidden tiles, cluster)
     if (p.tiling) {

@@ -173,6 +173,7 @@ Largest empty spheres to the van der Waals surfaces (Bondi radii), found on a gr
 |---|---|---|---|---|
 | `show` | boolean |  | false | draw the pores as see-through spheres |
 | `opacity` | number | 0.05–1 | 0.2 | pore sphere opacity, 0.05–1 |
+| `size` | number | 0.3–1 | 1 | draw the spheres at this fraction of their measured size (0.3–1), so the framework shows in front; the diameters reported do not change |
 | `colors` | array |  |  | colour per pore kind, largest first, e.g. ["#f5b700", "#3fa7f5"] |
 | `hidden` | array |  | [] | pore kinds (indices from the result) not drawn; [] shows all |
 | `compute` | boolean |  | false | find the pores without drawing them |

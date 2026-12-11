@@ -13,7 +13,8 @@ document.querySelectorAll('[data-tdir]').forEach(b => (b.onclick = () => { v.vie
 document.querySelectorAll('[data-axis]').forEach(b => (b.onclick = () => v.viewTileAxis(b.dataset.axis)));
 // turn about the middle of what is shown (double-click in the view: about the point clicked)
 $('centreRot').onclick = () => { if (!v.centreRotation()) toast('Nothing is shown yet.'); };
-$('fit').onclick = () => { S.mode === 'atoms' ? draw(true) : S.mode === 'net' ? drawNets(true) : S.mode === 'crystal' ? drawCrystal(true) : v.build(true); v.fitTight(); };
+// Fit frames what is drawn again, keeping the viewing direction (the direction buttons turn it)
+$('fit').onclick = () => { S.mode === 'atoms' ? draw(false) : S.mode === 'net' ? drawNets(false) : S.mode === 'crystal' ? drawCrystal(false) : v.build(false); v.fitTight(); };
 // ------------------------------------------------------------ image size
 const PRESETS = {
   screen: () => ({ unit: 'px', w: $('view').clientWidth * 2, h: $('view').clientHeight * 2, dpi: 144, lock: true }),
