@@ -11,7 +11,9 @@ records page errors, console errors and error toasts. Screenshots of every panel
     python3 tools/check_ui.py [--engine] [--cif app/examples/HKUST-1.cif] [--out DIR]
 Exit status 1 if anything broke.
 """
-import os, sys, time
+import os
+import time
+import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mof_tiler import MofTiler
 
@@ -128,6 +130,23 @@ def main():
                 page.wait_for_timeout(250)
             settle(500); check("find the tiling")
             if not page.evaluate("() => !!window.mofTiler.data"): problems.append("find the tiling: no tiling after 5 min")
+            else:
+                # the windows-and-necks path a person takes, each click timed: a hang here once stalled
+                # a click-through (ZIF-1), so a real one fails the check and says at which click
+                page.click('.mode[data-mode="tiles"]'); settle(); step("apertures")
+                for what, sel in (("show the windows", "#apShow"), ("join pores to windows (necks)", "#apNecks"),
+                                  ("necks off", "#apNecks"), ("windows off", "#apShow")):
+                    t0 = time.time()
+                    try:
+                        page.evaluate(f"() => document.querySelector('{sel}').click()")
+                        page.wait_for_function("() => document.getElementById('busy')?.hidden !== false", timeout=120000)
+                        page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+                        check(f"apertures path · {what}")
+                        if time.time() - t0 > 60: problems.append(f"apertures path · {what}: took {time.time() - t0:.0f} s")
+                    except Exception as e:  # noqa
+                        page.screenshot(path=os.path.join(out, "apertures_path_stuck.png"))
+                        problems.append(f"apertures path · {what}: no answer after {time.time() - t0:.0f} s ({str(e).splitlines()[0][:80]})")
+                        break
         for mode, steps in MODES.items():
             page.click(f'.mode[data-mode="{mode}"]'); settle(400); check(f"mode {mode}")
             page.screenshot(path=os.path.join(out, f"{mode}.png"))
