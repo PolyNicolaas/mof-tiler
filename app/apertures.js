@@ -30,8 +30,8 @@ const mv = (m, v) => [dot(m[0], v), dot(m[1], v), dot(m[2], v)];
 // tiling: {cell: rows a, b, c (A), tiles: [{type, center, faces: [[[x,y,z], ...], ...]}], types: [{symbol}]}
 // st: Structure-like {cell: columns a, b, c (cart = M . frac), atoms: [{el, frac}]}, in the same frame
 // returns {windows: [{key, ring, types: [i, j], center, normal, radius (ring), point, d, tile, face,
-//                    edgeSpan, acrossSpan, acrossShort, plane}],
-//          kinds: [{ring, types: [i, j], between, d, dMin, dMax, count, edgeSpan, acrossSpan, acrossShort, planes}]}
+//                    edgeSpan, acrossSpan, acrossShort, pucker, plane}],
+//          kinds: [{ring, types: [i, j], between, d, dMin, dMax, count, edgeSpan, acrossSpan, acrossShort, pucker, planes}]}
 const RAYS = 120;
 export const PROBE = 0.5;   // A: the widths ignore cusps narrower than 1 A
 export function findApertures(tiling, st, { step = 0.25 } = {}) {
@@ -151,8 +151,12 @@ export function findApertures(tiling, st, { step = 0.25 } = {}) {
     const edgeSpan = f.reduce((a, p, i) => a + dist(p, f[(i + 1) % kRing]), 0) / kRing;
     const half = Math.floor(kRing / 2), across = f.map((p, i) => dist(p, f[(i + half) % kRing]));
     const acrossSpan = Math.max(...across), acrossShort = Math.min(...across);
+    // pucker: how far the ring's nodes lie off its plane (largest, A). The opening is measured
+    // in that plane; in a strongly puckered ring (ZIF-1's 8-rings, about 2.7 A) the true
+    // narrowest point along a path through it can lie elsewhere
+    const pucker = Math.max(...f.map(p => Math.abs((p[0] - c[0]) * n[0] + (p[1] - c[1]) * n[1] + (p[2] - c[2]) * n[2])));
     windows.push({ key: id, ring: f.length, types, center: c, normal: n, ringRadius: ringR, point: to3([bs, bt]), d: Math.max(0, 2 * bv),
-      edgeSpan, acrossSpan, acrossShort, plane: millerOf(n, A),
+      edgeSpan, acrossSpan, acrossShort, pucker, plane: millerOf(n, A),
       outline: outline2.map(to3),
       smooth: radii.map((rr, a) => { const th = 2 * Math.PI * a / RAYS; return to3([bs + rr * Math.cos(th), bt + rr * Math.sin(th)]); }),
       // the face's plane: u and w across it (the rays' 0 and 90 degrees), n through it
@@ -163,9 +167,9 @@ export function findApertures(tiling, st, { step = 0.25 } = {}) {
   const kinds = [];
   for (const wd of windows.slice().sort((x, y) => y.d - x.d)) {
     let kd = kinds.find(K => K.ring === wd.ring && K.types[0] === wd.types[0] && K.types[1] === wd.types[1] && Math.abs(K.d - wd.d) < 0.3);
-    if (!kd) kinds.push(kd = { ring: wd.ring, types: wd.types, d: wd.d, dMin: wd.d, dMax: wd.d, count: 0, sum: 0, sl: 0, ss: 0, sa: 0, se: 0, sx: 0, sxs: 0, planes: new Map() });
+    if (!kd) kinds.push(kd = { ring: wd.ring, types: wd.types, d: wd.d, dMin: wd.d, dMax: wd.d, count: 0, sum: 0, sl: 0, ss: 0, sa: 0, se: 0, sx: 0, sxs: 0, pucker: 0, planes: new Map() });
     kd.count++; kd.sum += wd.d; kd.dMin = Math.min(kd.dMin, wd.d); kd.dMax = Math.max(kd.dMax, wd.d);
-    kd.sl += wd.long; kd.ss += wd.short; kd.sa += wd.area; kd.se += wd.edgeSpan; kd.sx += wd.acrossSpan; kd.sxs += wd.acrossShort;
+    kd.sl += wd.long; kd.ss += wd.short; kd.sa += wd.area; kd.se += wd.edgeSpan; kd.sx += wd.acrossSpan; kd.sxs += wd.acrossShort; kd.pucker = Math.max(kd.pucker, wd.pucker);
     if (wd.plane) kd.planes.set(wd.plane, (kd.planes.get(wd.plane) || 0) + 1);
   }
   for (const K of kinds) {

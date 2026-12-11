@@ -187,7 +187,7 @@ Largest empty spheres to the van der Waals surfaces (Bondi radii), found on a gr
 apertures({options})        // async
 ```
 
-The windows between neighbouring cages of a tiling found from the open structure. For each face two tiles share, in its plane and inside its ring: the region clear of the atoms' van der Waals surfaces (Bondi radii, rigid framework), drawn as a channel between the two tiles that narrows to that opening (style channel) or as the flat opening (style opening); diameter, the largest sphere that passes (pore-limiting diameter); long and short, the widest and narrowest spans of the opening a 1 Å probe sweeps; area, the free area (Å²). Grouped by ring size and the two cage types. Drawn in Tiles mode; lower the tile opacity to see them; show: false turns them all off. nodeSpan: distances between the net's nodes along the window's ring and across it (Å), for matching an additive that bridges two nodes; planes: the lattice planes the windows lie in.
+The windows between neighbouring cages of a tiling found from the open structure. For each face two tiles share, in its plane and inside its ring: the region clear of the atoms' van der Waals surfaces (Bondi radii, rigid framework), drawn as a channel between the two tiles that narrows to that opening (style channel) or as the flat opening (style opening); diameter, the largest sphere that passes (pore-limiting diameter); long and short, the widest and narrowest spans of the opening a 1 Å probe sweeps; area, the free area (Å²). Grouped by ring size and the two cage types. Drawn in Tiles mode; lower the tile opacity to see them; show: false turns them all off. nodeSpan: distances between the net's nodes along the window's ring and across it (Å), for matching an additive that bridges two nodes; planes: the lattice planes the windows lie in; pucker: how far (Å) the ring's nodes lie off its plane, and puckered: more than 1 Å, where the flat-slice diameter is approximate (the true narrowest point through the window may lie off that plane).
 
 *Needs:* tiling open.
 
@@ -203,7 +203,7 @@ The windows between neighbouring cages of a tiling found from the open structure
 | `outer` | boolean |  | false | with several tiles shown, also the windows on the outside of the cluster, to cages not drawn (one tile alone shows all its windows) |
 | `opacity` | number | 0.1–1 | 0.85 | window opacity, 0.1–1 (necks are at most 0.45) |
 
-*Returns:* [{i, ring, between, diameter, range, long, short, area, perCell, nodeSpan: {along, across, acrossMin}, planes, color, shown}]
+*Returns:* [{i, ring, between, diameter, range, long, short, area, perCell, nodeSpan: {along, across, acrossMin}, pucker, puckered, planes, color, shown}]
 
 *Step:* `["apertures",{"show":true,"necks":true,"hidden":["4-ring"]}]`
 
