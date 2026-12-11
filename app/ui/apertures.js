@@ -26,7 +26,7 @@ function compute() {
   return apData;
 }
 // each tile's pore: the largest found pore whose centre lies within the tile, as an offset from
-// the tile's centre (the necks start there); none -> the tile's centre
+// the tile's centre (the necks start there); none -> null, and that cage gets no necks
 function tilePores() {
   const P = currentPores(); if (!P || !apData) return null;
   const M = S.st.cell, cart = f => [0, 1, 2].map(i => M[i][0] * f[0] + M[i][1] * f[1] + M[i][2] * f[2]);
@@ -47,6 +47,12 @@ function tilePores() {
     }
     return best;
   });
+}
+// which kinds of cage get no necks: no pore was found inside them
+function neckNote() {
+  const tp = $('apNecks').checked ? apData?.tilePore : null;
+  const none = tp ? [...new Set(v.data.tiles.map((t, i) => tp[i] ? null : t.type).filter(x => x != null))] : [];
+  $('apNeckNote').textContent = none.length ? `No necks for ${none.map(i => sym(v.data.types[i]?.symbol ?? `tile ${i}`)).join(', ')}: no pore was found inside ${none.length > 1 ? 'these cages' : 'this cage'}.` : '';
 }
 const apStyle = () => document.querySelector('input[name=apStyle]:checked')?.value || 'channel';
 export const apColors = () => APERTURE_COLORS.map((c, i) => S.apColors?.[i] || c);
@@ -117,6 +123,7 @@ async function update() {
       apData.tilePore = tilePores();
     }
   }
+  neckNote();
   listKinds();
   await redraw();
 }

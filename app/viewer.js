@@ -550,9 +550,10 @@ export class Viewer {
             push(rims, w.kind, a.x, a.y, a.z, b.x, b.y, b.z);
           }
         }
-        if (ap.necks) {
+        // a cage with no pore inside gets no necks (they would meet in a point at its centre)
+        if (ap.necks && ap.tilePore?.[ti]) {
           // loft: the window outline, out to the tile's pore sphere along the line to its centre
-          const tp = ap.tilePore?.[ti];
+          const tp = ap.tilePore[ti];
           const pc = new THREE.Vector3(...tile.center).add(shift).add(tp ? new THREE.Vector3(...tp.offset) : new THREE.Vector3());
           const rp = tp ? tp.r : 0;
           if (tp) pores.set(pc.toArray().map(x => Math.round(x * 100)).join(','), [pc, rp]);
