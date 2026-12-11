@@ -9,7 +9,7 @@ import { syncLookUI } from './lookPanel.js';
 import { methodsText } from './methods.js';
 import { setMode } from './modes.js';
 import { apiProject } from './project.js';
-import { computeTiling, drawNets, showScene, syncTiling } from './tiles.js';
+import { computeTiling, drawNets, showScene, posterLook, syncTiling } from './tiles.js';
 import { apiSection, apiSee, apiVideo } from './viewTools.js';
 import { apiShapes, fitCrystal } from './shapes.js';
 import { API_BY_NAME, API_SPEC, checkCall, helpText } from './apiSpec.js';
@@ -79,7 +79,8 @@ window.mofTilerAPI = {
       const bad = o.atomTiles.filter(k => typeof k === 'number' ? !(k >= 0 && k < v.data.types.length) : !/^\d+@-?\d+,-?\d+,-?\d+$/.test(k));
       if (bad.length) throw new Error(`atomTiles: ${bad.join(', ')} is neither a tile type index nor a tile key ("3@0,1,0")`);
     }
-    const rest = Object.fromEntries(Object.entries(o).filter(([k]) => !(k in ui)));
+    if (o.poster) posterLook();
+    const rest = Object.fromEntries(Object.entries(o).filter(([k]) => !(k in ui) && k !== 'poster'));
     Object.assign(v.opts, rest); v.build(o.shells != null || o.centerType != null); syncTiling(); await idle();
     // what is shown changed (more tiles, atoms inside): frame it again, unless the view is locked
     if (['shells', 'cutFront', 'centerType', 'showAtoms', 'atomTiles', 'radius', 'hidden', 'hiddenTiles', 'typeShells'].some(k => k in o)) { v.fitTight(); await idle(); }

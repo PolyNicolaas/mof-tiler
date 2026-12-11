@@ -266,10 +266,12 @@
         <section class="card"><h3>Tiles</h3>
           <label class="field"><span>Tile scale</span><input id="shrink" type="range" min="0.6" max="1" step="0.01"></label>
           <label class="field"><span>Face bulge</span><input id="bulge" type="range" min="0" max="0.4" step="0.01"></label>
+          <label class="field"><span>Rounded edges</span><input id="bevel" type="range" min="0" max="0.4" step="0.01"></label>
           <label class="field"><span>Rim width (px; 0: none)</span><input id="edgeWidth" type="range" min="0" max="6" step="0.25"></label>
           <label class="field"><span>Rim colour</span><span class="row"><select id="rimMode"><option value="look">as Look's outline</option><option value="one">one colour</option><option value="tile">each tile's colour, darker</option></select><input id="rimColor" type="color" value="#111111" style="width:28px"></span></label>
           <label class="field"><span>Opacity</span><input id="tileOpacity" type="range" min="0.1" max="1" step="0.05" value="1"></label>
-          <div class="hint">The dark rim of each tile is its outline: set its width and colour here (0 width hides it). Finish, lighting and background: Look.</div>
+          <div class="hint">The dark rim of each tile is its outline: set its width and colour here (0 width hides it). Rounded edges replace the rims and keep the faces flat. Finish, lighting and background: Look.</div>
+          <button class="btn" id="posterLook" title="Rounded edges, no rims, flat faces, metallic finish, poster colours, small gaps">Poster look</button>
         </section>
         <section class="card"><h3>Style file</h3>
           <button class="btn" id="saveStyle">Save style (.json)</button>
@@ -286,6 +288,7 @@
             <input type="radio" name="finish" id="fMatte" value="matte"><label for="fMatte">Matte</label>
             <input type="radio" name="finish" id="fPlastic" value="plastic"><label for="fPlastic">Plastic</label>
             <input type="radio" name="finish" id="fMetallic" value="metallic"><label for="fMetallic">Metallic</label>
+            <input type="radio" name="finish" id="fPoster" value="poster"><label for="fPoster">Poster</label>
             <input type="radio" name="finish" id="fFlat" value="flat"><label for="fFlat">Flat</label>
           </div>
           <label class="field"><span>Roughness</span><input id="lkRough" type="range" min="0.05" max="1" step="0.01"></label>

@@ -11,6 +11,8 @@ export const FINISHES = {
   matte:    { roughness: 0.95, clearcoat: 0.0, clearcoatRoughness: 0.5, env: 0.15, metalness: 0, flat: false },
   plastic:  { roughness: 0.25, clearcoat: 1.0, clearcoatRoughness: 0.05, env: 0.85, metalness: 0, flat: false },
   metallic: { roughness: 0.3, clearcoat: 0.4, clearcoatRoughness: 0.15, env: 1.0, metalness: 0.65, flat: false },
+  // tiling posters: strongly metallic, so reflections take the surface's own colour; no varnish
+  poster:   { roughness: 0.3, clearcoat: 0.0, clearcoatRoughness: 0.3, env: 1.25, metalness: 1.0, flat: false },
   flat:     { roughness: 1, clearcoat: 0, clearcoatRoughness: 0.5, env: 0, metalness: 0, flat: true },
 };
 
@@ -30,6 +32,8 @@ export const PALETTES = {
   bold: ['#d62828', '#003049', '#f77f00', '#2a9d8f', '#6a4c93', '#fcbf49', '#1982c4', '#8ac926'],
   ocean: ['#03045e', '#0077b6', '#00b4d8', '#90e0ef', '#caf0f8', '#48cae4', '#023e8a', '#0096c7'],
   earth: ['#606c38', '#bc6c25', '#dda15e', '#283618', '#9c6644', '#7f5539', '#b08968', '#e6ccb2'],
+  // saturated, poster-like (indigo, gold, green, magenta, ...), for rounded metallic tiles
+  poster: ['#34309a', '#c98b1c', '#3f9a32', '#9a2f93', '#d8661e', '#2f7fc4', '#b8b23a', '#6d3fb0'],
   grey:   ['#3a3a3a', '#6b6b6b', '#9a9a9a', '#c4c4c4', '#e0e0e0', '#505050', '#828282', '#b0b0b0'],
 };
 // Default colours of the other categorical things the app colours

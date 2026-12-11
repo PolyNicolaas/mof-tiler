@@ -55,6 +55,7 @@ export const DEFAULTS = {
   centerType: 0,        // tile type at the centre of the cluster
   shrink: 0.88,         // tile scale towards its centre (3dt-like gaps)
   bulge: 0.2,          // how much each face bows outwards
+  bevel: 0,            // rounded edges and corners (0 sharp; 0.1-0.3 rounded, the poster look; faces then stay flat)
   edgeWidth: 2.0,       // outline width in pixels (colour, finish and lighting: look.js)
   colors: null,         // per-type colours (default: the Look palette)
   hidden: [],           // tile types not drawn
@@ -403,7 +404,7 @@ export class Viewer {
       const { tile, shift, key } = inst;
       if (o.hidden.includes(tile.type) || hiddenTiles.has(key)) continue;
       this.shownTiles.push(inst);
-      const { c, pos, nrm, seg, polys } = tileFaces(tile, shift, o.shrink, o.bulge);
+      const { c, pos, nrm, seg, polys } = tileFaces(tile, shift, o.shrink, o.bulge, o.bevel || 0);
       if (!meshesByType.has(tile.type)) { meshesByType.set(tile.type, { pos: [], nrm: [], keys: [], polys: [] }); linesByType.set(tile.type, []); }
       const m = meshesByType.get(tile.type);
       for (let t = 0; t < pos.length / 9; t++) m.keys.push(key);
@@ -434,7 +435,7 @@ export class Viewer {
       // the rim: the Look's outline colour, one colour of the tiles' own, or each tile's colour, darker
       const rim = o.outlineColor === 'tile' ? '#' + new THREE.Color(o.colors[type] || '#cccccc').multiplyScalar(0.55).getHexString() : o.outlineColor || LOOK.outline;
       mesh.userData.outline = { color: rim, width: o.edgeWidth, opacity: lineOp };
-      if (o.edgeWidth > 0) this.group.add(this.fatLines(linesByType.get(type), o.edgeWidth, lineOp, rim));
+      if (o.edgeWidth > 0 && linesByType.get(type).length) this.group.add(this.fatLines(linesByType.get(type), o.edgeWidth, lineOp, rim));
     }
     if (o.showAtoms && this.structure && this.shownTiles.length) {
       // atoms of the structure inside the shown tiles' region (bounding sphere, and the front cut)

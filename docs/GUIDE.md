@@ -110,7 +110,10 @@ atoms that build it: click it, then **With their atoms** in the tools below (the
 hidden, the cage turns see-through, and only its atoms are drawn; **Reach past the faces** in
 Cluster sets how far outside its faces they may lie). **Style** sets the tiles' size, bulge and
 opacity, and their **rim** (the dark outline): its width (0 for none) and colour (the Look's
-outline colour, one colour, or each tile's own colour, darker). **3-fold**, **Face** and the
+outline colour, one colour, or each tile's own colour, darker). **Rounded edges** rounds every
+edge and corner (the faces then stay flat and the rims go); **Poster look** sets rounded edges,
+no rims, small gaps, saturated colours and the Poster finish (Look) in one click, the style of
+POV-Ray tiling posters. **3-fold**, **Face** and the
 **a**, **b**, **c** buttons turn the view to a cage's or the cell's axes. Without the local server, run the engine yourself
 (`julia --project=engine engine/bin/moftiler.jl cif FILE.cif`) and open the result with
 **File → Open tiling**.
@@ -314,7 +317,7 @@ to fragments cut off at the cell edge. Selection and surface haloes are left out
 
 ## Limits
 
-- **Vector shapes are a projection.** Tile faces are flat (the face bulge is dropped), and
+- **Vector shapes are a projection.** Tile faces are flat (the face bulge and rounded edges are dropped), and
   shapes are drawn back to front. Overlapping see-through tiles or a surface plane cutting
   through atoms can be ordered slightly wrongly; use **Embedded image** for those pictures.
 - **Vector shading is approximate.** One light, a gradient per sphere and stick, and no

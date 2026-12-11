@@ -293,6 +293,8 @@ How the tiling is drawn (opens Tiles mode). shown lists the tiles drawn (up to 3
 | `centerType` | integer |  | 0 | tile type at the centre |
 | `shrink` | number |  | 0.88 | tile size towards its centre (gaps between tiles) |
 | `bulge` | number |  | 0.2 | how much faces bow outwards |
+| `bevel` | number | 0–0.45 | 0 | rounded edges and corners: 0 sharp, 0.1-0.3 rounded (faces stay flat, no rims) |
+| `poster` | boolean |  |  | the poster look in one go: bevel 0.12, no rims, flat faces, shrink 0.95, the poster finish, poster colours; later options in the same call override it |
 | `edgeWidth` | number |  | 2 | outline width, pixels |
 | `tileOpacity` | number |  | 1 | below 1, tiles are see-through |
 | `showAtoms` | boolean |  | false | draw the atoms inside the shown tiles |
@@ -477,7 +479,7 @@ Finish, background, palette and depth cues. One look is shared by every mode.
 
 | Option | Type | Values | Default | Meaning |
 |---|---|---|---|---|
-| `finish` | string | "glossy", "satin", "matte", "plastic", "metallic", "flat" | "glossy" | surface finish |
+| `finish` | string | "glossy", "satin", "matte", "plastic", "metallic", "poster", "flat" | "glossy" | surface finish |
 | `bg` | string | "white", "transparent", "light", "slide", "black" | "white" | background preset |
 | `palette` | string | "classic", "okabeIto", "pastel", "bold", "ocean", "earth", "grey" | "classic" | colours of tile types, net vertex types and face families |
 | `fog` | number | 0–1 | 0 | depth cue: far parts fade, 0–1 |
