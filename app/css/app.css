@@ -320,3 +320,4 @@ body.shelf-on .chip { right: 172px; }
 .shrefs .refs { margin: 6px 0 4px; padding-left: 16px; font-size: 12px; line-height: 1.5; }
 .shrefs .refs a, .shrefs .hint a { color: var(--accent, #2f6fd6); }
 .hint .warn { color: var(--warn); }
+.hint.warn { color: var(--warn); }

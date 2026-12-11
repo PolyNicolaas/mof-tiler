@@ -268,6 +268,7 @@ pore-limiting diameter); 4.0 × 3.9 Å, the widest and narrowest spans of the op
 probe sweeps; and its area. Untick a kind to hide it. **Necks** joins each cage's largest pore
 to its windows, lofted from the opening, so the cavities and windows read as one void
 network: best with one cage (Shells 1, only the centre type) and tile opacity around 0.12.
+A cage with no pore inside gets no necks; the panel names those cages.
 Sizes are for a rigid framework; linkers that swing can let larger molecules through.
 A ring whose nodes lie more than 1 Å off its plane is marked **puckered** (ZIF-1's 8-rings,
 2.8 Å): its opening is measured flat in that plane, so its Ø is approximate.
