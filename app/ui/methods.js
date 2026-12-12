@@ -74,9 +74,11 @@ function aperturesSentence() {
   const kinds = a ? a.kinds.filter((_, i) => !a.hidden.includes(i)) : [];
   if (!kinds.length) return '';
   const list = kinds.map(k => `${k.ring}-ring windows, ${k.d.toFixed(1)} Å (spans ${k.long.toFixed(1)} × ${k.short.toFixed(1)} Å, ${k.area.toFixed(0)} Å²)`).join('; ');
-  return ` Windows between neighbouring tiles are drawn as their free opening: in the plane of each shared face, inside its ring, the region clear of the atoms' van der Waals surfaces (Bondi radii, rigid framework). ` +
+  const how = a.style === 'opening' ? 'as their free opening, flat in the shared face'
+    : 'as pipes whose diameter is the pore-limiting diameter, centred at the narrowest point and joining the two tiles';
+  return ` Windows between neighbouring tiles are drawn ${how}. Each window's free opening is the region of the shared face, inside its ring, clear of the atoms' van der Waals surfaces (Bondi radii, rigid framework). ` +
     `Sizes give the largest sphere that passes through (pore-limiting diameter), the widest and narrowest spans of the opening swept by a 1 Å probe, and the free area: ${list}.` +
-    (a.necks ? ' Each window is joined to the largest pore of the tiles on either side.' : '');
+    (a.necks ? ' Each window is joined by a tapered pipe to the largest pore of the tiles on either side.' : '');
 }
 // the pores sentence, when pores are drawn (and atoms are, so the pores are seen)
 function poresSentence(atomsShown) {

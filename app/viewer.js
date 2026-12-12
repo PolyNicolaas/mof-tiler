@@ -85,66 +85,31 @@ function stickOf(g, m) {
   return { a, b, r };
 }
 
-// One side of a window drawn as a channel: from the rim of this tile's (shrunk) face to the
-// window's free opening in the shared face, the van der Waals outline found by apertures.js.
-// The cross-section turns smoothly from the face's polygon into the opening's shape, and meets
-// the other tile's half at the opening with the same slope, so the two read as one neck.
-// w: the window; move: from where it was found to this copy; facePts: the face as drawn
-// (THREE.Vector3s); acc: {pos, idx} to add to; returns the throat ring (for its rim) or null
-const CH_SAMPLES = 72, CH_ROWS = 10, CH_HARMONICS = 10;
-function channelHalf(w, move, facePts, acc, mouth = 0.6, bulge = 0) {
-  const P = new THREE.Vector3(...w.point).add(move), u = new THREE.Vector3(...w.u), wv = new THREE.Vector3(...w.w), n = new THREE.Vector3(...w.normal);
-  const poly = facePts.map(p => { const d = p.clone().sub(P); return [d.dot(u), d.dot(wv), d.dot(n)]; });
-  const hA = poly.reduce((a, q) => a + q[2], 0) / poly.length;
-  if (!w.radii?.length) return null;
-  if (Math.abs(hA) < 0.05) return 'nogap';                            // tiles at full size: no gap to bridge
-  const RAYS = w.radii.length, rOpen = [], rFace = [];
-  // the opening's outline, smoothed: its first CH_HARMONICS Fourier terms (the overall shape of
-  // the van der Waals opening, without the small bumps of single atoms)
-  const F = [];
-  for (let m = 0; m <= CH_HARMONICS; m++) {
-    let a = 0, b = 0;
-    for (let j = 0; j < RAYS; j++) { const t = 2 * Math.PI * m * j / RAYS; a += w.radii[j] * Math.cos(t); b += w.radii[j] * Math.sin(t); }
-    F.push([a * (m ? 2 : 1) / RAYS, b * (m ? 2 : 1) / RAYS]);
-  }
-  for (let k = 0; k < CH_SAMPLES; k++) {
-    const th0 = 2 * Math.PI * k / CH_SAMPLES;
-    rOpen.push(Math.max(0.3, F.reduce((sum, [a, b], m) => sum + a * Math.cos(m * th0) + b * Math.sin(m * th0), 0)));
-    // where the ray meets the face's rim
-    const th = 2 * Math.PI * k / CH_SAMPLES, dx = Math.cos(th), dy = Math.sin(th);
-    let best = Infinity;
-    for (let i = 0; i < poly.length; i++) {
-      const [ax, ay] = poly[i], [bx, by] = poly[(i + 1) % poly.length], ex = bx - ax, ey = by - ay;
-      const den = dx * ey - dy * ex; if (Math.abs(den) < 1e-12) continue;
-      const t = (ax * ey - ay * ex) / den, sP = (ax * dy - ay * dx) / den;
-      if (t > 0 && sP >= -1e-6 && sP <= 1 + 1e-6) best = Math.min(best, t);
-    }
-    if (!isFinite(best)) return null;                                   // the opening lies outside this face
-    rFace.push(best);
-  }
-  // the mouth on the tile: between the opening (mouth 0) and the face's rim (1), on the face as
-  // drawn (bowed out by bulge: a cone from the rim to the face's middle)
-  const fc = facePts.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / facePts.length);
-  const span = Math.max(...facePts.map(p => p.distanceTo(fc))), sg = Math.sign(hA);
-  const rO = rOpen.map((x, k) => Math.min(x, 0.95 * rFace[k]));
-  const rM = rO.map((x, k) => x + (rFace[k] - x) * mouth);
-  const hM = rM.map((x, k) => { const off = bulge * span * (1 - x / rFace[k]); return sg * Math.max(Math.abs(hA) - off, 0.15 * Math.abs(hA)); });
-  const base = acc.pos.length / 3, throat = [];
-  for (let r = 0; r <= CH_ROWS; r++) {
-    const s = r / CH_ROWS, g = (1 - Math.cos(Math.PI * s)) / 2;
-    for (let k = 0; k < CH_SAMPLES; k++) {
-      const th = 2 * Math.PI * k / CH_SAMPLES, rr = rM[k] + (rO[k] - rM[k]) * g, h = hM[k] * (1 - s);
-      const q = P.clone().addScaledVector(u, rr * Math.cos(th)).addScaledVector(wv, rr * Math.sin(th)).addScaledVector(n, h);
-      acc.pos.push(q.x, q.y, q.z);
-      if (r === CH_ROWS) throat.push(q);
-    }
-  }
-  for (let r = 0; r < CH_ROWS; r++) for (let k = 0; k < CH_SAMPLES; k++) {
-    const k2 = (k + 1) % CH_SAMPLES, a = base + r * CH_SAMPLES + k, b = base + r * CH_SAMPLES + k2, c = a + CH_SAMPLES, d = b + CH_SAMPLES;
-    acc.idx.push(a, b, d, a, d, c);
-  }
-  return throat;
+// Windows are drawn true to size: a pipe (or, where the tiles touch, a disc) whose diameter is
+// the window's pore-limiting diameter, centred at the narrowest point. ring(): N points of a
+// circle about c, radius r, in the plane normal to n; e: a direction in that plane to start
+// from, so two rings about different normals line up and a pipe between them does not twist.
+const PIPE_N = 48;
+function ring(c, n, r, e) {
+  const nn = n.clone().normalize();
+  let u = e.clone().sub(nn.clone().multiplyScalar(e.dot(nn)));
+  if (u.lengthSq() < 1e-8) u = new THREE.Vector3(1, 0, 0).cross(nn).lengthSq() > 1e-6 ? new THREE.Vector3(1, 0, 0).cross(nn) : new THREE.Vector3(0, 1, 0).cross(nn);
+  u.normalize(); const w = nn.clone().cross(u);
+  return Array.from({ length: PIPE_N }, (_, k) => { const t = 2 * Math.PI * k / PIPE_N; return c.clone().addScaledVector(u, r * Math.cos(t)).addScaledVector(w, r * Math.sin(t)); });
 }
+// a tube between two rings of PIPE_N points, into acc {pos, idx}
+function tube(acc, A, B) {
+  const base = acc.pos.length / 3;
+  for (const q of [...A, ...B]) acc.pos.push(q.x, q.y, q.z);
+  for (let k = 0; k < PIPE_N; k++) { const k2 = (k + 1) % PIPE_N, a = base + k, b = base + k2, c = a + PIPE_N, d = b + PIPE_N; acc.idx.push(a, b, d, a, d, c); }
+}
+// a flat disc (a fan) on one ring, into acc
+function disc(acc, c, R) {
+  const base = acc.pos.length / 3; acc.pos.push(c.x, c.y, c.z);
+  for (const q of R) acc.pos.push(q.x, q.y, q.z);
+  for (let k = 0; k < PIPE_N; k++) acc.idx.push(base, base + 1 + k, base + 1 + (k + 1) % PIPE_N);
+}
+const loop = R => R.flatMap((q, k) => { const t = R[(k + 1) % R.length]; return [q.x, q.y, q.z, t.x, t.y, t.z]; });
 
 export class Viewer {
   constructor(container) {
@@ -497,103 +462,113 @@ export class Viewer {
   }
 
   // ---------------------------------------------------------------- apertures
-  // The windows between the shown tiles (apertures.js), each drawn as its free opening: the
-  // outline in the shared face out to the atoms' surfaces, filled, coloured by kind. With necks,
-  // each window is lofted out to the pore sphere of the tiles on both sides (or a point at the
-  // tile's centre), and those pores are drawn too, so pores and windows read as one void network.
-  // ap: {windowAt(centroid), kinds, colors, opacity, necks, hidden (kind indices), tilePore, poreColor}
+  // The windows between the shown tiles (apertures.js), drawn true to size. Style 'pipe' (the
+  // default): a pipe of the window's pore-limiting diameter, centred at its narrowest point,
+  // across the gap between the two tiles' faces (a disc where the tiles touch), with darker rims
+  // where it meets the faces; rings: each window's ring outlined on the faces. Style 'opening':
+  // the free opening itself (the region of the face clear of the atoms), flat in the face. With
+  // necks, a tapered pipe runs from each tile's pore sphere to each of its windows, and those
+  // pores are drawn, so pores and windows read as one network (ball and pipe).
+  // ap: {windowAt(centroid), kinds, colors, opacity, style, rings, necks, outer, hidden (kinds),
+  //      tilePore, poreKinds, poreColors, poreHidden, poreOpacity, poreSize, neckColor}
   apertureGroup(ap) {
     const g = new THREE.Group(); g.userData.apertures = true;
-    const fills = new Map(), lofts = new Map(), rims = new Map(), pores = new Map(), chans = new Map();
-    const push = (m, k, ...xs) => { if (!m.has(k)) m.set(k, []); m.get(k).push(...xs); };
+    const surf = new Map(), fills = new Map(), rims = new Map(), necks = new Map(), pores = new Map();
+    const get = (m, k, make) => { if (!m.has(k)) m.set(k, make()); return m.get(k); };
     const hidden = new Set(ap.hidden || []);
     const col = k => ap.colors[k % ap.colors.length];
+    const pipeStyle = ap.style !== 'opening';
     // with more than one tile shown, only the windows between shown tiles (not the outer faces,
     // whose other cage is not drawn), unless ap.outer
     const wcen = (f, shift) => f.reduce((a, p) => a.add(new THREE.Vector3(...p)), new THREE.Vector3()).multiplyScalar(1 / f.length).add(shift).toArray();
     const shownFaces = new PointIndex(0.02, 0.01);
     for (const { tile, shift } of this.shownTiles) for (const f of tile.faces) shownFaces.add(wcen(f, shift), 1);
-    const drawnWindows = new PointIndex(0.02, 0.01);
+    const drawn = new PointIndex(0.02, 0.01);
     const onlyShared = this.shownTiles.length > 1 && !ap.outer;
+    const shrink = this.opts.shrink, bulge = this.opts.bulge, bevelled = (this.opts.bevel || 0) > 0;
     for (const { tile, shift } of this.shownTiles) {
       const ti = this.data.tiles.indexOf(tile);
+      const tc = new THREE.Vector3(...tile.center).add(shift);
       for (const f of tile.faces) {
         const c = f.reduce((a, p) => a.add(new THREE.Vector3(...p)), new THREE.Vector3()).multiplyScalar(1 / f.length);
         const w = ap.windowAt(c.toArray());
-        if (!w || !w.outline.length || hidden.has(w.kind)) continue;
+        if (!w || hidden.has(w.kind)) continue;
         if (onlyShared && shownFaces.get(wcen(f, shift)).length < 2) continue;
         // the window was found on one copy of this face: move it here
         const move = c.clone().sub(new THREE.Vector3(...w.center)).add(shift);
-        const pt = new THREE.Vector3(...w.point).add(move), ring = w.outline.map(p => new THREE.Vector3(...p).add(move));
-        if (ap.style !== 'opening') {
-          // a channel from this tile's face to the opening; the other tile draws its half
-          const tc = new THREE.Vector3(...tile.center).add(shift);
-          const facePts = f.map(p => new THREE.Vector3(...p).add(shift).sub(tc).multiplyScalar(this.opts.shrink).add(tc));
-          if (!chans.has(w.kind)) chans.set(w.kind, { pos: [], idx: [] });
-          const throat = channelHalf(w, move, facePts, chans.get(w.kind), ap.mouth ?? 0.6, this.opts.bulge);
-          if (throat === 'nogap' && !drawnWindows.get(pt.toArray()).length) {
-            // no gap between the tiles: the opening itself, flat in the face
-            drawnWindows.add(pt.toArray(), 1);
-            for (let i = 0; i < ring.length; i++) {
-              const a = ring[i], b = ring[(i + 1) % ring.length];
-              push(fills, w.kind, pt.x, pt.y, pt.z, a.x, a.y, a.z, b.x, b.y, b.z); push(rims, w.kind, a.x, a.y, a.z, b.x, b.y, b.z);
-            }
-          } else if (Array.isArray(throat) && !drawnWindows.get(pt.toArray()).length) {
-            drawnWindows.add(pt.toArray(), 1);
-            for (let i = 0; i < throat.length; i++) { const a = throat[i], b = throat[(i + 1) % throat.length]; push(rims, w.kind, a.x, a.y, a.z, b.x, b.y, b.z); }
+        const pt = new THREE.Vector3(...w.point).add(move), n = new THREE.Vector3(...w.normal).normalize(), u = new THREE.Vector3(...w.u);
+        const R = w.d / 2, first = !drawn.get(pt.toArray()).length;
+        if (first) drawn.add(pt.toArray(), 1);
+        // this tile's face as drawn (shrunk towards the tile's centre), and how far it lies from
+        // the window's narrowest point along the normal (signed: towards this tile)
+        const facePts = f.map(p => new THREE.Vector3(...p).add(shift).sub(tc).multiplyScalar(shrink).add(tc));
+        const fcd = facePts.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / facePts.length);
+        let h = fcd.clone().sub(pt).dot(n);
+        if (tc.clone().sub(pt).dot(n) * h < 0) h = 0;                    // tiles at full size
+        // a bowed face reaches further out at its middle, where the pipe meets it
+        const span = Math.max(...facePts.map(p => p.distanceTo(fcd)));
+        const reach = bevelled ? 0 : bulge * span * Math.max(0, 1 - R / span);
+        const hEnd = Math.sign(h) * Math.max(Math.abs(h) - reach, 0);
+        if (pipeStyle) {
+          if (Math.abs(hEnd) < 0.05) {
+            if (first) { const Rg = ring(pt, n, R, u); disc(get(surf, w.kind, () => ({ pos: [], idx: [] })), pt, Rg); get(rims, w.kind, () => []).push(...loop(Rg)); }
+          } else {
+            // this tile's half of the pipe: from the narrowest point to its face (a little into
+            // the tile, so no seam shows), with a rim where it meets the face
+            const Bc = pt.clone().addScaledVector(n, hEnd + Math.sign(hEnd) * 0.1);
+            const A = ring(pt, n, R, u), B = ring(Bc, n, R, u), acc = get(surf, w.kind, () => ({ pos: [], idx: [] }));
+            tube(acc, A, B); disc(acc, Bc, B);                       // closed at the face: a solid pipe
+            get(rims, w.kind, () => []).push(...loop(ring(pt.clone().addScaledVector(n, hEnd), n, R * 1.02, u)));
           }
-        } else if (!drawnWindows.get(pt.toArray()).length) {
-          drawnWindows.add(pt.toArray(), 1);
-          for (let i = 0; i < ring.length; i++) {
-            const a = ring[i], b = ring[(i + 1) % ring.length];
-            push(fills, w.kind, pt.x, pt.y, pt.z, a.x, a.y, a.z, b.x, b.y, b.z);
-            push(rims, w.kind, a.x, a.y, a.z, b.x, b.y, b.z);
-          }
+          // the ring on this face, outlined in the window's colour
+          if (ap.rings !== false) get(rims, w.kind, () => []).push(...loop(facePts.map(p => p.clone().lerp(fcd, 0.1))));
+        } else if (first && w.outline.length) {
+          const Ro = w.outline.map(p => new THREE.Vector3(...p).add(move));
+          const fl = get(fills, w.kind, () => []);
+          for (let i = 0; i < Ro.length; i++) { const a = Ro[i], b = Ro[(i + 1) % Ro.length]; fl.push(pt.x, pt.y, pt.z, a.x, a.y, a.z, b.x, b.y, b.z); }
+          get(rims, w.kind, () => []).push(...loop(Ro));
         }
-        // a cage with no pore inside gets no necks (they would meet in a point at its centre)
-        if (ap.necks && ap.tilePore?.[ti]) {
-          // loft: the window outline, out to the tile's pore sphere along the line to its centre
-          const tp = ap.tilePore[ti];
-          const pc = new THREE.Vector3(...tile.center).add(shift).add(tp ? new THREE.Vector3(...tp.offset) : new THREE.Vector3());
-          const rp = tp ? tp.r : 0;
-          if (tp) pores.set(pc.toArray().map(x => Math.round(x * 100)).join(','), [pc, rp]);
-          // the loft starts from the opening without its cusps, which would make spikes
-          const start = w.smooth.map(p => new THREE.Vector3(...p).add(move));
-          const end = start.map(p => { const d = p.clone().sub(pc); return pc.clone().add(d.setLength(Math.min(rp, d.length()))); });
-          const N = 6, rows = [];
-          for (let s = 0; s <= N; s++) rows.push(start.map((p, i) => p.clone().lerp(end[i], s / N)));
-          // the neck's colour: its window's (default), its pore's, or one colour
-          const pk = tp ? Math.max(0, (ap.poreKinds || []).findIndex(K => Math.abs(K.d - 2 * rp) < 0.4)) : 0;
-          const nc = ap.neckColor === 'pore' && tp ? (ap.poreColors || ['#f5b700'])[pk % (ap.poreColors || ['#f5b700']).length]
-            : ap.neckColor && ap.neckColor.startsWith('#') ? ap.neckColor : col(w.kind);
-          for (let s = 0; s < N; s++) for (let i = 0; i < start.length; i++) {
-            const j = (i + 1) % start.length, a = rows[s][i], b = rows[s][j], cc = rows[s + 1][j], d = rows[s + 1][i];
-            push(lofts, nc, a.x, a.y, a.z, b.x, b.y, b.z, cc.x, cc.y, cc.z, a.x, a.y, a.z, cc.x, cc.y, cc.z, d.x, d.y, d.z);
+        // necks: a tapered pipe from this tile's pore sphere to the window (a cage with no pore
+        // inside gets none: they would meet in a point at its centre)
+        const tp = ap.necks ? ap.tilePore?.[ti] : null;
+        if (tp) {
+          const pc = tc.clone().add(new THREE.Vector3(...tp.offset)), rp = tp.r * (ap.poreSize ?? 1);
+          pores.set(pc.toArray().map(x => Math.round(x * 100)).join(','), [pc, tp.r]);
+          const axis = pt.clone().sub(pc), len = axis.length();
+          // a pore that (nearly) reaches its window needs no neck: a short, wide one only folds
+          if (len - rp > 0.6 * R + 0.3) {
+            const pk = Math.max(0, (ap.poreKinds || []).findIndex(K => Math.abs(K.d - 2 * tp.r) < 0.4));
+            const pcols = ap.poreColors || ['#f5b700'];
+            const nc = ap.neckColor === 'pore' ? pcols[pk % pcols.length] : ap.neckColor?.startsWith?.('#') ? ap.neckColor : col(w.kind);
+            // from the sphere's surface (narrowed to the pore's own size where that is smaller) to the window
+            const r0 = Math.min(rp * 0.8, R * 1.4), at0 = pc.clone().addScaledVector(axis, Math.sqrt(Math.max(rp * rp - r0 * r0, 0)) / len);
+            const ROWS = 8, rows = [];
+            for (let s = 0; s <= ROWS; s++) {
+              const t = s / ROWS, e = (1 - Math.cos(Math.PI * t)) / 2;
+              const cc = at0.clone().lerp(pt, t), rr = r0 + (R - r0) * e;
+              // the cross-section turns from square-on to the neck into the window's plane
+              const nn = axis.clone().normalize().lerp(n.clone().multiplyScalar(Math.sign(axis.dot(n)) || 1), e).normalize();
+              rows.push(ring(cc, nn, rr, u));
+            }
+            const acc = get(necks, nc, () => ({ pos: [], idx: [] }));
+            for (let s = 0; s < ROWS; s++) tube(acc, rows[s], rows[s + 1]);
           }
         }
       }
     }
-    const mesh = (pos, color, opacity) => {
+    const meshOf = ({ pos, idx }, color, opacity) => {
       const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.computeVertexNormals();
-      // see-through glossy surfaces keep their reflections at full strength, which turns a
-      // window seen face-on white: windows get a soft, unvarnished finish
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); if (idx) geo.setIndex(idx); geo.computeVertexNormals();
       const m = surface(color, { side: THREE.DoubleSide, opacity, polygonOffset: true });
-      if ('clearcoat' in m) Object.assign(m, { clearcoat: 0, roughness: 0.85, envMapIntensity: 0.15 });
+      // see-through glossy surfaces keep their reflections at full strength, which turns a
+      // window seen face-on white: see-through windows get a soft, unvarnished finish
+      if (opacity < 1 && 'clearcoat' in m) Object.assign(m, { clearcoat: 0, roughness: 0.85, envMapIntensity: 0.15 });
       return new THREE.Mesh(geo, m);
     };
-    // with necks, the necks carry the picture: the window fills step back to a see-through film
-    for (const [k, pos] of fills) g.add(mesh(pos, col(k), ap.necks ? Math.min(ap.opacity, 0.3) : ap.opacity));
-    for (const [c, pos] of lofts) g.add(mesh(pos, c, Math.min(ap.opacity, 0.6)));
-    for (const [k, { pos, idx }] of chans) {
-      if (!pos.length) continue;
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
-      // necks step back to a see-through film, so the necks to the pores show through
-      const m = surface(col(k), { side: THREE.DoubleSide, opacity: ap.necks ? Math.min(ap.opacity, 0.35) : ap.opacity, polygonOffset: true });
-      g.add(new THREE.Mesh(geo, m));
-    }
-    for (const [k, seg] of rims) g.add(this.fatLines(seg, Math.max(1, this.opts.edgeWidth * 0.75), 1, new THREE.Color(col(k)).multiplyScalar(0.55)));
+    for (const [k, acc] of surf) g.add(meshOf(acc, col(k), ap.opacity));
+    for (const [k, pos] of fills) g.add(meshOf({ pos }, col(k), ap.necks ? Math.min(ap.opacity, 0.3) : ap.opacity));
+    for (const [c, acc] of necks) g.add(meshOf(acc, c, ap.opacity));
+    for (const [k, seg] of rims) g.add(this.fatLines(seg, Math.max(1.5, this.opts.edgeWidth * 0.9), 1, new THREE.Color(col(k)).multiplyScalar(0.6)));
     // the pores, coloured and hidden as in Pores (kinds by diameter)
     const byKind = new Map();
     for (const [p, r] of pores.values()) {
@@ -602,7 +577,7 @@ export class Viewer {
       if (!byKind.has(k)) byKind.set(k, []); byKind.get(k).push([p, r]);
     }
     for (const [k, list] of byKind) g.add(balls(list.map(([p, r]) => [p, r * (ap.poreSize ?? 1)]), surface((ap.poreColors || ['#f5b700'])[k % (ap.poreColors || ['#f5b700']).length], { opacity: ap.poreOpacity ?? 0.25 })));
-    g.userData.poreKinds = [...byKind.keys()]; g.userData.windowKinds = [...new Set([...fills.keys(), ...[...chans].filter(([, c]) => c.pos.length).map(([k]) => k)])];
+    g.userData.poreKinds = [...byKind.keys()]; g.userData.windowKinds = [...new Set([...surf.keys(), ...fills.keys()])];
     return g;
   }
 

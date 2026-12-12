@@ -54,7 +54,7 @@ function neckNote() {
   const none = tp ? [...new Set(v.data.tiles.map((t, i) => tp[i] ? null : t.type).filter(x => x != null))] : [];
   $('apNeckNote').textContent = none.length ? `No necks for ${none.map(i => sym(v.data.types[i]?.symbol ?? `tile ${i}`)).join(', ')}: no pore was found inside ${none.length > 1 ? 'these cages' : 'this cage'}.` : '';
 }
-const apStyle = () => document.querySelector('input[name=apStyle]:checked')?.value || 'channel';
+const apStyle = () => document.querySelector('input[name=apStyle]:checked')?.value || 'pipe';
 export const apColors = () => APERTURE_COLORS.map((c, i) => S.apColors?.[i] || c);
 // which tile type each pore kind sits in (nearest tile centre, periodic), when the tiling was
 // found from this structure: [symbol | null] by kind index
@@ -79,7 +79,7 @@ export function poreCages() {
 }
 export function apertureOpts() {
   if (!$('apShow').checked || !apData || apData.key !== apKey()) return null;
-  return { windowAt: apData.windowAt, kinds: apData.kinds, colors: apColors(), opacity: +$('apOp').value, necks: $('apNecks').checked, style: apStyle(), mouth: +$('apMouth').value,
+  return { windowAt: apData.windowAt, kinds: apData.kinds, colors: apColors(), opacity: +$('apOp').value, necks: $('apNecks').checked, style: apStyle(), rings: $('apRings').checked,
     hidden: [...hiddenKinds], outer: $('apOuter').checked, neckColor: $('apNeckColor').value === 'one' ? $('apNeckOne').value : $('apNeckColor').value, tilePore: $('apNecks').checked ? apData.tilePore : null,
     // the pores drawn with the necks keep the Pores colours and visibility
     poreKinds: currentPores()?.kinds || [], poreColors: poreColors(), poreHidden: [...S.poreHidden], poreOpacity: +$('poOp').value, poreSize: +$('poSize').value };
@@ -129,25 +129,25 @@ async function update() {
 }
 // the necks draw the pores: follow changes to their colours and visibility
 S.onPoresChanged = () => { v.apertures = apertureOpts(); };
-// channels run across the gaps between the tiles: at nearly full size there is hardly a gap,
+// pipes run across the gaps between the tiles: at nearly full size there is hardly a gap,
 // so turning them on (in the app) makes the tiles a little smaller
-// the words under Channels / Openings, and the controls only channels have
+// the words under Pipes / Free area, and the controls only pipes have
 function styleUI() {
-  const ch = apStyle() === 'channel';
-  $('apStyleHint').textContent = ch
-    ? 'Channels join the two cages across the gap between them, narrowing smoothly to the window\'s free opening and widening again. They need gaps between the tiles (Style → Tile scale below 1; smaller tiles, longer channels).'
-    : 'Openings: the free opening alone, flat in the shared face. Seen best through see-through tiles (Style → Opacity about 0.3).';
-  document.querySelectorAll('.ch-only').forEach(e => (e.hidden = !ch));
+  const pipe = apStyle() !== 'opening';
+  $('apStyleHint').textContent = pipe
+    ? 'Each window is a pipe as wide as its Ø, centred at its narrowest point, across the gap between the two cages (a disc where they touch). Smaller tiles (Style → Tile scale), longer pipes.'
+    : 'Free area: the region of the shared face clear of the atoms, flat in the face; its shape, not just its size. Seen best through see-through tiles (Style → Opacity about 0.3).';
+  document.querySelectorAll('.ch-only').forEach(e => (e.hidden = !pipe));
 }
 function roomForChannels() {
-  if (!$('apShow').checked || apStyle() !== 'channel' || v.opts.shrink <= 0.8) return;
+  if (!$('apShow').checked || apStyle() === 'opening' || v.opts.shrink <= 0.8) return;
   v.opts.shrink = 0.75; $('shrink').value = 0.75; $('shrink').dispatchEvent(new Event('input'));
-  toast('Tiles made smaller (scale 0.75) so the channels between them show: Style → Tile scale', 5000);
+  toast('Tiles made smaller (scale 0.75) so the pipes between them show: Style → Tile scale', 5000);
 }
 $('apShow').onchange = () => { roomForChannels(); update(); };
 $('apNecks').onchange = () => update();
 $('apOp').oninput = () => redraw();
-$('apMouth').oninput = () => redraw();
+$('apRings').onchange = () => redraw();
 document.querySelectorAll('input[name=apStyle]').forEach(r => (r.onchange = () => { styleUI(); roomForChannels(); redraw(); }));
 styleUI();
 $('apOuter').onchange = () => redraw();
@@ -155,15 +155,16 @@ $('apNeckColor').onchange = () => redraw();
 $('apNeckOne').oninput = () => { $('apNeckColor').value = 'one'; redraw(); };
 
 // the settings a project file keeps
-export const apertureSettings = () => ({ show: $('apShow').checked, style: apStyle(), mouth: +$('apMouth').value, necks: $('apNecks').checked, outer: $('apOuter').checked, opacity: +$('apOp').value,
+export const apertureSettings = () => ({ show: $('apShow').checked, style: apStyle(), rings: $('apRings').checked, necks: $('apNecks').checked, outer: $('apOuter').checked, opacity: +$('apOp').value,
   colors: S.apColors || undefined, hidden: [...hiddenKinds], neckColor: $('apNeckColor').value === 'one' ? $('apNeckOne').value : $('apNeckColor').value });
 export const apiApertures = async (o = {}) => {
   if (!apertureReady()) throw new Error('needs the tiling found from the open structure: tile() first (with the structure open)');
   if (S.mode !== 'tiles') { setMode('tiles'); await idle(); }
   if (o.show != null) $('apShow').checked = !!o.show;
   if (o.necks != null) $('apNecks').checked = !!o.necks;
-  if (o.mouth != null) $('apMouth').value = o.mouth;
-  if (o.style) { document.querySelector(`input[name=apStyle][value=${o.style}]`).checked = true; styleUI(); }
+  if (o.rings != null) $('apRings').checked = !!o.rings;
+  // 'channel' is the old name of 'pipe' (projects saved before)
+  if (o.style) { document.querySelector(`input[name=apStyle][value=${o.style === 'channel' ? 'pipe' : o.style}]`).checked = true; styleUI(); }
   if (o.outer != null) $('apOuter').checked = !!o.outer;
   if (o.neckColor) { if (o.neckColor.startsWith('#')) { $('apNeckColor').value = 'one'; $('apNeckOne').value = o.neckColor; } else $('apNeckColor').value = o.neckColor; }
   if (o.opacity != null) $('apOp').value = o.opacity;
