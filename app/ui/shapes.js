@@ -98,7 +98,7 @@ function chooseFamilies(K) {
 function halton(i, b) { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; }
 const PRIMES = [2, 3, 5, 7, 11, 13, 17, 19];
 
-export async function exploreShapes({ families = 5, samples = 2000 } = {}) {
+async function exploreShapes({ families = 5, samples = 2000 } = {}) {
   if (!S.cry) throw new Error('no crystal: open a CIF or a tiling first');
   const fams = chooseFamilies(Math.max(2, Math.min(8, families)));
   const kinds = new Map();
@@ -379,7 +379,7 @@ $('shMap').onmousemove = e => {
 };
 $('shK').onchange = () => render();
 // keep in step with the crystal: a new structure or model clears the search; the dot follows the rates
-export function shapesRefresh() {
+function shapesRefresh() {
   if (result && result.key !== cryKey()) { result = null; mapData = null; }
   render();
   if (result && !$('shOut').hidden) drawMap().catch(() => {});

@@ -10,12 +10,12 @@ import { framesMatch } from './tiles.js';
 import { setMode } from './modes.js';
 
 // a ring whose nodes lie further than this (A) off its plane is flagged: Ø is measured flat
-export const PUCKERED = 1.0;
+const PUCKERED = 1.0;
 
 let apData = null;          // {key, windows, kinds, windowAt, tilePore}
 let hiddenKinds = new Set(); // window kinds not drawn (indices into kinds)
 const apKey = () => (v.data && S.st ? `${v.data.signature}:${v.data.tiles.length}:${S.st.name}:${S.st.atoms.length}:${S.st.history.length}` : '');
-export const apertureReady = () => !!(v.data && S.st && framesMatch());
+const apertureReady = () => !!(v.data && S.st && framesMatch());
 
 function compute() {
   if (apData?.key === apKey()) return apData;
@@ -77,7 +77,7 @@ export function poreCages() {
     const b = near(cart(p.frac)); return b ? v.data.types[b.type]?.symbol ?? null : null;
   });
 }
-export function apertureOpts() {
+function apertureOpts() {
   if (!$('apShow').checked || !apData || apData.key !== apKey()) return null;
   return { windowAt: apData.windowAt, kinds: apData.kinds, colors: apColors(), opacity: +$('apOp').value, necks: $('apNecks').checked, style: apStyle(), rings: $('apRings').checked,
     hidden: [...hiddenKinds], outer: $('apOuter').checked, neckColor: $('apNeckColor').value === 'one' ? $('apNeckOne').value : $('apNeckColor').value, tilePore: $('apNecks').checked ? apData.tilePore : null,

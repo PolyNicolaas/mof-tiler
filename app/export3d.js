@@ -7,7 +7,6 @@
 import * as THREE from './vendor/three.module.js';
 import { sticks } from './meshes.js';
 
-export const MODEL_DEFAULTS = { size: 100, edges: true };
 
 // closed stand-ins for the screen geometries (printable solids: no open tube ends, no poles)
 const CLOSED_BALL = new THREE.IcosahedronGeometry(1, 3);

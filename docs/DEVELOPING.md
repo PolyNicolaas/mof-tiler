@@ -35,6 +35,8 @@ the engine for it; `tools/mof_tiler.py` drives the app headlessly.
 | `tileMesh.js` | One tile as triangles and outlines (shrunk, bowed faces), for the cluster and the tile shelf |
 | `morphology.js`, `growth.js`, `surface.js` | Face families and Wulff shapes; growth videos; a slab cut along (hkl) |
 | `pores.js` | Largest empty spheres on a grid |
+| `apertures.js` | The windows between cages: each shared face's free opening in its plane, its pore-limiting diameter, spans, area, pucker, node-to-node spans and lattice plane |
+| `vec3.js`, `pointIndex.js` | Small vector and 3×3 matrix helpers on plain arrays; a spatial hash for finding points (atoms, face centres) near a place, periodic or not |
 | `look.js` | Finishes, backgrounds, palettes, lighting: one shared look for every mode |
 | `annotate.js` | Labels as shapes: legend, face indices, scale bar, axes; making room for them |
 | `vector.js` | The view as flat shapes, and the SVG and PDF writers |
@@ -43,6 +45,8 @@ the engine for it; `tools/mof_tiler.py` drives the app headlessly.
 | `ui/core.js` | Shared state `S`, the viewer `v`, messages, the busy badge, file output |
 | `ui/modes.js` | Modes, steps and the settings panel |
 | `ui/atoms.js`, `ui/tiles.js`, `ui/crystal.js` | The Structure, Net/Tiles and Crystal modes |
+| `ui/apertures.js` | The Apertures step: the window list, pipes or free area, necks to the pores |
+| `ui/shapes.js` | The Shapes page: the shape diagram (Wulff shapes over face rates), fitting rates to a measured crystal |
 | `ui/shelf.js` | The tile shelf in Tiles mode: a picture of each kind of tile, selecting a kind, one of each packed |
 | `ui/image.js`, `ui/labels.js`, `ui/viewTools.js`, `ui/lookPanel.js` | Toolbar, Export menu, labels and saving, view tools and videos, Look |
 | `ui/project.js`, `ui/methods.js`, `ui/start.js` | Project files, the methods paragraph, start-up options (`?cif=`, `?scene=`) |

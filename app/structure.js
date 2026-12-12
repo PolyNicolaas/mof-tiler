@@ -43,7 +43,7 @@ function tokenize(text) {
 }
 
 // returns [{ name, items: {tag: value}, loops: [{tags:[], rows:[[...]]}] }]
-export function parseCIFBlocks(text) {
+function parseCIFBlocks(text) {
   const toks = tokenize(text);
   const blocks = [];
   let blk = null;
@@ -84,7 +84,7 @@ const num = s => {
 const isNull = s => s === undefined || ['.', '?', ''].includes(String(s).trim());
 
 // "x+1/2,-y,z" -> {R: 3x3, t: [3]}
-export function parseSymop(s) {
+function parseSymop(s) {
   const parts = s.replace(/\s/g, '').toLowerCase().split(',');
   if (parts.length !== 3) throw new Error(`bad symmetry operator '${s}'`);
   const R = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], t = [0, 0, 0];

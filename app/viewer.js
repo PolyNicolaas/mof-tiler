@@ -48,7 +48,7 @@ class ViewCamera extends THREE.PerspectiveCamera {
   }
 }
 
-export const DEFAULTS = {
+const DEFAULTS = {
   radius: 1.6,          // cluster radius, in units of the largest tile size
   shells: 0,            // if > 0: centre tile plus this many shells of face-sharing neighbours
   cutFront: true,       // drop tiles in front of the centre (relative to the view direction), as the Tiles panel starts
@@ -71,7 +71,7 @@ export const DEFAULTS = {
 };
 
 // options that belong to one tiling (type indices, tile keys, a cage-crystal shape)
-export const PER_TILING = ['colors', 'hidden', 'typeShells', 'clipShape', 'hiddenTiles'];
+const PER_TILING = ['colors', 'hidden', 'typeShells', 'clipShape', 'hiddenTiles'];
 
 
 // an instanced cylinder (a stick) as its two end points and radius, in world space; else null

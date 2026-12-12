@@ -116,7 +116,7 @@ export const inWorker = (task, payload) => new Promise((resolve, reject) => {
 export const labelList = (l, n = 8) => l.slice(0, n).join(', ') + (l.length > n ? ` … (+${l.length - n})` : '');
 
 // files as base64 (for the API), and waiting until slow work is finished
-export const b64 = async data => {
+const b64 = async data => {
   const blob = data instanceof Blob ? data : new Blob([data]);
   const buf = new Uint8Array(await blob.arrayBuffer());
   let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));

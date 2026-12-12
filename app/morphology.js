@@ -19,32 +19,19 @@
 
 import * as THREE from './vendor/three.module.js';
 import { ConvexHull } from './vendor/ConvexHull.js';
+import { dot as dot3, mv as matVec, vm as vecMat, transpose, inv3 as inverse3, frac } from './vec3.js';
 
-const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const matVec = (M, v) => [dot3(M[0], v), dot3(M[1], v), dot3(M[2], v)];
-const vecMat = (v, M) => [0, 1, 2].map(j => v[0] * M[0][j] + v[1] * M[1][j] + v[2] * M[2][j]);
-const transpose = M => [0, 1, 2].map(i => [0, 1, 2].map(j => M[j][i]));
 const gcd = (a, b) => (b === 0 ? Math.abs(a) : gcd(b, a % b));
-const frac = x => x - Math.floor(x);
 const wrap = x => { const f = frac(x); return f > 1 - 1e-6 ? 0 : f; };
 
 // cell: rows are the lattice vectors a, b, c in Cartesian coordinates (Angstrom)
-export function metric(cell) {
+function metric(cell) {
   return [0, 1, 2].map(i => [0, 1, 2].map(j => dot3(cell[i], cell[j])));
-}
-
-function inverse3(M) {
-  const [a, b, c] = M[0], [d, e, f] = M[1], [g, h, i] = M[2];
-  const A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g;
-  const det = a * A + b * B + c * C;
-  return [[A / det, -(b * i - c * h) / det, (b * f - c * e) / det],
-          [B / det, (a * i - c * g) / det, -(a * f - c * d) / det],
-          [C / det, -(a * h - b * g) / det, (a * e - b * d) / det]];
 }
 
 // Rotations (integer matrices acting on fractional coordinates, x' = R x) that keep the
 // lattice metric: the lattice's holohedry.
-export function latticeRotations(cell, tol = 2e-3) {
+function latticeRotations(cell, tol = 2e-3) {
   const G = metric(cell);
   const scale = Math.max(G[0][0], G[1][1], G[2][2]);
   const out = [];
@@ -73,7 +60,7 @@ export function latticeRotations(cell, tol = 2e-3) {
 
 // Space-group operations {R, t} that map the points (fractional, with optional types)
 // onto themselves. tolA: tolerance in Angstrom.
-export function spaceOperations(cell, points, types = null, tolA = 0.35) {
+function spaceOperations(cell, points, types = null, tolA = 0.35) {
   const n = points.length;
   const Rs = latticeRotations(cell);
   const L = transpose(cell);                       // fractional -> Cartesian: L x
@@ -134,7 +121,7 @@ export function absent(h, ops) {
 }
 
 // d-spacing of (hkl), reciprocal metric G* = G^-1
-export function dSpacing(h, cell) {
+function dSpacing(h, cell) {
   const Gs = inverse3(metric(cell));
   return 1 / Math.sqrt(dot3(h, matVec(Gs, h)));
 }
@@ -149,7 +136,7 @@ export function planeNormal(h, cell) {
 
 // Links (fractional segments [a, b, weight]) cut per unit area by the best-placed plane
 // h.x = z. Weak contacts (pi-stacking of 2D layers) enter with a small weight.
-export function cutDensity(h, cell, segments, steps = 240) {
+function cutDensity(h, cell, segments, steps = 240) {
   const V = Math.abs(dot3(cell[0], [cell[1][1] * cell[2][2] - cell[1][2] * cell[2][1],
     cell[1][2] * cell[2][0] - cell[1][0] * cell[2][2], cell[1][0] * cell[2][1] - cell[1][1] * cell[2][0]]));
   const area = V * Math.sqrt(dot3(h, matVec(inverse3(metric(cell)), h)));   // V / d

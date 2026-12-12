@@ -13,7 +13,7 @@ import { textWidth, luminance } from './vector.js';
 export const LABEL_DEFAULTS = { legend: true, scale: true, axes: false, faces: true, fontPt: 7, legendPos: 'tr' };
 
 // (1 1̄ 0) with a bar over negative digits
-export function millerRuns(hkl, open = '(', close = ')') {
+function millerRuns(hkl, open = '(', close = ')') {
   const runs = [{ t: open }];
   for (const x of hkl) runs.push(x < 0 ? { t: String(-x), bar: true } : { t: String(x) });
   runs.push({ t: close });
@@ -130,7 +130,7 @@ export function annotationPrims(ctx, frame, o) {
 }
 
 // Where the labels go in a frame: {legend, scale, axes} boxes {x, y, w, h} (null when not drawn)
-export function labelBoxes(ctx, frame, o) {
+function labelBoxes(ctx, frame, o) {
   const fs = o.fontPt, m = fs * 1.1, s = frame.w / ctx.W, top = frame.y + (o.insetTop || 0), B = { legend: null, scale: null, axes: null };
   if (o.scale && ctx.len) {
     const perUnit = ctx.len / s;                         // Angstrom per document unit
@@ -197,7 +197,7 @@ export function makeRoom(ctx, frame, o) {
   return null;
 }
 // the label context after the drawing moved by t (makeRoom)
-export function movedCtx(ctx, t) {
+function movedCtx(ctx, t) {
   if (!t) return ctx;
   const Cx = ctx.W / 2, Cy = ctx.H / 2, X = x => (x - Cx) * t.s + Cx + t.dx, Y = y => (y - Cy) * t.s + Cy + t.dy;
   return { ...ctx, len: ctx.len && ctx.len / t.s,

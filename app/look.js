@@ -5,7 +5,7 @@ import * as THREE from './vendor/three.module.js';
 // Finishes. roughness: blur of reflections; clearcoat: a glossy varnish layer on top;
 // env: strength of the studio reflections; metalness: tinted (metal-like) reflections;
 // flat: no shading at all (schematic look, colour exactly as chosen).
-export const FINISHES = {
+const FINISHES = {
   glossy:   { roughness: 0.35, clearcoat: 0.8, clearcoatRoughness: 0.10, env: 0.6, metalness: 0, flat: false },
   satin:    { roughness: 0.55, clearcoat: 0.3, clearcoatRoughness: 0.35, env: 0.45, metalness: 0, flat: false },
   matte:    { roughness: 0.95, clearcoat: 0.0, clearcoatRoughness: 0.5, env: 0.15, metalness: 0, flat: false },
@@ -16,7 +16,7 @@ export const FINISHES = {
   flat:     { roughness: 1, clearcoat: 0, clearcoatRoughness: 0.5, env: 0, metalness: 0, flat: true },
 };
 
-export const BACKGROUNDS = {
+const BACKGROUNDS = {
   white:  { background: '#ffffff', transparent: false, text: '#111111' },
   transparent: { background: '#ffffff', transparent: true, text: '#111111' },
   light:  { background: '#f2f4f7', transparent: false, text: '#111111' },

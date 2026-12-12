@@ -11,8 +11,8 @@ import * as THREE from './vendor/three.module.js';
 import { element } from './elements.js';
 import { surface as lookSurface, LOOK } from './look.js';
 import { balls, sticks, groupBy } from './meshes.js';
+import { dot as dot3 } from './vec3.js';
 
-const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 function cartOf(st) {
   const M = st.cell;           // columns are a, b, c
@@ -23,7 +23,7 @@ function cartOf(st) {
 }
 function volume(st) { return Math.abs(new THREE.Matrix3().set(...st.cell.flat()).determinant()); }
 // d-spacing of h for this cell
-export function dOf(st, h) {
+function dOf(st, h) {
   const M = new THREE.Matrix3().set(...st.cell.flat());           // fractional -> Cartesian
   const Mi = M.clone().invert();                                   // rows: reciprocal vectors
   const e = Mi.elements;                                           // column-major
@@ -38,7 +38,7 @@ export const isMetal = el => !NONMETALS.has(el);
 // are where MOF crystals terminate; covalent bonds inside linkers are not broken unless
 // nothing else works.
 // (metal-metal contacts inside a cluster node are not cut either)
-export const bondCost = (a, b) => (isMetal(a) !== isMetal(b) ? 1 : 10);
+const bondCost = (a, b) => (isMetal(a) !== isMetal(b) ? 1 : 10);
 // (with building units the cost is not used: only bonds between units are ever cut)
 
 // Building units: remove metal-ligand bonds; components that contain carbon are linkers,
@@ -128,7 +128,7 @@ export function buildingUnits(st) {
 }
 
 // Bonds cut by the plane h.x = z (per unit-cell area of the surface), by element pair.
-export function cutsAt(st, h, z, skipH = true, bu = null) {
+function cutsAt(st, h, z, skipH = true, bu = null) {
   const by = new Map(); let total = 0, cost = 0;
   // with building units, a bond is cut when the centres of its two units lie on
   // different sides of the plane (whole nodes and linkers stay together)
@@ -151,23 +151,6 @@ export function cutsAt(st, h, z, skipH = true, bu = null) {
     by.set(k, (by.get(k) || 0) + n);
   }
   return { total, cost, by };
-}
-
-// Scan terminations; returns [{z, total}] and the best z (fewest cut bonds; ties: the
-// middle of the widest flat stretch, so the plane sits between atomic layers).
-export function scanTerminations(st, h, steps = 400, bu = null) {
-  const rows = [];
-  // termination by the weighted cost (coordination bonds before covalent ones)
-  for (let s = 0; s < steps; s++) { const z = (s + 0.5) / steps; const c = cutsAt(st, h, z, true, bu); rows.push({ z, total: c.cost, bonds: c.total }); }
-  const m = Math.min(...rows.map(r => r.total));
-  let best = null, run = 0, start = 0;
-  for (let s = 0; s < 2 * steps; s++) {
-    const r = rows[s % steps];
-    if (r.total === m) { if (!run) start = s; run++; if (!best || run > best.run) best = { run, start }; } else run = 0;
-    if (run >= steps) break;
-  }
-  const mid = ((best.start + (best.run - 1) / 2) % steps + 0.5) / steps;
-  return { rows, best: mid, min: m };
 }
 
 // The slab: atoms within `depth` (A) below the plane and within a square of side `width`

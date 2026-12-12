@@ -3,6 +3,7 @@
 // 2 x the radius of the largest one is the "largest included sphere" (Di) commonly quoted for
 // MOF pores (e.g. by Zeo++, Willems et al. 2012). Maxima found on the grid are refined off it,
 // so sizes are set by the radii used, not the grid (pores the same by symmetry match).
+import { inv3, mv } from './vec3.js';
 
 // van der Waals radii (A): Bondi (1964) for main-group elements; metals, which sit inside
 // their coordination shells and barely touch pores, get 2.0 A unless listed.
@@ -117,11 +118,6 @@ export function findPores(st, { spacing = 0.5, maxGrid = 72, probe = 1.2, maxRad
   return { pores: out, grid: n, spacing: Math.max(...n.map((m, d) => len(A[d]) / m)) };
 }
 
-function inv3(m) {
-  const [[a, b, c], [d, e, f], [g, h, i]] = m, A = e * i - f * h, B = f * g - d * i, C = d * h - e * g, det = a * A + b * B + c * C;
-  return [[A / det, (c * h - b * i) / det, (b * f - c * e) / det], [B / det, (a * i - c * g) / det, (c * d - a * f) / det], [C / det, (b * g - a * h) / det, (a * e - b * d) / det]];
-}
-const mv = (m, x) => [m[0][0] * x[0] + m[0][1] * x[1] + m[0][2] * x[2], m[1][0] * x[0] + m[1][1] * x[1] + m[1][2] * x[2], m[2][0] * x[0] + m[2][1] * x[1] + m[2][2] * x[2]];
 
 // pore sizes grouped (diameters within 0.4 A count as one kind): [{d, count}]
 export function poreKinds(pores) {

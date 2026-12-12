@@ -446,7 +446,7 @@ function growByRows() {
 $('grBy').onchange = growByRows;
 growByRows();
 // scripts: growthVideo({rates: {'{111}': [start, end]}, rateChange: 'gradual' | 'sudden', changeAt})
-export function scheduleFromApi(o) {
+function scheduleFromApi(o) {
   if (!o.rates && !o.changeRates) return null;
   const start = [...S.cry.mult], end = [...S.cry.mult];
   const idx = lab => { const i = S.cry.families.findIndex(f => f.label === lab || f.hkl.join('') === String(lab).replace(/[{}()\s]/g, ''));
