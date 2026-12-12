@@ -158,7 +158,7 @@ export function exportBase() {
     + (v.opts.showAtoms ? '-framework' : '') + (ap ? (ap.necks ? '-necks' : '-windows') : '') + (v.section ? '-section' : '');
 }
 // one picture of the view: {prims (document units), W, H (points)} plus the raster url when made
-export function viewPicture(w, h, { vector, transparent }) {
+function viewPicture(w, h, { vector, transparent }) {
   const dpi = +$('imgDpi').value, docW = w / dpi * 72, docH = h / dpi * 72;
   const oldT = LOOK.transparent;
   LOOK.transparent = transparent || oldT;
@@ -177,7 +177,7 @@ export function viewPicture(w, h, { vector, transparent }) {
 }
 // the view as a file: {name, data (Blob | string | bytes), type}
 // what flat vector shapes cannot show: see-through tiles or pores, ambient occlusion, shadows
-export function needsImage() {
+function needsImage() {
   const seeThrough = (S.mode === 'tiles' && v.data && v.opts.tileOpacity < 1) || ((S.mode === 'atoms' || (S.mode === 'tiles' && v.opts.showAtoms)) && $('poShow').checked);
   const ap = shownApertures();
   return seeThrough || (ap && ap.opacity < 1) || LOOK.ao > 0 || LOOK.shadows > 0;

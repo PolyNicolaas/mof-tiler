@@ -238,7 +238,7 @@ $('tIsolate').onclick = () => setHidden([...new Set([...v.opts.hiddenTiles, ...v
 $('tShowAll').onclick = () => setHidden([], 'Showing every tile');
 // one tile (or a few) with the framework atoms that build it: the others hidden, the tiles
 // see-through, and atoms only where these tiles are (each tile's faces, widened by atomMargin)
-export function tilesWithAtoms(keys) {
+function tilesWithAtoms(keys) {
   if (!framesMatch()) throw new Error('needs the structure this tiling was found from: open its CIF, then tile()');
   hideHistory.push([...v.opts.hiddenTiles]);
   const keep = new Set(keys);

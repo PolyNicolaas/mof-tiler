@@ -19,7 +19,7 @@ export const atomOpts = () => ({
   pores: $('poShow').checked && poreData && poreData.key === poreKey() ? { list: poreData.pores, kinds: poreData.kinds, colors: poreColors(), hidden: [...S.poreHidden], opacity: +$('poOp').value, size: +$('poSize').value } : null,
 });
 // redraw the atoms wherever they are drawn: the structure, or inside the tiles
-export function redrawAtoms() {
+function redrawAtoms() {
   if (S.mode === 'tiles' && v.data) { v.atomOpts = { ...(v.atomOpts || {}), ...atomOpts() }; v.build(false); } else draw(false);
 }
 export function draw(reset) {
@@ -249,7 +249,7 @@ function refresh() {
 // structure edits recompute bonds and checks: show the badge while they run
 const edit = (msg, fn) => withBusy(S.st && S.st.atoms.length > 3000 ? `${msg} recomputing bonds for ${S.st.atoms.length.toLocaleString()} atoms` : msg, fn);
 // ball size per element (1: the usual); in Atoms, inside tiles and on crystal surfaces
-export function setElementSize(els, f) {
+function setElementSize(els, f) {
   f = Math.min(4, Math.max(0.2, +f || 1));
   for (const el of els) { if (Math.abs(f - 1) < 1e-6) delete S.elementSizes[el]; else S.elementSizes[el] = f; }
   redrawAtoms();

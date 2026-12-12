@@ -11,9 +11,9 @@
 const B = 'boolean', N = 'number', I = 'integer', S = 'string';
 const opt = (type, desc, extra = {}) => ({ type, desc, ...extra });
 
-export const FINISH_NAMES = ['glossy', 'satin', 'matte', 'plastic', 'metallic', 'poster', 'flat'];
-export const BG_NAMES = ['white', 'transparent', 'light', 'slide', 'black'];
-export const PALETTE_KEYS = ['classic', 'okabeIto', 'pastel', 'bold', 'ocean', 'earth', 'grey'];
+const FINISH_NAMES = ['glossy', 'satin', 'matte', 'plastic', 'metallic', 'poster', 'flat'];
+const BG_NAMES = ['white', 'transparent', 'light', 'slide', 'black'];
+const PALETTE_KEYS = ['classic', 'okabeIto', 'pastel', 'bold', 'ocean', 'earth', 'grey'];
 
 export const API_SPEC = [
   // ---------------------------------------------------------------- reading what is there

@@ -16,7 +16,7 @@ Hf 4DC2FF 1.75|Ta 4DA6FF 1.70|W 2194D6 1.62|Re 267DAB 1.51|Os 266696 1.44|Ir 175
 Tl A6544D 1.45|Pb 575961 1.46|Bi 9E4FB5 1.48|Po AB5C00 1.40|At 754F45 1.50|Rn 428296 1.50|
 Fr 420066 2.60|Ra 007D00 2.21|Ac 70ABFA 2.15|Th 00BAFF 2.06|Pa 00A1FF 2.00|U 008FFF 1.96|Np 0080FF 1.90|Pu 006BFF 1.87|Am 545CF2 1.80`;
 
-export const ELEMENTS = {};
+const ELEMENTS = {};
 for (const item of T.replace(/\n/g, '').split('|')) {
   const [sym, col, r] = item.trim().split(/\s+/);
   if (sym) ELEMENTS[sym] = { color: '#' + col, radius: parseFloat(r) };

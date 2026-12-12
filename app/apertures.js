@@ -10,22 +10,8 @@
 // the linkers swing (ZIF-8's 3.4 A six-ring windows admit larger molecules).
 import { vdwRadius } from './pores.js';
 import { PointIndex } from './pointIndex.js';
+import { sub, add, mul, dot, cross, norm, unit, inv3, mv } from './vec3.js';
 
-const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-const mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (u, v) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-const norm = a => Math.hypot(a[0], a[1], a[2]);
-const unit = a => mul(a, 1 / (norm(a) || 1));
-
-function inv3(m) {
-  const [a, b, c] = m, det = dot(a, cross(b, c));
-  const r0 = cross(b, c), r1 = cross(c, a), r2 = cross(a, b);
-  // inverse of the matrix whose ROWS are a, b, c: columns r0, r1, r2 over det
-  return [[r0[0] / det, r1[0] / det, r2[0] / det], [r0[1] / det, r1[1] / det, r2[1] / det], [r0[2] / det, r1[2] / det, r2[2] / det]];
-}
-const mv = (m, v) => [dot(m[0], v), dot(m[1], v), dot(m[2], v)];
 
 // tiling: {cell: rows a, b, c (A), tiles: [{type, center, faces: [[[x,y,z], ...], ...]}], types: [{symbol}]}
 // st: Structure-like {cell: columns a, b, c (cart = M . frac), atoms: [{el, frac}]}, in the same frame
@@ -33,7 +19,7 @@ const mv = (m, v) => [dot(m[0], v), dot(m[1], v), dot(m[2], v)];
 //                    edgeSpan, acrossSpan, acrossShort, pucker, plane}],
 //          kinds: [{ring, types: [i, j], between, d, dMin, dMax, count, edgeSpan, acrossSpan, acrossShort, pucker, planes}]}
 const RAYS = 120;
-export const PROBE = 0.5;   // A: the widths ignore cusps narrower than 1 A
+const PROBE = 0.5;   // A: the widths ignore cusps narrower than 1 A
 export function findApertures(tiling, st, { step = 0.25 } = {}) {
   const A = tiling.cell, Ainv = inv3(A.map(r => [...r]).map((_, i, R) => [R[0][i], R[1][i], R[2][i]]));   // frac = Ainv . cart
   const fracOf = x => mv(Ainv, x);

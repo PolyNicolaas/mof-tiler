@@ -21,7 +21,7 @@ import { wulffShape, planeNormal } from './morphology.js';
 import { surface, applyLighting, LOOK } from './look.js';
 import { ConvexHull } from './vendor/ConvexHull.js';
 
-export const GROWTH_DEFAULTS = {
+const GROWTH_DEFAULTS = {
   startCells: 1,          // nucleus diameter, in unit cells
   by: 'size',             // 'size': grow to endSize, drawn as cages, then cells, then the faceted crystal;
                           // 'cells': grow until endCells unit cells are inside, drawn as cells (or cages) throughout
@@ -49,7 +49,7 @@ export const GROWTH_DEFAULTS = {
 // The Wigner-Seitz cell of a lattice (rows of A: the cell vectors): the points nearer the origin
 // than any other lattice point, as triangles (BufferGeometry) and its outline (edges between
 // faces that are not in one plane)
-export function wignerSeitz(A) {
+function wignerSeitz(A) {
   const V = A.map(r => new THREE.Vector3(...r));
   const dual = [];
   for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (let k = -2; k <= 2; k++) {

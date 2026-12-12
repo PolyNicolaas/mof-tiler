@@ -17,8 +17,8 @@ import { LOOK } from './look.js';
 // ------------------------------------------------------------ colours
 const rgbOf = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
 const hexOf = c => '#' + c.map(x => Math.round(Math.max(0, Math.min(1, x)) * 255).toString(16).padStart(2, '0')).join('');
-export const mix = (a, b, t) => { const p = rgbOf(a), q = rgbOf(b); return hexOf(p.map((x, i) => x + (q[i] - x) * t)); };
-export const scaleColor = (a, f) => hexOf(rgbOf(a).map(x => x * f));
+const mix = (a, b, t) => { const p = rgbOf(a), q = rgbOf(b); return hexOf(p.map((x, i) => x + (q[i] - x) * t)); };
+const scaleColor = (a, f) => hexOf(rgbOf(a).map(x => x * f));
 export const luminance = h => { const [r, g, b] = rgbOf(h); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
 const sphereStops = (c, hl) => [[0, mix(c, '#ffffff', hl)], [0.4, c], [1, scaleColor(c, 0.55)]];
 const stickStops = c => [[0, scaleColor(c, 0.6)], [0.32, mix(c, '#ffffff', 0.28)], [1, scaleColor(c, 0.5)]];
@@ -207,7 +207,7 @@ export function measure(t, size, bold = false, it = false) {
 }
 const asRuns = r => (typeof r === 'string' ? [{ t: r }] : r);
 // pieces: [{t, x, y, size, b, it}], bars: [{x1, x2, y, w}], width
-export function layoutText(p) {
+function layoutText(p) {
   const runs = asRuns(p.runs), pieces = [], bars = [];
   let x = 0;
   for (const r of runs) {

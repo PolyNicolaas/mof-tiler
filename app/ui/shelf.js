@@ -12,7 +12,7 @@ const THUMB = 88;            // CSS pixels
 let thumbs = [], thumbKey = '';
 
 // '[4^6.6^8]' -> 4<sup>6</sup>.6<sup>8</sup> inside brackets
-export const symbolHTML = s => String(s).replace(/(\d+)\^(\d+)/g, '$1<sup>$2</sup>');
+const symbolHTML = s => String(s).replace(/(\d+)\^(\d+)/g, '$1<sup>$2</sup>');
 
 // pictures of one tile of each kind, drawn with the viewer's renderer in a corner of its own
 // canvas (same lighting, finish and colours) and copied out before the view is drawn again
@@ -57,7 +57,7 @@ function renderThumbs() {
 // how many of each kind are shown now
 const shownCounts = () => { const n = new Map(); for (const t of v.shownTiles || []) n.set(t.tile.type, (n.get(t.tile.type) || 0) + 1); return n; };
 
-export function shelfRefresh({ pictures = false } = {}) {
+function shelfRefresh({ pictures = false } = {}) {
   const sh = $('shelf'), d = v.data;
   const on = !!d && S.mode === 'tiles' && !S.shelfClosed;
   sh.hidden = !on; $('shelfTab').hidden = !(d && S.mode === 'tiles' && S.shelfClosed);
@@ -100,7 +100,7 @@ function coverRight() {
 }
 $('shelfX').onclick = () => { S.shelfClosed = true; shelfRefresh(); };
 $('shelfTab').onclick = () => { S.shelfClosed = false; shelfRefresh({ pictures: true }); };
-export function setPack(on) {
+function setPack(on) {
   return withBusy(on ? 'Packing one tile of each kind' : 'Building the cluster', () => {
     S.tsel = new Set(); v.selectedTiles = S.tsel;
     v.set({ pack: !!on });
