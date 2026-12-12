@@ -3,7 +3,7 @@ import { element } from '../elements.js';
 import { PORE_COLORS } from '../look.js';
 import { findPores, poreKinds } from '../pores.js';
 import { Structure, readCIF } from '../structure.js';
-import { $, S, busy, done, download, idle, inWorker, labelList, nextFrame, progress, toast, v, withBusy } from './core.js';
+import { $, S, busy, done, download, idle, inWorker, labelList, nextFrame, progress, sym, toast, v, withBusy } from './core.js';
 import { openPanel, setMode, updateEmpty } from './modes.js';
 import { applySection } from './viewTools.js';
 
@@ -339,7 +339,9 @@ function showPoreKinds() {
   const box = $('poKinds');
   if (!poreData || poreData.key !== poreKey()) { box.innerHTML = ''; return; }
   const pc = poreColors();
-  box.innerHTML = poreData.kinds.length ? poreData.kinds.map((k, i) => `<label class="check" style="gap:8px"><input type="checkbox" data-pk="${i}" ${S.poreHidden.has(i) ? '' : 'checked'}><input type="color" data-pc="${i}" value="${pc[i % pc.length]}" style="width:22px;height:18px;padding:0;border:0">Ø ${k.d.toFixed(1)} Å <span class="hint">× ${k.count} per cell</span></label>`).join('') +
+  // once the tiling is found from this structure, which cage each pore kind sits in
+  let cages = null; try { cages = S.poreCages?.(); } catch { cages = null; }
+  box.innerHTML = poreData.kinds.length ? poreData.kinds.map((k, i) => `<label class="check" style="gap:8px"><input type="checkbox" data-pk="${i}" ${S.poreHidden.has(i) ? '' : 'checked'}><input type="color" data-pc="${i}" value="${pc[i % pc.length]}" style="width:22px;height:18px;padding:0;border:0">Ø ${k.d.toFixed(1)} Å <span class="hint">× ${k.count} per cell${cages?.[i] ? ` · in ${sym(cages[i])}` : ''}</span></label>`).join('') +
     `<div class="hint">Found on a ${poreData.spacing.toFixed(2)} Å grid, then refined off it.</div>` : '<div class="hint">No cavity wider than 2.4 Å.</div>';
   box.querySelectorAll('input[data-pk]').forEach(el => (el.onchange = () => { const k = +el.dataset.pk; if (el.checked) S.poreHidden.delete(k); else S.poreHidden.add(k); redrawPores(); }));
   box.querySelectorAll('input[data-pc]').forEach(el => (el.oninput = () => { S.poreColors = poreColors(); S.poreColors[+el.dataset.pc] = el.value; redrawPores(); }));

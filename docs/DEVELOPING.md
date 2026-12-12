@@ -74,6 +74,10 @@ Conventions:
 `scripts/check.sh` fails if a call has no description, a description has no call, an example
 fails its own checks, the tour misses a call or `docs/API.md` is out of date.
 
+A control added to or changed in `index.html` appears in [SETTINGS.md](SETTINGS.md) after
+`python3 tools/gen_settings_docs.py`; give it a `title` (its tooltip) or a hint beneath it so
+the reference explains it, and say in [GUIDE.md](GUIDE.md) how it fits with the rest.
+
 ## The engine
 
 | File | What it does |
@@ -101,6 +105,9 @@ scripts/check.sh --engine   # also tile() on a test structure and the reference 
 | `engine/test/test_structure.mjs` | CIF reading on the examples |
 | `engine/test/test_cleanup.mjs` | The suggested clean-up leaves nothing unresolved and matches each example CIF's own formula |
 | `tools/gen_api_docs.mjs --check` | `docs/API.md` matches `apiSpec.js` |
+| `tools/gen_settings_docs.py --check` | `docs/SETTINGS.md` matches the controls in `index.html` |
+| `tools/check_morphology.mjs`, `tools/check_habits.py` | Wulff shapes against Wang (2000)'s cube–cuboctahedron–octahedron thresholds; the net model gives MOF-5 cubes, HKUST-1 octahedra and ZIF-8 rhombic dodecahedra |
+| `tools/check_apertures.mjs` | A puckered window measures the same whichever node its face lists first |
 | `tools/mof_tiler.py tools/smoke.json` | A headless run that saves every kind of file |
 | `tools/check_api.py` | The API against its description, and a tour of every call |
 | `tools/check_docs.py` | Links in the docs resolve; examples marked `<!-- run: … -->` run |

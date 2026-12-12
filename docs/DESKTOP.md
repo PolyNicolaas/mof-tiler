@@ -21,6 +21,18 @@ on APFS that takes no extra disk space): Julia's precompiled packages must sit w
 built. The first tiling then takes about half a minute while the engine loads; finished tilings
 are kept in `~/.cache/mof-tiler`, shared with the command-line engine, and open at once.
 
+### If the app does not start
+
+1. Clear the download mark: `xattr -dr com.apple.quarantine /Applications/mof-tiler.app`,
+   then open it again.
+2. Quit any copy still running and remove the engine an earlier build placed:
+   `pkill -f mof-tiler; sudo rm -rf /Users/Shared/mof-tiler` (the app places it again on its
+   next start). Each build has its own engine folder (`engine-<version>-<commit>`); builds
+   before 11 December 2026 used `engine-<version>`, so a newer build of the same version
+   could pick up an older engine.
+3. Still nothing: start it from Terminal, `/Applications/mof-tiler.app/Contents/MacOS/mof-tiler`,
+   and read the last lines it prints (include them when you report the problem).
+
 If a tiling fails with `could not load library …/depot/artifacts/…` (versions before 0.1.0 of
 7 December 2026 left macOS's download quarantine on the engine's libraries), run once:
 
