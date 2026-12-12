@@ -15,8 +15,12 @@ cages and the larger cavities around it. Rendered by mof-tiler.*
 - **Opens any CIF** and cleans it up with you: disorder, partial occupancy, clashes and
   solvent are listed, a suggested clean-up handles the usual cases, every edit can be undone.
 - **Draws** the structure, its pores (largest empty spheres), its net beside a reference
-  drawing, the natural tiling with the framework inside the cages, the predicted crystal
-  shape (and the same shape built from cages), and the chemistry of any crystal face.
+  drawing, the natural tiling with the framework inside the cages (also in the rounded,
+  metallic style of tiling posters), the windows between cages true to size (pore-limiting
+  diameters, with pipes to the pores), the predicted crystal shape (and the same shape built
+  from cages), and the chemistry of any crystal face.
+- **Explores crystal shapes**: a shape diagram of every Wulff shape the face growth rates can
+  give, and the rates that give a crystal you measured.
 - **Saves one picture at a time**, sized for journal columns or slides: PNG, or SVG and PDF
   with real vector shapes; legends, face indices, scale bars and axes drawn for you;
   orthographic views and a view lock for matched series. Also 3D models (STL, GLB, USDZ),
@@ -49,7 +53,7 @@ python3 tools/mof_tiler.py pores --set cif=$PWD/app/examples/NU-1000-csq-net.cif
 [docs/README.md](docs/README.md) lists everything. The main pages:
 [INSTALL](docs/INSTALL.md) · [DESKTOP](docs/DESKTOP.md) (the Mac app) · [GUIDE](docs/GUIDE.md) (making pictures) ·
 [SCRIPTING](docs/SCRIPTING.md) · [AGENTS](AGENTS.md) (for AI agents) ·
-[API](docs/API.md) · [TROUBLESHOOTING](docs/TROUBLESHOOTING.md) ·
+[SETTINGS](docs/SETTINGS.md) (every control) · [API](docs/API.md) · [TROUBLESHOOTING](docs/TROUBLESHOOTING.md) ·
 [DEVELOPING](docs/DEVELOPING.md)
 
 ## Status
@@ -64,7 +68,9 @@ A working prototype.
 - **Engine:** tiles a cleaned CIF in the crystal's own frame, so the app can draw the atoms
   inside the cages (cleaned UiO-66: **fcu**, octahedral + tetrahedral cages). Nets can also be
   given by RCSR or IZA name.
-- **Planned:** a macOS desktop app and an MCP wrapper.
+- **Mac app:** built by the **desktop** workflow, with the engine inside; signed ad hoc, not
+  notarized ([DESKTOP.md](docs/DESKTOP.md)).
+- **Planned:** an MCP wrapper.
 
 ## Acknowledgements
 

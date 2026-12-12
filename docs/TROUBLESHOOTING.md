@@ -9,6 +9,7 @@
 | `python3 tools/mof_tiler.py help` fails: no module `playwright` | `python3 -m pip install -r tools/requirements.txt` |
 | The driver cannot start a browser | Install Chrome or Chromium, set `MOFTILER_CHROME=/path/to/chrome`, or `python3 -m playwright install chromium` |
 | `scripts/setup.sh` fails at webGavrog | It needs Node.js 20+ and network access to github.com and npm |
+| The Mac app installs but does not start, or says it "is damaged" | [DESKTOP.md](DESKTOP.md), "If the app does not start": clear the quarantine mark, remove `/Users/Shared/mof-tiler`, or start it from Terminal to see why |
 
 ## Opening and cleaning up
 
@@ -28,12 +29,16 @@
 | The net is not the published one | Check the clean-up first (a stray atom or a missing bond changes the net). The **Net** mode shows the net found beside a reference drawing and warns when they differ |
 | Finding a tiling takes very long | Large cells can take many minutes the first time; then they are cached. Run it on the command line ([SCRIPTING.md](SCRIPTING.md), "The engine on its own") and open the result |
 | A crystal built from cages: "needs a tiling made from this structure" | Find the tiling from the open CIF (not a tiling from another file) |
+| **Show the windows** is greyed out | Windows need the tiling found from the open structure (**Tiles → Find the natural tiling** with the CIF open), not a tiling opened from a file |
+| The windows are flat discs, not pipes | The tiles touch: lower **Style → Tile scale** (0.75 gives pipes) |
+| A window is marked **puckered** | Its ring's nodes lie more than 1 Å off its plane; the size is measured flat in that plane, so treat its Ø as approximate |
+| "No necks for …" | No pore was found inside that cage, so there is nothing to join its windows to |
 
 ## Pictures
 
 | Problem | What to do |
 |---|---|
-| The drawing is small in the saved picture | Press **Fit** or a direction button; labels can shrink the drawing to make room: move the legend or make it smaller |
+| The drawing is small in the saved picture | Press **Fit** (it keeps the direction you look from) or a direction button; labels can shrink the drawing to make room: move the legend or make it smaller |
 | The scale bar is missing | It needs real lengths: shown for atoms, surfaces and tilings in the crystal frame, not for tilings in the ideal frame. In perspective it is correct only at the centre: use **Orthographic** |
 | Labels too big or too small | **Label size** is in points at the final size: 7–8 for a journal column, 14–18 for slides |
 | The PDF/SVG looks different from the PNG | Vector files flatten see-through tiles and drop shadows and ambient occlusion: use **Embedded image** for those, or PNG |
@@ -41,6 +46,7 @@
 | A series of pictures is not at the same scale | Turn on **View ▾ → Lock** before the first picture |
 | The picture is turned the wrong way | **View ▾ → Up** (or `view({"up": "c"})`) puts a cell axis up |
 | A face-on view of tiles shows the sides of the cages | The faces bow outwards (**Bulge**); set it to 0 for flat faces |
+| Pores hide the framework | **Pores → Sphere size** below 1 (0.6) draws them smaller than measured, with **Opacity** 1; the sizes reported do not change |
 | Pore colours mix, or do not match the legend | Looking down a cell axis, cavities of different sizes lie behind one another. Look along another direction, or say so in the caption |
 | An SVG/PDF of see-through tiles or pores looks muddy | Use **Embedded image** (scripts choose it automatically for such views) |
 

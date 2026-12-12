@@ -7,7 +7,7 @@ You arrange the pictures into figures in the program you already use (Illustrato
 PowerPoint, Keynote). What matters is that what it draws is correct and looks good in print.
 
 Not installed yet? See [INSTALL.md](INSTALL.md). Scripts and agents: [SCRIPTING.md](SCRIPTING.md)
-and [AGENTS.md](../AGENTS.md).
+and [AGENTS.md](../AGENTS.md). Every control, step by step: [SETTINGS.md](SETTINGS.md).
 
 **Contents:** [The layout](#the-layout) ·
 [1. From a CIF to a picture](#1-from-a-cif-to-a-picture) ·
@@ -16,6 +16,7 @@ and [AGENTS.md](../AGENTS.md).
 [6. Depth](#6-depth-fog-ambient-occlusion-shadows-look--depth) · [7. Projects](#7-projects-file-top-right) ·
 [8. Pores](#8-pores-structure--pores) · [9. Cutaways](#9-cutaways-view---section-and-a-crystal-built-from-cages) ·
 [10. Colour check](#10-check-colours-look--check) · [11. 3D models](#11-3d-models-export---3d-model) ·
+[12. A figure in the poster style](#12-a-figure-in-the-poster-style) ·
 [Tips](#tips) · [Limits](#limits)
 
 ## The layout
@@ -306,6 +307,32 @@ Every tile, atom and bond is exported as a closed solid that slicers accept. Bon
 overlap slightly inside the atoms, so they never meet face to face. Tiles shrunk apart print
 as separate pieces: set **Tiles → Style → Shrink** to 100% for one piece. The same applies
 to fragments cut off at the cell edge. Selection and surface haloes are left out.
+
+## 12. A figure in the poster style
+
+The pictures of tiling posters (glossy cages, pores as coloured balls inside the framework)
+take a few settings; made this way, each panel can go into a figure as it is.
+
+1. **Cages.** Tiles → Find the natural tiling, then **Style → Poster look**: rounded edges, no
+   rims, small gaps, saturated colours and the **Poster** finish. **Rounded edges** sets how
+   much they are rounded on its own.
+2. **Pores in the cages' colours.** The Pores list says which cage each pore sits in once the
+   tiling is found; give each pore its cage's colour (click its swatch), set **Opacity** to 1
+   and **Sphere size** to about 0.6, so the framework shows in front of the spheres. In
+   Structure mode, one unit cell along [111] usually reads best; along a cell axis, cavities
+   of different sizes lie behind one another.
+3. **One cage with its framework.** Tiles → Cluster: Shells 1 with the other kinds at 0, and
+   **Show the structure's atoms inside the tiles**, tile opacity about 0.12.
+4. **Panels at one scale.** Turn the first (largest) cage to the view you want, **View ▾ →
+   Lock**, then show each other cage and press **Centre**: the scale bars match, so sizes
+   compare directly. Unlock afterwards.
+5. **The packing.** Tiles' shelf → **One of each, packed**; look along a cell axis so every
+   kind shows.
+6. **One key for the figure.** Labels → Legend off in each panel (the scale bar can stay), and
+   one panel with the legend for the key, or draw the key in the figure itself.
+
+Save each panel at the size it will have in print (Export ▾ → Picture, e.g. Journal, one
+column), and **Export ▾ → Methods → Everything open** for the methods paragraph.
 
 ## Tips
 

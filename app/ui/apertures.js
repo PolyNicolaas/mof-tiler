@@ -129,6 +129,8 @@ async function update() {
 }
 // the necks draw the pores: follow changes to their colours and visibility
 S.onPoresChanged = () => { v.apertures = apertureOpts(); };
+// the Pores list names each pore's cage (atoms.js cannot import this module: it imports atoms.js)
+S.poreCages = () => poreCages();
 // pipes run across the gaps between the tiles: at nearly full size there is hardly a gap,
 // so turning them on (in the app) makes the tiles a little smaller
 // the words under Pipes / Free area, and the controls only pipes have
